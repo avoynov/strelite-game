@@ -146,6 +146,9 @@ SPEC = {
     "iron_worn":     ("metal", dict(color=(0.22, 0.20, 0.19), rough=0.62, dust=1.1, rust=0.75)),
     "iron_clean":    ("metal", dict(color=(0.6, 0.6, 0.61), rough=0.26, dust=0.4, rust=0.28)),   # mostly clean, traces in places
     "silver":        ("metal", dict(color=(0.95, 0.95, 0.94), rough=0.17, dust=0.12)),
+    "black_gloss":   ("plain", dict(color=(0.006, 0.006, 0.007), rough=0.14, dust=0.08)),   # harpoon 5: lacquered black
+    "tar":           ("plain", dict(color=(0.013, 0.009, 0.005), rough=0.05, dust=0.0)),     # fresh liquid tar
+    "tar_dull":      ("plain", dict(color=(0.035, 0.026, 0.017), rough=0.55, dust=0.35)),    # dried tar stain
     "silver_satin":  ("metal", dict(color=(0.86, 0.87, 0.88), rough=0.32, dust=0.15)),
     "mirror_bronze": ("metal", dict(color=(0.90, 0.66, 0.42), rough=0.05, dust=0.08)),   # polished speculum
     "mirror_silver": ("metal", dict(color=(0.96, 0.96, 0.95), rough=0.02, dust=0.03)),   # silvered glass
@@ -184,10 +187,36 @@ SPEC = {
     "horn":          ("plain", dict(color=(0.27, 0.21, 0.15), rough=0.38, dust=0.3)),
     "stone_red":     ("stone", dict(light=(0.60, 0.37, 0.26), dark=(0.45, 0.27, 0.19), soil=0.3)),   # Belogradchik
     "stone_white":   ("stone", dict(light=(0.66, 0.63, 0.57), dark=(0.54, 0.51, 0.46), soil=0.3)),
+    "serpent_skin":  ("scales", dict(color=(0.075, 0.1, 0.075), belly=(0.5, 0.46, 0.34))),     # душевадица 6: sea serpent
+    "ivory":         ("plain", dict(color=(0.80, 0.75, 0.62), rough=0.38, dust=0.2)),
+    "flesh_dark":    ("plain", dict(color=(0.30, 0.05, 0.05), rough=0.3, dust=0.0)),
+    "stone_jet":     ("stone", dict(light=(0.022, 0.021, 0.024), dark=(0.012, 0.011, 0.013), soil=0.0, rough=0.42)),  # душевадица 5-7: jet black, faint sheen
+    "stone_black":   ("stone", dict(light=(0.15, 0.145, 0.16), dark=(0.08, 0.075, 0.09), soil=0.1)),   # душевадица 5
     "stone_dark":    ("stone", dict(light=(0.30, 0.29, 0.31), dark=(0.19, 0.18, 0.20), soil=0.15)),
     "rune_glow":     ("glow", dict(color=(1.0, 0.36, 0.08), strength=28.0)),     # devilish ember runes
     "rune_gold":     ("glow", dict(color=(1.0, 0.72, 0.30), strength=22.0)),
+    "soul_smoke":    ("glow", dict(color=(0.72, 0.86, 0.95), strength=4.0)),        # pale captured smoke
+    "soul_core":     ("glow", dict(color=(0.42, 0.7, 0.95), strength=2.2)),          # souls seen through bone ribs
     "crystal_core":  ("glow", dict(color=(1.0, 0.62, 0.32), strength=14.0)),
+    "bee_blue":      ("glow", dict(color=(0.28, 0.62, 1.0), strength=9.0)),          # steel bees L3: glowing blue
+    "magic_violet":  ("glow", dict(color=(0.7, 0.4, 1.0), strength=22.0)),            # maidens' magic (L5)
+    "spark":         ("glow", dict(color=(1.0, 0.62, 0.22), strength=40.0)),           # steel bees L3 sparks
+    "bee_amber":     ("glow", dict(color=(1.0, 0.4, 0.04), strength=16.0)),           # bees L4 A: glowing honey
+    "bee_garnet":    ("glow", dict(color=(1.0, 0.03, 0.05), strength=14.0)),           # bees L5 A: glowing garnet
+    "bee_sun":       ("glow", dict(color=(1.0, 0.8, 0.42), strength=15.0)),            # bees L4 B: sunlight
+    "bee_violet":    ("glow", dict(color=(0.6, 0.22, 1.0), strength=14.0)),            # bees L5 B
+    "garnet":        ("plain", dict(color=(0.32, 0.01, 0.03), rough=0.06, dust=0.05)),
+    "lapis":         ("plain", dict(color=(0.03, 0.06, 0.24), rough=0.15, dust=0.08)),  # deep blue enamel
+    # steel bees L1-3 (user 2026-11-24): real stone, flint, obsidian
+    "granite_grey":  ("granite", dict(light=(0.53, 0.53, 0.51), dark=(0.39, 0.39, 0.38), grain=150)),
+    "granite_dark":  ("granite", dict(light=(0.44, 0.44, 0.43), dark=(0.3, 0.3, 0.3), grain=110)),
+    "flint_white":   ("flint", dict(color=(0.8, 0.79, 0.75), alt=(0.6, 0.61, 0.6), rough=0.32, sss=0.12)),
+    "basalt_black":  ("flint", dict(color=(0.035, 0.035, 0.037), alt=(0.07, 0.07, 0.07), rough=0.38, speck=True)),
+    "obsidian":      ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.03, coat=1.0)),
+    "steel_polished": ("metal", dict(color=(0.56, 0.57, 0.59), rough=0.2, dust=0.25)),
+    "linen_white":   ("cloth", dict(color=(0.8, 0.77, 0.7), alt=(0.74, 0.71, 0.64), dust=0.1, wrinkle=6.0)),
+    "hair_brown":    ("plain", dict(color=(0.09, 0.05, 0.025), rough=0.45, dust=0.1)),
+    "steel_dark":    ("metal", dict(color=(0.085, 0.09, 0.105), rough=0.2, dust=0.2)),   # dark polished steel
     "mirror":        ("metal", dict(color=(0.36, 0.38, 0.40), rough=0.05, dust=0.12)),
     "mirror_bronze": ("metal", dict(color=(0.42, 0.28, 0.15), rough=0.14, dust=0.3)),
 }
@@ -599,7 +628,7 @@ def _timber(name, light, dark, rough=0.8, weather=0.6, dust=0.7, checks=1.0):
     return mat
 
 
-def _stone(name, light=(0.60, 0.53, 0.42), dark=(0.40, 0.36, 0.31), soil=1.0):
+def _stone(name, light=(0.60, 0.53, 0.42), dark=(0.40, 0.36, 0.31), soil=1.0, rough=0.9):
     mat = bpy.data.materials.new(f"{name}__photoreal")
     g = Graph(mat)
     tc = g.node("ShaderNodeTexCoord")
@@ -610,7 +639,7 @@ def _stone(name, light=(0.60, 0.53, 0.42), dark=(0.40, 0.36, 0.31), soil=1.0):
     col = g.mix(1.0, a, g.math("ADD", 0.7, g.math("MULTIPLY", n, 0.6)), "MULTIPLY")
     _, nz, _ = g.world()
     col = g.mix(g.math("MULTIPLY", g.ramp(nz, 0.9, -0.2), soil), col, rgb(DUST))   # soil clings to the lower half
-    g.finish(col, 0.9, 0.0, height=n, bump=0.6, bump_dist=0.004)
+    g.finish(col, rough, 0.0, height=n, bump=0.6, bump_dist=0.004)
     return mat
 
 
@@ -931,10 +960,83 @@ def _lamp(name):
     return mat
 
 
+def _scales(name, color, belly, rough=0.32, size=26.0):
+    """Living scaled skin: domed scales (Voronoi cells) darker in the seams, a paler belly where the
+    mesh's "belly" attribute is 1, a faint wet sheen."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    P = g.own()
+    vor = g.node("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = size
+    g.L.new(P, vor.inputs["Vector"])
+    d = vor.outputs["Distance"]
+    bel = g.node("ShaderNodeAttribute", attribute_name="belly").outputs["Fac"]
+    bm = g.ramp(bel, 0.35, 0.75)
+    mottle = g.noise(P, 3.5, detail=5, rough=0.6)
+    back = g.mix(g.ramp(mottle, 0.45, 0.65), rgb(color), [c * 1.6 for c in color] + [1.0])
+    col = g.mix(bm, back, rgb(belly))
+    seam = g.ramp(d, 0.25, 0.55)                     # cell edges
+    col = g.mix(g.math("MULTIPLY", seam, 0.55), col, (0.01, 0.012, 0.012, 1))
+    h = g.math("SUBTRACT", 1.0, g.math("MULTIPLY", d, 1.4))
+    r = g.mixf(seam, rough, rough + 0.25)
+    g.finish(col, r, 0.0, height=h, bump=0.6, bump_dist=0.004, coat=0.1)
+    return mat
+
+
+def _granite(name, light, dark, speck=(0.07, 0.07, 0.08), grain=140, rough=0.72, dust=0.35):
+    """Real grey granite: broad mottling, mineral grains (dark mica, pale quartz and feldspar)
+    and a fine pitted surface; dirt settles in the hollows."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    P = g.coords()
+    mottle = g.noise(P, 1.4, detail=6, rough=0.65)
+    col = g.mix(g.ramp(mottle, 0.35, 0.7), rgb(dark), rgb(light))
+    vor = g.node("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = grain
+    g.L.new(P, vor.inputs["Vector"])
+    sep = g.node("ShaderNodeSeparateColor")
+    g.L.new(vor.outputs["Color"], sep.inputs[0])
+    mica = g.ramp(sep.outputs[0], 0.8, 0.88)
+    quartz = g.ramp(sep.outputs[1], 0.86, 0.93)
+    col = g.mix(mica, col, rgb(speck))
+    col = g.mix(quartz, col, rgb(tuple(min(1.0, c * 1.35) for c in light)))
+    col = g.mix(1.0, col, g.math("ADD", 0.9, g.math("MULTIPLY", g.noise(P, 18, detail=4), 0.2)), "MULTIPLY")
+    dust_m, _, cavity = _dust_mask(g, P, dust)
+    col = g.mix(dust_m, col, rgb(DUST))
+    h = g.math("ADD", g.math("MULTIPLY", g.noise(P, 40, detail=5, rough=0.7), 0.6),
+               g.math("MULTIPLY", vor.outputs["Distance"], 0.25))
+    r = g.mixf(mica, rough, 0.35)
+    g.finish(col, r, 0.0, height=h, bump=0.35, bump_dist=0.003)
+    return mat
+
+
+def _flint(name, color, alt, rough, sss=0.0, coat=0.0, speck=False):
+    """Knapped stone (flint, basalt, obsidian): smooth waxy faces with shell-like (conchoidal)
+    ripples, cloudy bands of a second tone."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    P = g.coords()
+    band = g.ramp(g.noise(P, 5, detail=5, rough=0.6, distortion=1.5), 0.4, 0.65)
+    col = g.mix(band, rgb(color), rgb(alt))
+    if speck:
+        col = g.mix(g.ramp(g.noise(P, 220, detail=2), 0.66, 0.72), col, rgb(tuple(c * 2.5 for c in alt)))
+    vor = g.node("ShaderNodeTexVoronoi", feature="SMOOTH_F1")
+    vor.inputs["Scale"].default_value = 14
+    g.L.new(P, vor.inputs["Vector"])
+    h = g.math("ADD", vor.outputs["Distance"], g.math("MULTIPLY", g.noise(P, 60, detail=3), 0.15))
+    bsdf = g.finish(col, rough, 0.0, height=h, bump=0.25, bump_dist=0.003, coat=coat)
+    if sss:
+        bsdf.inputs["Subsurface Weight"].default_value = sss
+        bsdf.inputs["Subsurface Radius"].default_value = (0.6, 0.6, 0.55)
+        bsdf.inputs["Subsurface Scale"].default_value = 0.004
+    return mat
+
+
 _BUILDERS = {"painted": _painted, "metal": _metal, "plain": _plain, "wood": _wood, "timber": _timber,
              "stone": _stone, "dirt": _dirt, "grass": _grass, "bore": _bore, "cloth": _cloth,
              "geotextile": _geotextile, "concrete": _concrete, "log": _log, "camo_net": _camo_net,
-             "screen": _screen, "ember": _ember, "arc": _arc, "lamp": _lamp, "glass": _glass, "glow": _glow}
+             "screen": _screen, "ember": _ember, "arc": _arc, "lamp": _lamp, "glass": _glass, "glow": _glow, "scales": _scales,
+             "granite": _granite, "flint": _flint}
 
 
 def build(name):

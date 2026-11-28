@@ -44,6 +44,13 @@ NAMES = {
     "railgun": {"bg": "Релсотрон", "en": "Rail cannon"},
     "zis3": {"bg": "Дивизионно оръдие", "en": "Field gun"},
     "zadnoper": {"bg": "Заднопер", "en": "Air spear gun"},
+    "flasher": {"bg": "Шеметофар", "en": "Dazzle lamp"},
+    "rockets": {"bg": "Ракети", "en": "Rockets"},
+    "tarkan": {"bg": "Таркански топ", "en": "Tarkan gun"},
+    "ricochet": {"bg": "Рикошетен топ", "en": "Ricochet gun"},
+    "glass": {"bg": "Дяволско стъкло", "en": "Devil's glass"},
+    "harpoon": {"bg": "Душевадица", "en": "Soul-ripper"},
+    "bees": {"bg": "Стоманени пчели", "en": "Steel bees"},
 }
 
 # Model name -> the game's tower id (src/sim/content.ts), where they differ.
@@ -59,6 +66,11 @@ SHOT_FX = {
     "greekfire": ["fire_stream"],
     "railgun": ["rail_charge", "rail_beam"],
     "zadnoper": [],
+    # new guns (2026-11-28): the game draws the dazzle cone and the lens beam itself; the
+    # ricochet wheels, the harpoon and the bees throw without powder
+    "flasher": [], "glass": [], "ricochet": [], "harpoon": [], "bees": [],
+    "rockets": ["muzzle_flash", "muzzle_smoke"],
+    "tarkan": ["muzzle_flash", "muzzle_smoke"],
 }
 
 

@@ -29,7 +29,7 @@ from ..geo import Kit
 from . import building as bd
 from . import defender
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7, 8, 9)            # 6-9 in hq_hi.py
 TILES = 2
 FOOTPRINT_M = 4.0                  # half the side of the 2 x 2 tile square
 SPRITE_WH_M = (15.0, 19.0)         # metres across, metres tall in the game render
@@ -42,7 +42,11 @@ def build(style, level=1):
     root = k.empty("hq")
     mp.set_reference(root)
     rnd = bd.rnd_for(400 + level)
-    {1: _l1, 2: _l2, 3: _l3, 4: _l4, 5: _l5}[level](k, root, rnd)
+    if level >= 6:
+        from . import hq_hi
+        hq_hi.build_level(k, root, rnd, level, _supplies)
+    else:
+        {1: _l1, 2: _l2, 3: _l3, 4: _l4, 5: _l5}[level](k, root, rnd)
     return root, root
 
 
