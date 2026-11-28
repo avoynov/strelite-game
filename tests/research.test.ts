@@ -61,7 +61,7 @@ describe('research', () => {
 
   it('repairs a broken save', () => {
     expect(sanitize(null)).toEqual(newResearch());
-    expect(sanitize({ gold: -5, done: ['gun.howitzer', 'nope', 'gun.howitzer'], active: { id: 'gun.howitzer', endsAt: 1 } })).toEqual({ gold: 0, done: ['gun.howitzer'], active: [], pausedAt: null });
+    expect(sanitize({ gold: -5, done: ['gun.howitzer', 'nope', 'gun.howitzer'], active: { id: 'gun.howitzer', endsAt: 1 } })).toEqual({ gold: 0, done: ['gun.howitzer'], active: [], pausedAt: null, halfPrice: [] });
     // An older save with one running item keeps it.
     expect(sanitize({ gold: 1, done: [], active: { id: 'gun.howitzer', endsAt: 5 } }).active).toEqual([{ id: 'gun.howitzer', endsAt: 5 }]);
   });
@@ -81,7 +81,7 @@ describe('research', () => {
     expect(g.defOf('greekfire').rampTime).toBe(1);
   });
 
-  it('the laboratory: a higher one runs two at once (no faster) and opens the deeper items; destroyed, it stops the clocks', () => {
+  it('the laboratory: a higher one runs two at once (no faster); the headquarters brings deeper items into the tree, the laboratory opens them; destroyed, it stops the clocks', () => {
     const rich = bank(newResearch(), 100000);
     // Level 1: one at a time.
     let s = start(rich, 'boost.gold1', 0);
@@ -94,14 +94,21 @@ describe('research', () => {
     s = start(s, 'fx.crossbow', 0, 1, lab4);
     expect(s.active).toHaveLength(2);
     expect(startError(s, 'lvl4.crossbow', lab4)).toBe('busy');
-    // Items that need a raised laboratory.
-    const railReady = { ...rich, done: ['gun.howitzer', 'gun.scorpion', 'gun.trebuchet', 'gun.greekfire'] };
-    expect(startError(railReady, 'gun.railgun')).toBe('labLevel');
-    expect(startError(railReady, 'gun.railgun', { level: 2, standing: true })).toBe('labLevel');
-    expect(startError(railReady, 'gun.railgun', { level: 3, standing: true })).toBeNull();
-    // The deeper (dearer) the item, the higher the laboratory it needs.
-    for (const r of RESEARCH) for (const req of r.requires) expect(r.lab ?? 1, r.id).toBeGreaterThanOrEqual(RESEARCH.find((x) => x.id === req)!.lab ?? 1);
-    expect(RESEARCH.filter((r) => (r.lab ?? 1) === 5).length).toBeGreaterThan(0);
+    // The headquarters decides how far the tree reaches.
+    const railReady = { ...rich, done: ['gun.howitzer', 'gun.scorpion', 'gun.zadnoper', 'gun.trebuchet', 'gun.flasher', 'gun.rockets', 'gun.tarkan', 'gun.greekfire', 'gun.ricochet'] };
+    expect(startError(railReady, 'gun.railgun')).toBe('hqLevel');
+    expect(startError(railReady, 'gun.railgun', { level: 8, standing: true, hq: 5 })).toBe('hqLevel');
+    // In the tree (act VII), it also needs a laboratory raised as far.
+    expect(startError(railReady, 'gun.railgun', { level: 0, standing: true, hq: 6 })).toBe('labLevel');
+    expect(startError(railReady, 'gun.railgun', { level: 6, standing: true, hq: 6 })).toBeNull();
+    // A gun's level IV needs laboratory III, its level V laboratory VI.
+    expect(startError(rich, 'lvl4.crossbow', { level: 1, standing: true, hq: 8 })).toBe('labLevel');
+    expect(startError(rich, 'lvl4.crossbow', { level: 2, standing: true, hq: 8 })).toBeNull();
+    expect(startError({ ...rich, done: ['lvl4.crossbow'] }, 'lvl5.crossbow', { level: 4, standing: true, hq: 8 })).toBe('labLevel');
+    expect(startError({ ...rich, done: ['lvl4.crossbow'] }, 'lvl5.crossbow', { level: 5, standing: true, hq: 8 })).toBeNull();
+    // The deeper (dearer) the item, the higher the headquarters that brings it into the tree.
+    for (const r of RESEARCH) for (const req of r.requires) expect(r.hq ?? 1, r.id).toBeGreaterThanOrEqual(RESEARCH.find((x) => x.id === req)!.hq ?? 1);
+    expect(RESEARCH.filter((r) => (r.hq ?? 1) === 5).length).toBeGreaterThan(0);
     // Destroyed: nothing starts, nothing finishes; rebuilt, the clock goes on.
     expect(startError(rich, 'boost.gold1', { level: 0, standing: false })).toBe('noLab');
     let p = start(rich, 'boost.gold1', 0);

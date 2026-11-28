@@ -17,10 +17,12 @@ export interface ArsenalCallbacks {
   onArt(fn: () => void): () => void;
   /** Aim frames per gun (32). */
   directions: number;
-  /** Player closed the screen with this gun selected. */
-  close(def: TowerId): void;
+  /** Player closed the screen with this gun selected; null when shut without picking. */
+  close(def: TowerId | null): void;
   /** False for guns the current map level has not unlocked yet; all unlocked when absent. */
   isUnlocked?(def: TowerId): boolean;
+  /** In the base: the best veteran guns, most kills first (shown under the guns). */
+  veterans?(): ReadonlyArray<{ def: TowerId; level: number; kills: number; rank: string }>;
 }
 
 /**
@@ -48,17 +50,24 @@ interface StatSpec {
   format: (v: number) => string;
   /** sqrt keeps a 12-damage gun visible next to a 400-damage one. */
   curve: 'linear' | 'sqrt';
+  /** Shown only on guns that have this stat. */
+  own?: boolean;
 }
 
 const fmt = (v: number) => (Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : v < 1 ? v.toFixed(2) : v.toFixed(1));
 
 const STATS: StatSpec[] = [
-  { key: 'damage', label: () => t('stat.damage'), value: (l) => l.damage, format: fmt, curve: 'sqrt' },
-  { key: 'rate', label: () => t('stat.rateLong'), unit: () => t('unit.shots'), value: (l) => 1 / l.fireInterval, format: fmt, curve: 'linear' },
-  { key: 'dps', label: () => t('stat.dpsLong'), value: (l) => l.damage / l.fireInterval, format: (v) => v.toFixed(1), curve: 'sqrt' },
+  { key: 'damage', label: () => t('stat.damage'), value: (l) => (l.damage > 0 ? l.damage : undefined), format: fmt, curve: 'sqrt' },
+  { key: 'rate', label: () => t('stat.rateLong'), unit: () => t('unit.shots'), value: (l) => (l.fireInterval > 0 ? 1 / l.fireInterval : undefined), format: fmt, curve: 'linear' },
+  { key: 'dps', label: () => t('stat.dpsLong'), value: (l) => (l.damage > 0 && l.fireInterval > 0 ? (l.damage * (l.darts ?? 1)) / l.fireInterval : undefined), format: (v) => v.toFixed(1), curve: 'sqrt' },
   { key: 'range', label: () => t('stat.rangeLong'), unit: () => t('unit.tiles'), value: (l) => l.range, format: fmt, curve: 'linear' },
   { key: 'splash', label: () => t('stat.splashLong'), unit: () => t('unit.tiles'), value: (l) => l.splash, format: fmt, curve: 'linear' },
   { key: 'pierce', label: () => t('stat.pierce'), value: (_, d) => d.pierce, format: (v) => `${Math.round(v * 100)}%`, curve: 'linear' },
+  // Only on the guns that have them (the new roster), so older slides stay as they were.
+  { key: 'stun', label: () => t('stat.stun'), unit: () => t('unit.sec.short'), value: (l) => l.stun, format: fmt, curve: 'linear', own: true },
+  { key: 'bounces', label: () => t('stat.bounces'), value: (l) => l.bounces, format: fmt, curve: 'linear', own: true },
+  { key: 'darts', label: () => t('stat.darts'), value: (l) => l.darts, format: fmt, curve: 'linear', own: true },
+  { key: 'pct', label: () => t('stat.pct'), value: (l) => l.pct, format: (v) => `${Math.round(v * 100)}%`, curve: 'linear', own: true },
 ];
 
 const SEGMENTS = 12;
@@ -117,7 +126,8 @@ export class Arsenal {
     this.raf = requestAnimationFrame((now) => this.tick(now));
   }
 
-  close(): void {
+  /** Shut the screen; with `pick`, the gun on screen (or the first unlocked) is armed. */
+  close(pick = true): void {
     if (!this.isOpen) return;
     cancelAnimationFrame(this.raf);
     this.offArt?.();
@@ -130,6 +140,10 @@ export class Arsenal {
     };
     if (this.reduceMotion) done();
     else window.setTimeout(done, 320);
+    if (!pick) {
+      this.cb.close(null);
+      return;
+    }
     // Arm the gun on screen only if it can be built on this map.
     const shown = TOWER_IDS[this.index]!;
     const unlocked = TOWER_IDS.filter((id) => this.cb.isUnlocked?.(id) ?? true);
@@ -151,9 +165,10 @@ export class Arsenal {
       <div class="ars-bg" aria-hidden="true"></div>
       <header class="ars-head">
         <div>
-          <p class="ars-kicker">${t('arsenal.kicker')}</p>
+          <p class="ars-kicker"><span class="not-base">${t('arsenal.kicker')}</span><span class="base-only">${t('arsenal.kickerBase')}</span></p>
           <h1 class="ars-title">${t('arsenal.title')}</h1>
         </div>
+        <button class="win-x" data-ars="dismiss" aria-label="${t('action.close')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <p class="ars-count" aria-live="polite"><b class="ars-count-now">01</b><span>/ ${pad2(TOWER_IDS.length)}</span></p>
       </header>
       <div class="ars-viewport">
@@ -163,14 +178,23 @@ export class Arsenal {
         <button class="ars-arrow next" data-ars="next" aria-label="${t('arsenal.next')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` : ''}
       </div>
       <footer class="ars-foot">
+        <div class="ars-vets base-only" aria-live="polite"></div>
         ${many ? `<div class="ars-dots" role="tablist">${TOWER_IDS.map((id, i) => `<button class="ars-dot" role="tab" data-ars="goto" data-i="${i}" aria-label="${t(`tower.${id}`)}"></button>`).join('')}</div>
         <p class="ars-hint">${t('arsenal.swipe')}</p>` : ''}
-        <button class="btn go ars-start" data-ars="start">${t('arsenal.start')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
+        <button class="btn go ars-start" data-ars="start"><span class="not-base">${t('arsenal.start')}</span><span class="base-only">${t('arsenal.pick')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
       </footer>`;
   }
 
   private render(): void {
     this.track.innerHTML = TOWER_IDS.map((id, i) => this.slideHtml(id, i)).join('');
+    const vets = this.cb.veterans?.() ?? [];
+    const box = this.el.querySelector<HTMLElement>('.ars-vets');
+    if (box) {
+      box.hidden = !vets.length;
+      box.innerHTML = vets.length
+        ? `<b>${t('arsenal.veterans')}</b><ol>${vets.map((v) => `<li>${t('arsenal.vetRow', { name: t(`tower.${v.def}`), level: v.level + 1, rank: v.rank, n: v.kills })}</li>`).join('')}</ol>`
+        : '';
+    }
     this.refreshGuns();
     this.place(0, false);
   }
@@ -183,7 +207,7 @@ export class Arsenal {
     const role = tMaybe(`tower.${id}.role`);
     const traits = this.traits(def as ArsenalDef);
 
-    const rows = STATS.filter((s) => TOWER_IDS.some((tid) => (TOWERS[tid] as TowerDef).levels.some((l) => s.value(l, TOWERS[tid] as ArsenalDef) !== undefined))).map((s) => {
+    const rows = STATS.filter((s) => (s.own ? def.levels.some((l) => s.value(l, def as ArsenalDef) !== undefined) : true) && TOWER_IDS.some((tid) => (TOWERS[tid] as TowerDef).levels.some((l) => s.value(l, TOWERS[tid] as ArsenalDef) !== undefined))).map((s) => {
       const v = s.value(lvl, def as ArsenalDef);
       const v0 = s.value(base, def as ArsenalDef);
       const max = this.max.get(s.key) || 1;
@@ -383,6 +407,7 @@ export class Arsenal {
         case 'next': this.go(this.index + 1); break;
         case 'goto': this.go(Number(btn.dataset.i)); break;
         case 'start': this.close(); break;
+        case 'dismiss': this.close(false); break;
         case 'level': {
           const id = btn.dataset.def as TowerId;
           this.levels.set(id, Number(btn.dataset.lv));

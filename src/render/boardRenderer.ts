@@ -1,13 +1,14 @@
 import { Assets, Container, Graphics, Matrix, Sprite, Text, TilingSprite, type Texture } from 'pixi.js';
-import { ENEMIES, METRES_PER_TILE, TOWERS, type TowerId } from '../sim/content';
-import type { Building, Fence, Game, Tower } from '../sim/game';
-import { BUILDING_SIZE, gunJobSeconds, HQ_LEVELS, HQ_SPOT } from '../sim/base';
-import { BuildingView } from './buildingView';
+import { ENEMIES, METRES_PER_TILE, TOWERS, type TowerDef, type TowerId } from '../sim/content';
+import { isWreck, type Building, type Fence, type Game, type Tower } from '../sim/game';
+import { BUILDING_SIZE, gunJobSeconds, HQ_LEVELS, HQ_SPOT, type BuildingKind } from '../sim/base';
+import { isTrapId, TRAPS, type TrapId } from '../sim/traps';
+import { BuildingView, type BuildingState } from './buildingView';
 import { Camera, type Rect } from './camera';
 import { Effects } from './effects';
 import { FENCE_HEIGHT, FenceView, NX, NY, PX, PY } from './fenceView';
-import { FLY_HEIGHT, PlaceholderEnemyView, SpriteEnemyView, type EnemyView } from './enemyView';
-import { depth, diamond, isoX, isoY, project, RISE, TILE_W, unproject } from './iso';
+import { FLY_HEIGHT, FLYER_Z, PlaceholderEnemyView, SpriteEnemyView, type EnemyView } from './enemyView';
+import { depth, diamond, isoX, isoY, project, RISE, TILE_H, TILE_W, unproject } from './iso';
 import { PALETTE } from './palette';
 import { roadCentreLines, stripOutline } from './road';
 import { PlaceholderTowerView } from './towers/placeholderTowerView';
@@ -15,16 +16,23 @@ import { SpriteTowerView, type Density, type TowerArt } from './towers/spriteTow
 import { frameForAim, shotEffects, spriteScale, type ProjectileArtDef } from './towers/towerArt';
 import type { TowerView } from './towers/towerView';
 
-/** What the build menu has picked: a gun, or (siege mode) fences. */
-export type Armed = TowerId | 'fence';
+/** What the build menu has picked: a gun, fences (siege mode) or a kind of trap. */
+export type Armed = TowerId | 'fence' | TrapId;
+
+/** The picked gun, when a gun (not fences or a trap) is picked. */
+export function armedGun(a: Armed | null): TowerId | null {
+  return a && a !== 'fence' && !isTrapId(a) ? a : null;
+}
 
 export type Selection =
   /** An existing gun, by id. */
   | { kind: 'tower'; id: number }
   /** Siege mode: an existing fence, by id. */
   | { kind: 'fence'; id: number }
-  /** Base mode: the headquarters or the laboratory. */
-  | { kind: 'building'; what: 'hq' | 'lab' }
+  /** A trap on the map, by id. */
+  | { kind: 'trap'; id: number }
+  /** Base mode: one of the base's buildings. */
+  | { kind: 'building'; what: BuildingKind }
   /** A gun about to be built, footprint's top-left cell at (cx, cy). */
   | { kind: 'place'; def: TowerId; cx: number; cy: number };
 
@@ -66,6 +74,8 @@ const FLOAT_LIFE = 0.9;
 const STRIKE_LIFE = 0.18;
 
 const RAIL_LIFE = 0.35;
+const FLASH_LIFE = 0.3;
+const GLANCE_LIFE = 0.25;
 
 /** Screen rotation of a direction on the ground (`a` = atan2(dy, dx) in grid cells). */
 function screenAngle(a: number): number {
@@ -77,7 +87,9 @@ function groundLengthPx(tiles: number, a: number): number {
   return Math.hypot(isoX(Math.cos(a), Math.sin(a)), isoY(Math.cos(a), Math.sin(a))) * tiles;
 }
 /** Size of the burst a destroyed vehicle goes up in; units not listed just fall. */
-const VEHICLE_BURST: Record<string, number> = { truck: 0.65, apc: 0.75, tank: 0.85, fortress: 1.4 };
+const VEHICLE_BURST: Record<string, number> = { drone: 0.6, truck: 0.65, apc: 0.75, tank: 0.85, fortress: 1.4, wagon: 0.6, glider: 0.4, armorcar: 0.65, shield: 0.85, boat: 1.1, dreadnought: 1.7 };
+/** Units drawn up in the air: their hits and wrecks burst at flying height. */
+const AIR_KINDS = new Set<string>(Object.values(ENEMIES).filter((e) => 'air' in e && e.air).map((e) => e.id));
 const BURST_LIFE = 0.45;
 /** Seconds before a railgun shot that its charge glow starts building. */
 const RAIL_CHARGE = 0.9;
@@ -108,10 +120,19 @@ export class BoardRenderer {
   private bursts: Burst[] = [];
   /** Railgun traces fading out: ends in grid cells. */
   private rails: { x1: number; y1: number; x2: number; y2: number; age: number }[] = [];
+  /** Dazzle lamp flashes: a lit cone on the ground, fading. */
+  private flashes: { x: number; y: number; aim: number; cone: number; range: number; big: boolean; age: number }[] = [];
+  /** Ricochet discs glancing from one enemy to the next. */
+  private glances: { x1: number; y1: number; x2: number; y2: number; age: number }[] = [];
   /** Siege mode: enemy shots at guns and fences, fading out. */
   private strikes: { x1: number; y1: number; x2: number; y2: number; age: number }[] = [];
   private readonly fenceViews = new Map<number, FenceView>();
-  private readonly buildingViews = new Map<'hq' | 'lab', BuildingView>();
+  private readonly buildingViews = new Map<BuildingKind, BuildingView>();
+  /** The selected building's name, under it (like Clash of Clans: only while it is selected). */
+  /** The raid that provokes an attack: friendly riders. */
+  private readonly raiderViews: PixiEnemyView[] = [];
+  /** Base mode: marks over the base: the sealed daily order over the muster, star medals by the headquarters. */
+  marks = { envelope: false, medals: 0 };
   /** Base mode: the camera has been put on the base once. */
   private focused = false;
   private readonly towerViews = new Map<number, { view: PixiTowerView; level: number }>();
@@ -124,6 +145,8 @@ export class BoardRenderer {
   private readonly roundSprites = new Map<number, Sprite>();
   private readonly shotFxCache = new Map<string, string[]>();
   private overlayKey = '';
+  /** Traps and tar patches, on the ground under everything that stands. */
+  private readonly trapLayer = new Graphics();
   private groundSprite: TilingSprite | null = null;
   private groundDensity: Density = 1;
   private roadTexture: Texture | null = null;
@@ -140,7 +163,7 @@ export class BoardRenderer {
     private readonly artUrl: string,
   ) {
     this.objects.sortableChildren = true;
-    this.world.addChild(this.groundLayer, this.map, this.overlay, this.objects, this.shots, this.rounds);
+    this.world.addChild(this.groundLayer, this.map, this.overlay, this.trapLayer, this.objects, this.shots, this.rounds);
     this.root.addChild(this.world, this.floats);
     this.bounds = this.mapBounds();
     this.offArt = art?.onChange(() => void this.loadGround());
@@ -348,14 +371,15 @@ export class BoardRenderer {
 
   // ---- events from the simulation ------------------------------------------
 
-  addFloat(text: string, gx: number, gy: number, color: number): void {
+  /** A rising number; `air` starts it up at flying height. */
+  addFloat(text: string, gx: number, gy: number, color: number, air = false): void {
     const node = new Text({
       text,
       style: { fontFamily: 'system-ui, sans-serif', fontSize: 13, fontWeight: '700', fill: color, stroke: { color: 0x000000, width: 3 } },
     });
     node.anchor.set(0.5);
     this.floats.addChild(node);
-    this.floatTexts.push({ node, age: 0, gx, gy, h: 0.6 });
+    this.floatTexts.push({ node, age: 0, gx, gy, h: air ? this.flyHeight() + 0.6 : 0.6 });
   }
 
   /** A gun fired: flash and recoil on its view, and remember where the round visibly starts. */
@@ -411,16 +435,39 @@ export class BoardRenderer {
     else this.bursts.push({ gx, gy, radius, age: 0 });
   }
 
-  /** A direct round struck: a small spray of earth and smoke at the target. */
-  onImpact(gx: number, gy: number): void {
-    this.effects?.play('shell_burst', gx, gy, { size: 0.3, zBias: 0.2 });
+  /**
+   * A direct round struck: a small spray of earth and smoke at the target. On
+   * a flyer it strikes sparks up on its hull, drawn over it (earth would not
+   * fly up there, and dust does not show on a grey hull).
+   */
+  onImpact(gx: number, gy: number, air = false): void {
+    if (air) this.airHit(gx, gy, 1);
+    else this.effects?.play('shell_burst', gx, gy, { size: 0.3, zBias: 0.2 });
+  }
+
+  /** Sparks and a puff of smoke at a flyer's height over a ground point; `size` 1 for a bolt. */
+  private airHit(gx: number, gy: number, size: number): void {
+    const fx = this.effects;
+    if (!fx) return;
+    // Not every bolt on the same spot of the hull.
+    const jx = (Math.random() - 0.5) * 0.5;
+    const jy = (Math.random() - 0.5) * 0.5;
+    const height = this.flyHeight() * RISE + (Math.random() - 0.5) * 10;
+    const a = Math.random() * Math.PI * 2;
+    const opts = { height, zBias: FLYER_Z + 0.3 };
+    fx.play('muzzle_flash', gx + jx, gy + jy, { ...opts, size: 0.4 * size, rotation: a });
+    fx.play('muzzle_flash', gx + jx, gy + jy, { ...opts, size: 0.3 * size, rotation: a + Math.PI * (0.8 + Math.random() * 0.4) });
+    fx.play('muzzle_smoke', gx + jx, gy + jy, { ...opts, zBias: FLYER_Z + 0.25, size: 0.3 * size, lift: 8 });
   }
 
   /** A unit was destroyed: vehicles go up in a burst of their own. */
   onKill(enemyId: number): void {
     const e = this.enemyViews.get(enemyId);
     if (!e || !VEHICLE_BURST[e.kind]) return;
-    this.effects?.play('shell_burst', e.gx, e.gy, { size: VEHICLE_BURST[e.kind], zBias: 0.2 });
+    // A flyer goes up in the air where it was, not on the ground under it.
+    const air = AIR_KINDS.has(e.kind);
+    this.effects?.play('shell_burst', e.gx, e.gy, { size: VEHICLE_BURST[e.kind], zBias: air ? FLYER_Z + 0.2 : 0.2, height: air ? this.flyHeight() * RISE : 0 });
+    if (air) this.airHit(e.gx, e.gy, 2.2);
   }
 
   /** A railgun slug: the rendered beam when the art has it, else a bright drawn line out to the end of its range. */
@@ -446,8 +493,28 @@ export class BoardRenderer {
     this.rails.push({ x1, y1, x2, y2, age: 0 });
   }
 
+  /** Dazzle lamp: a flash over its cone (stand-in drawing until it has art). */
+  onFlash(towerId: number, x: number, y: number, aim: number, cone: number, range: number, big: boolean): void {
+    const tower = this.game.towerById(towerId);
+    const view = this.towerViews.get(towerId)?.view;
+    if (tower && view) {
+      view.setAim(tower.aim);
+      view.fire(this.game.levelOf(tower).fireInterval);
+    }
+    this.flashes.push({ x, y, aim, cone, range, big, age: 0 });
+  }
+
+  /** Ricochet disc: a streak from the enemy it hit to the next one. */
+  onBounce(x1: number, y1: number, x2: number, y2: number): void {
+    this.glances.push({ x1, y1, x2, y2, age: 0 });
+  }
+
   /** Siege mode: a unit fired at or rammed a gun or fence. */
-  onStrike(kind: 'shoot' | 'ram', x1: number, y1: number, x2: number, y2: number): void {
+  onStrike(kind: 'shoot' | 'ram' | 'bomb' | 'blast', x1: number, y1: number, x2: number, y2: number): void {
+    if (kind === 'bomb') {
+      this.onBurst(x2, y2, 0.7);
+      return;
+    }
     if (kind === 'shoot') this.strikes.push({ x1, y1, x2, y2, age: 0 });
     // A ram lands where the vehicle meets the wall.
     const ix = kind === 'ram' ? (x1 + x2) / 2 : x2;
@@ -490,23 +557,74 @@ export class BoardRenderer {
     }
   }
 
-  /** Base mode: the headquarters and the laboratory (gone once destroyed). */
+  /** Base mode: every building, in its state (whole, hit hard, in ruins, held by the enemy). */
   private syncBuildings(): void {
-    for (const b of [this.game.hq, this.game.lab] as const) {
-      if (!b) continue;
+    const occupied = !!this.game.base?.state.occupied;
+    for (const b of this.game.buildings) {
       let view = this.buildingViews.get(b.kind);
       if (!view) {
         view = new BuildingView(b.kind, b.x, b.y, this.art, this.artScale());
         this.objects.addChild(view.node);
         this.buildingViews.set(b.kind, view);
       }
-      view.update(b.level);
+      const state: BuildingState = b.kind === 'hq' && occupied && b.hp <= 0 ? 'occupied' : b.hp <= 0 ? 'rubble' : b.hp < b.maxHp / 2 ? 'damaged' : 'ok';
+      view.update(b.level, state);
+      // Hit hard: a breach burns under a column of smoke; ruins only smoke.
+      if (state !== 'ok') {
+        this.effects?.hold(`smoke:${b.kind}`, 'smoke_plume', b.x, b.y, { size: 1.4, zBias: 1.5 });
+        if (state === 'damaged') this.effects?.hold(`fire:${b.kind}`, 'fire_burn', b.x + 0.3, b.y + 0.3, { size: 0.9, zBias: 1.4 });
+      }
     }
-    for (const [kind, view] of this.buildingViews) {
-      if ((kind === 'hq' ? this.game.hq : this.game.lab) !== null) continue;
-      view.destroy();
-      this.buildingViews.delete(kind);
+  }
+
+  /** The raiding party, while it rides: the defenders' riders (the bikers' art, in the player's colours, until their own is there). */
+  private syncRaid(): void {
+    const riders = this.game.raiders();
+    while (this.raiderViews.length > riders.length) this.raiderViews.pop()!.destroy();
+    riders.forEach((r, i) => {
+      let view = this.raiderViews[i];
+      if (!view) {
+        const own = this.art?.manifest.allies?.raiders;
+        const def = own ?? this.art?.manifest.enemies?.moto;
+        view = this.art && def ? new SpriteEnemyView(this.art, def, own ? 'raiders' : 'moto', this.artScale(), METRES_PER_TILE) : new PlaceholderEnemyView('moto', ENEMIES.moto.radius);
+        if (!own) view.node.tint = 0x9fc4ff;
+        this.objects.addChild(view.node);
+        this.raiderViews[i] = view;
+      }
+      view.place(r.x, r.y);
+      view.setHeading(r.heading);
+      view.setHealth(1);
+    });
+  }
+
+  private wreckArt(t: Tower): boolean {
+    return !!this.art?.level(t.def, t.level + 1)?.states?.wreck;
+  }
+
+  /**
+   * Where the floating menu of the selection hangs, in CSS px: the footprint's
+   * horizontal centre, the top of the object (roughly, art height) and its front corner.
+   */
+  anchorOf(selection: Selection | null): { x: number; top: number; bottom: number } | null {
+    let f: { cx: number; cy: number; size: number; tall: number } | null = null;
+    if (selection?.kind === 'building') {
+      const b = this.game.building(selection.what);
+      if (b) f = { cx: b.cx, cy: b.cy, size: b.size, tall: 1.5 };
+    } else if (selection?.kind === 'tower') {
+      const t = this.game.towerById(selection.id);
+      if (t) f = { cx: t.cx, cy: t.cy, size: t.size, tall: 1.1 };
+    } else if (selection?.kind === 'fence') {
+      const fc = this.game.fenceById(selection.id);
+      if (fc) f = { cx: fc.cx, cy: fc.cy, size: 1, tall: 0.5 };
+    } else if (selection?.kind === 'trap') {
+      const tr = this.game.trapById(selection.id);
+      if (tr) f = { cx: tr.cx, cy: tr.cy, size: 1, tall: 0.3 };
     }
+    if (!f) return null;
+    const mid = this.gridToScreen(f.cx + f.size / 2, f.cy + f.size / 2);
+    const back = this.gridToScreen(f.cx, f.cy);
+    const front = this.gridToScreen(f.cx + f.size, f.cy + f.size);
+    return { x: mid.x, top: back.y - f.tall * f.size * TILE_H * this.camera.scale, bottom: front.y };
   }
 
   /** Siege mode: health bars over damaged guns and fences, and enemy shots; in the base, the builders' progress. */
@@ -515,9 +633,19 @@ export class BoardRenderer {
     const speed = this.game.base?.speed ?? 1;
     for (const t of this.game.towers) {
       const view = this.towerViews.get(t.id)?.view;
-      if (view) view.node.alpha = t.job?.kind === 'build' ? 0.45 : 1;
+      if (view) {
+        const wreck = isWreck(t);
+        view.node.alpha = t.job?.kind === 'build' ? 0.45 : wreck && !this.wreckArt(t) ? 0.85 : 1;
+        // A wreck: the art's wreck frame, else the gun burnt dark.
+        const drawn = view.setWreck?.(wreck) ?? false;
+        view.node.tint = wreck && !drawn ? 0x4a4440 : 0xffffff;
+        if (wreck || t.hp < t.maxHp / 2) {
+          this.effects?.hold(`smoke:t${t.id}`, 'smoke_plume', t.x, t.y, { size: 0.5 + 0.35 * t.size, zBias: 1 });
+          if (!wreck) this.effects?.hold(`fire:t${t.id}`, 'fire_burn', t.x, t.y, { size: 0.3 + 0.25 * t.size, zBias: 0.9 });
+        }
+      }
       if (!t.job) continue;
-      const total = (gunJobSeconds(t.def, t.job.kind === 'build' ? 0 : t.level + 1) * 1000) / speed;
+      const total = (gunJobSeconds(t.def, t.job.kind === 'build' ? 0 : t.job.kind === 'repair' ? t.level : t.level + 1) * 1000) / speed;
       const f = Math.min(1, Math.max(0, 1 - (t.job.endsAt - now) / total));
       const w = Math.max(26, 14 * t.size);
       const x = isoX(t.x, t.y);
@@ -534,10 +662,10 @@ export class BoardRenderer {
       g.rect(x - w / 2 - 1, y - 1, w + 2, 6).fill({ color: 0x000000, alpha: 0.6 });
       g.rect(x - w / 2, y, w * f, 4).fill(f > 0.5 ? 0x7bd36a : f > 0.25 ? 0xe6c14a : 0xe0624f);
     };
-    for (const t of this.game.towers) bar(t, t.size, 0.35 * t.size + 0.4);
+    for (const t of this.game.towers) if (!isWreck(t)) bar(t, t.size, 0.35 * t.size + 0.4);
+    if (this.game.base) this.drawMarks(g);
     for (const f of this.game.fences) bar(f, 1, FENCE_HEIGHT[Math.min(f.level, 2)]! * 1.2 + 0.1);
-    if (this.game.hq) bar(this.game.hq, 3, 1.4 + 0.18 * this.game.hq.level);
-    if (this.game.lab) bar(this.game.lab, 3, 1.1);
+    for (const b of this.game.buildings) if (b.hp > 0) bar(b, 3, b.kind === 'hq' ? 1.4 + 0.18 * b.level : 1.1);
     this.strikes = this.strikes.filter((s) => {
       s.age += dt;
       const k = s.age / STRIKE_LIFE;
@@ -547,6 +675,51 @@ export class BoardRenderer {
         .stroke({ width: 1.5, color: 0xff9a5a, alpha: 0.9 * (1 - k), cap: 'round' });
       return true;
     });
+  }
+
+  /**
+   * Base mode: a veteran's chevrons at the front corner of its footprint, the
+   * sealed envelope floating over the muster while the day's order is unread,
+   * and a ribbon per star medal by the headquarters.
+   */
+  private drawMarks(g: Graphics): void {
+    const gold = 0xf2c94c;
+    for (const t of this.game.towers) {
+      const rank = this.game.rank(t);
+      if (!rank || isWreck(t)) continue;
+      const x = isoX(t.cx + t.size, t.cy + t.size);
+      const y = isoY(t.cx + t.size, t.cy + t.size) + 2;
+      for (let i = 0; i < rank; i++) {
+        const yy = y + i * 4;
+        g.moveTo(x - 6, yy).lineTo(x, yy + 4).lineTo(x + 6, yy).stroke({ width: 3.5, color: 0x1a1408, alpha: 0.85, cap: 'round', join: 'round' });
+        g.moveTo(x - 6, yy).lineTo(x, yy + 4).lineTo(x + 6, yy).stroke({ width: 2, color: gold, cap: 'round', join: 'round' });
+      }
+    }
+    const muster = this.game.building('muster');
+    if (this.marks.envelope && muster && muster.hp > 0) {
+      // A gentle bob so it catches the eye.
+      const bob = Math.sin(Date.now() / 380) * 2.5;
+      const x = isoX(muster.x, muster.y);
+      const y = isoY(muster.x, muster.y, 2.1) + bob;
+      const w = 22;
+      const h = 15;
+      g.roundRect(x - w / 2 - 1.5, y - h / 2 - 1.5, w + 3, h + 3, 3).fill({ color: 0x000000, alpha: 0.55 });
+      g.roundRect(x - w / 2, y - h / 2, w, h, 2).fill(0xe9dcc0);
+      g.moveTo(x - w / 2, y - h / 2).lineTo(x, y + 1).lineTo(x + w / 2, y - h / 2).stroke({ width: 1.4, color: 0x7a6a4a });
+      g.circle(x, y + 1, 3.6).fill(0xa8261d);
+    }
+    const hq = this.game.hq;
+    if (this.marks.medals > 0 && hq && hq.hp > 0) {
+      const n = Math.min(this.marks.medals, 5);
+      const x0 = isoX(hq.cx + hq.size, hq.cy) - 4;
+      const y0 = isoY(hq.cx + hq.size, hq.cy, 1.2);
+      for (let i = 0; i < n; i++) {
+        const x = x0 + i * 8;
+        g.rect(x - 2.5, y0 - 8, 5, 7).fill(i % 2 ? 0x2f5aa8 : 0xa8261d);
+        g.circle(x, y0 + 1, 3.6).fill({ color: 0x1a1408, alpha: 0.8 });
+        g.circle(x, y0 + 1, 2.8).fill(gold);
+      }
+    }
   }
 
   private createTowerView(t: Tower): PixiTowerView {
@@ -573,7 +746,7 @@ export class BoardRenderer {
       }
       entry.view.setAim(t.aim);
       entry.view.setFiring(t.firing);
-      entry.view.update(dt);
+      entry.view.update(isWreck(t) ? 0 : dt);
     }
     for (const [id, entry] of this.towerViews) {
       if (seen.has(id)) continue;
@@ -612,7 +785,7 @@ export class BoardRenderer {
     const game = this.game;
     const { grid } = game.map;
     // Redraw only when something it shows has changed.
-    const key = JSON.stringify([selection, armed, game.towers.map((t) => [t.id, t.level]), game.fences.length, game.openField ? game.arcWidth() : 0, game.hq?.level, !!game.lab]);
+    const key = JSON.stringify([selection, armed, game.towers.map((t) => [t.id, t.level]), game.fences.length, game.traps.length, game.openField ? game.arcWidth() : 0, game.hq?.level, game.buildings.map((b) => b.hp > 0)]);
     if (key === this.overlayKey) return;
     this.overlayKey = key;
     o.clear();
@@ -622,8 +795,17 @@ export class BoardRenderer {
       for (const c of game.activeSpawns()) o.poly(diamond(c.x, c.y, c.x + 1, c.y + 1)).fill({ color: PALETTE.invalid, alpha: 0.28 });
     }
 
+    // While a trap is picked, show the tiles it can go on.
+    if (armed && isTrapId(armed)) {
+      for (let y = 0; y < grid.rows; y++) {
+        for (let x = 0; x < grid.cols; x++) {
+          const err = game.trapError(armed, x, y);
+          if (err === 'notBuildable' || err === 'occupied') continue;
+          o.poly(diamond(x, y, x + 1, y + 1)).stroke({ width: 1, color: PALETTE.valid, alpha: 0.35 });
+        }
+      }
+    } else if (selection?.kind === 'place' || (armed && !selection)) {
     // While a gun is picked for building, show where it can stand.
-    if (selection?.kind === 'place' || (armed && !selection)) {
       for (let y = 0; y < grid.rows; y++) {
         for (let x = 0; x < grid.cols; x++) {
           if (grid.get(x, y) !== 'build' || game.towerAt(x, y) || game.fenceAt(x, y) || game.buildingAt(x, y) || !game.inArea(x, y, 1)) continue;
@@ -655,7 +837,7 @@ export class BoardRenderer {
     };
 
     if (selection?.kind === 'building') {
-      const b = selection.what === 'hq' ? game.hq : game.lab;
+      const b = game.building(selection.what);
       if (b) o.poly(diamond(b.cx, b.cy, b.cx + b.size, b.cy + b.size)).stroke({ width: 2.5, color: PALETTE.range, alpha: 0.9 });
     }
 
@@ -676,6 +858,50 @@ export class BoardRenderer {
     } else if (selection?.kind === 'fence') {
       const f = game.fenceById(selection.id);
       if (f) o.poly(diamond(f.cx, f.cy, f.cx + 1, f.cy + 1)).stroke({ width: 2.5, color: PALETTE.hover, alpha: 0.9 });
+    } else if (selection?.kind === 'trap') {
+      const tr = game.trapById(selection.id);
+      if (tr) o.poly(diamond(tr.cx, tr.cy, tr.cx + 1, tr.cy + 1)).stroke({ width: 2.5, color: PALETTE.hover, alpha: 0.9 });
+    }
+  }
+
+  /** Traps: stand-in drawings until they have art; a spent one is faded; tar shows its patch (alight when burning). */
+  private drawTraps(): void {
+    const g = this.trapLayer;
+    g.clear();
+    for (const tr of this.game.traps) {
+      const x = isoX(tr.x, tr.y);
+      const y = isoY(tr.x, tr.y);
+      const a = tr.armed ? 1 : 0.45;
+      if (tr.patch > 0) {
+        const rx = (((TRAPS.tar.radius ?? 1) * TILE_W) / Math.SQRT2) * Math.min(1, 0.4 + tr.patch);
+        g.ellipse(x, y, rx, rx / 2).fill({ color: 0x15110c, alpha: 0.7 });
+        if (tr.burning > 0) {
+          const f = 0.8 + 0.2 * Math.sin(this.game.time * 25 + tr.id);
+          g.ellipse(x, y - 2, rx * 0.85 * f, (rx / 2) * 0.85 * f).fill({ color: 0xff7a22, alpha: 0.45 });
+          g.ellipse(x, y - 3, rx * 0.5 * f, (rx / 4) * f).fill({ color: 0xffd060, alpha: 0.5 });
+        }
+      }
+      switch (tr.kind) {
+        case 'mine':
+          g.ellipse(x, y, 9, 4.5).fill({ color: 0x3a3a30, alpha: a }).stroke({ width: 1, color: 0x1c1c16, alpha: a });
+          g.circle(x, y - 2, 2).fill({ color: tr.armed ? 0xc23a2a : 0x555555, alpha: a });
+          break;
+        case 'pit':
+          g.poly(diamond(tr.cx + 0.12, tr.cy + 0.12, tr.cx + 0.88, tr.cy + 0.88)).fill({ color: 0x2a2116, alpha: 0.9 * a });
+          for (let i = -1; i <= 1; i++) g.moveTo(x + i * 7, y + 2).lineTo(x + i * 7, y - 6).stroke({ width: 2, color: 0x9a7a4a, alpha: a });
+          break;
+        case 'leg':
+          g.ellipse(x, y, 10, 5).stroke({ width: 2, color: 0x6c7076, alpha: a });
+          for (let i = -2; i <= 2; i++) g.moveTo(x + i * 4, y - 3).lineTo(x + i * 4, y + 3).stroke({ width: 1, color: 0x9ca0a6, alpha: a });
+          break;
+        case 'tar':
+          if (tr.armed) {
+            g.ellipse(x, y, 7, 3.5).fill({ color: 0x000000, alpha: 0.25 });
+            g.roundRect(x - 6, y - 15, 12, 15, 3).fill({ color: 0x5a3c22 }).stroke({ width: 1, color: 0x2a1a0e });
+            g.moveTo(x - 6, y - 11).lineTo(x + 6, y - 11).moveTo(x - 6, y - 4).lineTo(x + 6, y - 4).stroke({ width: 1, color: 0x2a2a2a });
+          } else if (tr.patch <= 0) g.ellipse(x, y, 8, 4).fill({ color: 0x15110c, alpha: 0.35 });
+          break;
+      }
     }
   }
 
@@ -752,8 +978,26 @@ export class BoardRenderer {
           g.ellipse(isoX(gx, gy), isoY(gx, gy), 4, 2).fill({ color: 0x000000, alpha: 0.25 });
           if (this.drawRound(p.id, o, gx, gy, h, Math.atan2(p.ty - gy, p.tx - gx))) continue;
         }
-        const len = Math.min(d, 16);
-        g.moveTo(x - (dx / d) * len, y - (dy / d) * len).lineTo(x, y).stroke({ width: 2, color: PALETTE.tracer, alpha: 0.9, cap: 'round' });
+        const ux = dx / d;
+        const uy = dy / d;
+        if (p.kind === 'rocket') {
+          // A firework: a sparking trail behind a bright head.
+          g.moveTo(x - ux * 18, y - uy * 18).lineTo(x, y).stroke({ width: 3, color: 0xff9a3c, alpha: 0.55, cap: 'round' });
+          g.circle(x, y, 2.4).fill({ color: 0xfff1b0, alpha: 0.95 });
+        } else if (p.kind === 'disc') {
+          g.ellipse(isoX(gx, gy), isoY(gx, gy), 4, 2).fill({ color: 0x000000, alpha: 0.25 });
+          g.ellipse(x, y, 5, 2.5).fill({ color: 0x9aa39a }).stroke({ width: 1, color: 0x3c4430 });
+        } else if (p.kind === 'dart') {
+          g.moveTo(x - ux * 5, y - uy * 5).lineTo(x, y).stroke({ width: 1.2, color: 0xe8d27a, alpha: 0.95, cap: 'round' });
+        } else if (p.hook) {
+          // Harpoon: a pale line trailing back to the gun.
+          const tw = this.game.towerById(p.towerId);
+          if (tw) g.moveTo(isoX(tw.x, tw.y), isoY(tw.x, tw.y, o.h)).lineTo(x, y).stroke({ width: 1, color: 0xdfe6e0, alpha: 0.5 });
+          g.moveTo(x - ux * 12, y - uy * 12).lineTo(x, y).stroke({ width: 2.5, color: 0xcfd6d0, alpha: 0.95, cap: 'round' });
+        } else {
+          const len = Math.min(d, 16);
+          g.moveTo(x - ux * len, y - uy * len).lineTo(x, y).stroke({ width: 2, color: PALETTE.tracer, alpha: 0.9, cap: 'round' });
+        }
       }
     }
     for (const [id, sprite] of this.roundSprites) {
@@ -774,6 +1018,18 @@ export class BoardRenderer {
       const my = m?.gy ?? t.y;
       const mh = (m?.heightM ?? 1) / METRES_PER_TILE;
       const heat = Math.min(1, t.heat / 3);
+      if (t.def === 'glass') {
+        // Devil's glass: a thin, hard beam of sunlight that sharpens as it focuses.
+        const focus = Math.min(1, t.heat / ((TOWERS.glass as TowerDef).focus || 0.5));
+        const bx0 = isoX(mx, my);
+        const by0 = isoY(mx, my, mh);
+        const bx1 = isoX(target.x, target.y);
+        const by1 = isoY(target.x, target.y, target.air ? this.flyHeight() : HIT_HEIGHT);
+        g.moveTo(bx0, by0).lineTo(bx1, by1).stroke({ width: 6 * (1.4 - focus), color: 0xfff3c0, alpha: 0.25 * focus, cap: 'round' });
+        g.moveTo(bx0, by0).lineTo(bx1, by1).stroke({ width: 1.6, color: 0xffffff, alpha: 0.5 + 0.5 * focus, cap: 'round' });
+        g.circle(bx1, by1, 2 + 4 * focus).fill({ color: 0xfff3c0, alpha: 0.7 * focus });
+        continue;
+      }
       if (this.shotFx(t.def).includes('fire_stream')) {
         const a = Math.atan2(target.y - my, target.x - mx);
         const len = Math.hypot(target.x - mx, target.y - my);
@@ -829,6 +1085,44 @@ export class BoardRenderer {
       return true;
     });
 
+    // Dazzle lamp: the lit cone on the ground fades out quickly.
+    this.flashes = this.flashes.filter((f) => {
+      f.age += dt;
+      const k = f.age / FLASH_LIFE;
+      if (k >= 1) return false;
+      const steps = 10;
+      g.moveTo(isoX(f.x, f.y), isoY(f.x, f.y));
+      for (let i = 0; i <= steps; i++) {
+        const a = f.aim - f.cone + (2 * f.cone * i) / steps;
+        g.lineTo(isoX(f.x + Math.cos(a) * f.range, f.y + Math.sin(a) * f.range), isoY(f.x + Math.cos(a) * f.range, f.y + Math.sin(a) * f.range));
+      }
+      g.closePath().fill({ color: 0xfffbe0, alpha: (f.big ? 0.55 : 0.35) * (1 - k) });
+      return true;
+    });
+
+    // Ricochet: a short grey streak along each glance.
+    this.glances = this.glances.filter((r) => {
+      r.age += dt;
+      const k = r.age / GLANCE_LIFE;
+      if (k >= 1) return false;
+      g.moveTo(isoX(r.x1, r.y1), isoY(r.x1, r.y1, HIT_HEIGHT)).lineTo(isoX(r.x2, r.y2), isoY(r.x2, r.y2, HIT_HEIGHT)).stroke({ width: 2, color: 0xc8cfc8, alpha: 0.8 * (1 - k), cap: 'round' });
+      return true;
+    });
+
+    // Stunned enemies: a small ring of light above them.
+    for (const e of this.game.enemies) {
+      if (!e.alive || e.stun <= 0) continue;
+      const v = this.enemyViews.get(e.id);
+      const ex = v?.gx ?? e.x;
+      const ey = v?.gy ?? e.y;
+      const h = (e.air ? this.flyHeight() : HIT_HEIGHT) + 0.5;
+      const spin = this.game.time * 6 + e.id;
+      for (let i = 0; i < 3; i++) {
+        const a = spin + (i * 2 * Math.PI) / 3;
+        g.circle(isoX(ex, ey) + Math.cos(a) * 6, isoY(ex, ey, h) + Math.sin(a) * 2.5, 1.6).fill({ color: 0xfff1a0, alpha: 0.9 });
+      }
+    }
+
     // Shell bursts: a quick flash, then dust spreading over the blast circle.
     this.bursts = this.bursts.filter((b) => {
       b.age += dt;
@@ -854,7 +1148,9 @@ export class BoardRenderer {
     this.syncFences();
     if (this.game.hq) this.syncBuildings();
     this.syncEnemies(alpha);
+    this.syncRaid();
     this.drawOverlay(selection, armed);
+    this.drawTraps();
     this.drawShots(alpha, dtSeconds);
     this.effects?.update(dtSeconds);
 

@@ -1,5 +1,5 @@
 import { TOWER_IDS } from './sim/content';
-import { bank, FIRST_LAB, newResearch, pause, resume, sanitize, setGold, settle, start, startError, upgrades, type LabInfo, type ResearchState, type StartError, type Upgrades } from './sim/research';
+import { bank, FIRST_LAB, labDestroyed, newResearch, pause, resume, sanitize, setGold, settle, start, startError, upgrades, type LabInfo, type ResearchState, type StartError, type Upgrades } from './sim/research';
 
 const KEY = 'strelite.research';
 
@@ -33,7 +33,7 @@ export class ResearchStore {
   }
 
   upgrades(): Upgrades {
-    return upgrades(this.state.done, TOWER_IDS);
+    return upgrades(this.state.done, TOWER_IDS, this.labInfo);
   }
 
   /** Complete the running item if its time is up; true when it just finished. */
@@ -61,6 +61,13 @@ export class ResearchStore {
     return err;
   }
 
+  /** The laboratory was destroyed: research in it is lost (see labDestroyed). Returns the items lost. */
+  loseToRuin(): string[] {
+    const { state, lost } = labDestroyed(this.state);
+    if (lost.length) this.set(state);
+    return lost;
+  }
+
   bank(gold: number): void {
     if (gold > 0) this.set(bank(this.s, gold));
   }
@@ -69,6 +76,12 @@ export class ResearchStore {
   setGold(gold: number): void {
     const next = setGold(this.s, gold);
     if (next !== this.s) this.set(next);
+  }
+
+  /** Testing: every running item ends now (none while the laboratory lies destroyed). */
+  finishNow(now = Date.now()): void {
+    if (this.s.pausedAt !== null || !this.s.active.some((a) => a.endsAt > now)) return;
+    this.set({ ...this.s, active: this.s.active.map((a) => ({ ...a, endsAt: Math.min(a.endsAt, now) })) });
   }
 
   onChange(fn: () => void): () => void {

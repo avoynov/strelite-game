@@ -1,29 +1,34 @@
 import { afterArmor, applyDamage } from './damage';
 import type { Upgrades } from './research';
-import { ECONOMY, ENEMIES, FENCE_LEVELS, gunHp, PUSH_DPS, TOWERS, type Assault, type EnemyId, type TowerDef, type TowerId, type TowerLevel } from './content';
+import { BASE_ROLES, DAMAGE_GROWTH, ECONOMY, ENEMIES, FENCE_LEVELS, gunHp, PUSH_DPS, TOWERS, type Assault, type BaseRole, type EnemyDef, type EnemyId, type Targeting, type TowerDef, type TowerId, type TowerLevel } from './content';
 import { FlowField } from './flowField';
 import type { Cell } from './grid';
 import type { BuiltMap } from './maps';
 import { arcHalfWidth, arcHpFactor, levelWaves, siegeHpFactor } from './levels';
 import {
   BASE_RULES,
+  BUILDING_KINDS,
   BUILDING_SIZE,
+  BUILDING_SPOTS,
+  buildingHp,
   buildingValue,
   builders,
   gunJobSeconds,
-  HQ_BASE_VALUE,
   HQ_LEVELS,
-  HQ_SPOT,
+  hqThreat,
   inBuildArea,
-  LAB_BASE_VALUE,
-  LAB_LEVELS,
-  LAB_SPOT,
   baseHpFactor,
   repairCost,
+  takesBuilder,
+  type BaseBuilding,
   type BaseState,
+  type BuildingKind,
   type GunJob,
+  type Occupier,
 } from './base';
 import { goldBefore, waveSpec, type WaveSpec } from './waves';
+import { demoted, rankOf, RANKS } from './progress';
+import { isTrapId, TAR_BURN, trapCap, trapOpen, TRAPS, type TrapId } from './traps';
 
 export type Phase = 'build' | 'wave' | 'won' | 'lost';
 
@@ -47,6 +52,7 @@ export interface BattleSave {
   towers: Tower[];
   enemies: Enemy[];
   projectiles: Projectile[];
+  traps?: Trap[];
 }
 
 export interface Enemy {
@@ -69,12 +75,54 @@ export interface Enemy {
   alive: boolean;
   /** Flying: goes straight to the goal and only some guns can hit it. */
   air: boolean;
-  /** Phase of the speed surges of a swerving unit. */
+  /** Phase of a weaving unit's swing from side to side. */
   phase: number;
+  /** Weaving units: how far off its way it is now (added to x, y), in tiles. */
+  wx?: number;
+  wy?: number;
+  /** Weaving units: smoothed direction of travel, and how hard it is turning (0..1, slows it a little). */
+  dir?: number;
+  corner?: number;
+  /** Base mode: id of the building, gun or fence it is going for; 0 for none yet. */
+  goal?: number;
   /** Siege mode: index of the cell of the fence or gun it stands stopped at, -1 when walking. */
   wall: number;
   /** Siege mode: seconds until it can strike again. */
   attackCooldown: number;
+  /** Seconds it still stands stunned (a flash); it neither moves nor strikes. */
+  stun: number;
+  /** Bosses: seconds before a flash can stun it again. */
+  stunGuard: number;
+  /** Seconds a harpoon's hook still drags on it (slower). */
+  hooked: number;
+  /** Seconds a leg trap still holds it (it stands, but can still strike). */
+  held?: number;
+  /** Seconds it is still in tar (slower). */
+  tarred?: number;
+  /** Repair wagon: seconds to its next mending. */
+  healIn?: number;
+  /** Base mode: blows struck (units with only so many charges). */
+  blows?: number;
+  /** Boss: escorts already let out. */
+  escorted?: number;
+}
+
+/** A trap on the enemy's way. A spent one stays where it is until it is re-armed. */
+export interface Trap {
+  id: number;
+  kind: TrapId;
+  cx: number;
+  cy: number;
+  x: number;
+  y: number;
+  armed: boolean;
+  /** Tar: seconds the patch still lies, and seconds it still burns. */
+  patch: number;
+  burning: number;
+  /** Tar: enemies it already wounded. */
+  tarred: number[];
+  /** Seconds of a sapper's work on it so far. */
+  disarm?: number;
 }
 
 export interface TowerStats {
@@ -102,22 +150,36 @@ export interface Tower {
   aim: number;
   /** Enemy the gun is on; kept until it dies or leaves range. 0 for none. */
   targetId: number;
+  /** A targeting mode the player set (research opens them); the gun's own when absent. */
+  aimMode?: Targeting;
   /** Flame: seconds spent on the current target (the flame heats up). */
   heat: number;
-  /** Flame: true while it is burning a target this step. */
+  /** Flame and lens: true while it is burning a target this step. */
   firing: boolean;
-  /** Siege mode: health; the gun is wrecked at 0. Unused elsewhere. */
+  /** Rear: how far its target still had to go when the gun took it, in cells. */
+  lockRemaining: number;
+  /** Flash: flashes so far (every third is a big one). */
+  flashes: number;
+  /** Lens: seconds until it looks again for the enemy with most health now. */
+  retargetIn: number;
+  /** Lens: enemies it gave up on (too little health left to be worth it). */
+  dropped?: number[];
+  /** Darts: darts still to loose in this burst. */
+  burst: number;
+  /** Siege mode: health; the gun is wrecked at 0 (in the base it stays as a wreck to rebuild). Unused elsewhere. */
   hp: number;
   maxHp: number;
   stats: TowerStats;
   /** Base mode: a builder at work on it (a gun being built does not fire). */
   job?: GunJob;
+  /** Base mode: kills in the base's battles, all time; they give the gun its veteran rank. */
+  vet?: number;
 }
 
-/** Base mode: the headquarters (the goal) or the laboratory. */
+/** Base mode: one of the base's buildings; at 0 health it lies in ruins. */
 export interface Building {
   id: number;
-  kind: 'hq' | 'lab';
+  kind: BuildingKind;
   cx: number;
   cy: number;
   size: number;
@@ -161,12 +223,15 @@ export interface Fence {
 /** Something siege enemies can stop at and break: a gun, a fence or a building of the base. */
 export type Structure = Tower | Fence | Building;
 const isFence = (s: Structure): s is Fence => 'kind' in s && s.kind === 'fence';
-const isBuilding = (s: Structure): s is Building => 'kind' in s && (s.kind === 'hq' || s.kind === 'lab');
+const isBuilding = (s: Structure): s is Building => 'kind' in s && s.kind !== 'fence';
+/** A gun the attackers destroyed (in the base it stays on the field as a wreck). */
+export const isWreck = (t: Tower): boolean => t.hp <= 0;
 
 export interface Projectile {
   id: number;
   towerId: number;
-  kind: 'direct' | 'shell';
+  /** `rocket`, `disc` and `dart` follow their target like a direct round (see ProjectileKind). */
+  kind: 'direct' | 'shell' | 'rocket' | 'disc' | 'dart';
   /** Enemy a direct round follows; 0 for shells. */
   targetId: number;
   damage: number;
@@ -188,6 +253,14 @@ export interface Projectile {
   /** Flight progress 0..1, and its value at the start of the last step. */
   t: number;
   pt: number;
+  /** Disc: bounces left; enemies it already struck. */
+  bounces?: number;
+  hit?: number[];
+  /** Dart: seconds of its loop before it heads in, and seconds it has circled with nothing to strike. */
+  loop?: number;
+  idle?: number;
+  /** Harpoon: the hook slows what it strikes. */
+  hook?: boolean;
 }
 
 export type GameEvent =
@@ -195,8 +268,13 @@ export type GameEvent =
   | { type: 'hit'; enemyId: number; dealt: number; overkill: number; x: number; y: number }
   | { type: 'burst'; x: number; y: number; radius: number }
   /** A direct round struck its target. */
-  | { type: 'impact'; x: number; y: number }
+  /** A direct round struck; `air` when the target flies (the hit is up where it is). */
+  | { type: 'impact'; x: number; y: number; air?: boolean }
   | { type: 'fizzle'; projectileId: number; x: number; y: number }
+  /** A flash lamp blazed over its cone; `big` for every third (longer) one. */
+  | { type: 'flash'; towerId: number; x: number; y: number; aim: number; cone: number; range: number; big: boolean }
+  /** A disc bounced on from one enemy to the next. */
+  | { type: 'bounce'; x1: number; y1: number; x2: number; y2: number }
   /** A railgun fired: everything on the segment was hit. */
   | { type: 'rail'; towerId: number; x1: number; y1: number; x2: number; y2: number }
   | { type: 'kill'; enemyId: number; def: EnemyId; reward: number; x: number; y: number }
@@ -204,15 +282,24 @@ export type GameEvent =
   /** Siege mode: a unit shot at or rammed a gun or fence. */
   | { type: 'strike'; kind: Assault['kind']; enemyId: number; x1: number; y1: number; x2: number; y2: number }
   /** Siege mode: a gun, fence or building was destroyed. */
-  | { type: 'wrecked'; fence: boolean; building?: 'hq' | 'lab'; x: number; y: number; size: number }
+  | { type: 'wrecked'; fence: boolean; building?: BuildingKind; x: number; y: number; size: number }
   /** Base mode: a builder finished a gun or raised it. */
   | { type: 'built'; towerId: number; kind: GunJob['kind'] }
+  | { type: 'rankUp'; towerId: number; rank: number }
+  /** Base mode: sappers blew up their charge. */
+  | { type: 'blast'; x: number; y: number; radius: number }
+  /** A repair wagon mended a machine. */
+  | { type: 'heal'; enemyId: number; x: number; y: number }
+  /** Sappers disarmed a trap. */
+  | { type: 'disarmed'; trapId: number; x: number; y: number }
+  /** A trap went off. */
+  | { type: 'trap'; trapId: number; kind: TrapId; x: number; y: number }
   | { type: 'waveStart'; wave: number }
   | { type: 'waveClear'; wave: number; bonus: number }
   | { type: 'won' }
   | { type: 'lost' };
 
-export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' };
+export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' | 'noArsenal' | 'wreck' | 'trapCap' | 'trapHq' | 'armed' };
 
 export interface GameOptions {
   /** Map level, 1-based: decides which guns can be built and which enemies attack. */
@@ -220,11 +307,17 @@ export interface GameOptions {
   /** Waves to clear to win; the level's own number when absent. */
   totalWaves?: number;
   /** Wave plan to use instead of the standard one (for tests and scenarios). */
-  waves?: (n: number, level: number) => WaveSpec;
+  waves?: (n: number, level: number, hq?: number, total?: number) => WaveSpec;
   /** Finished research: which guns can be built, and the boosts. Without it every gun is open and nothing is boosted. */
   upgrades?: Upgrades;
   /** Siege mode with the player's base: what stands, the treasury, the builders. */
   base?: BaseSetup;
+  /** Targeting modes the player set on each gun kind before (see Game.setAim). */
+  aimPrefs?: Partial<Record<TowerId, Targeting>>;
+  /** Headquarters level (0-based) outside base mode: which traps, and how many. The highest when absent. */
+  hqLevel?: number;
+  /** Re-arm spent traps between waves by themselves while there is gold (default on). */
+  trapAuto?: boolean;
 }
 
 const ARRIVE_EPS = 1e-6;
@@ -237,12 +330,58 @@ const BEAM_HITS_PER_SECOND = 2;
 const RAIL_HALF_WIDTH = 0.35;
 /** A round passing through looks for its next victim this far from the impact. */
 const PASS_THROUGH_REACH = 1.2;
+/** Bosses take this share of a share-of-health hit (lens, harpoon) and of a stun. */
+const BOSS_PCT = 0.5;
+/** Every this many flashes is a big one, twice as long. */
+const BIG_FLASH_EVERY = 3;
+/** Flyers count this many tiles further from a flash than they are (they are up high). */
+const FLASH_AIR_EXTRA = 1.5;
+/** Seconds a stunned boss (or any other unit) cannot be stunned again, after the stun, so flashes never hold one for good. */
+const BOSS_STUN_GUARD = 3;
+const STUN_GUARD = 1.5;
+/** Darts: seconds between darts of a burst; seconds of the loop each makes before heading in; seconds one circles with nothing to strike before it drops. */
+const DART_GAP = 0.07;
+const DART_LOOP = 0.35;
+const DART_IDLE = 2;
+/** Rockets: a rocket whose target is gone bursts where it is. */
+/** Harpoon: the hook (research) slows its target by this share, for this many seconds. */
+const HOOK_SLOW = 0.4;
+const HOOK_SECONDS = 1.5;
+/** Shield-bearer: the cover it gives and how far behind it a column keeps its place. */
+const SHIELD = ENEMIES.shield.aura;
+/** A repair wagon keeps behind a machine this close ahead of it (tiles). */
+const WAGON_FOLLOW = 2;
+/** A trap goes off under a unit this close to its tile's centre (plus half the unit's length). */
+const TRAP_REACH = 0.45;
+/** Tar: seconds a unit stays slowed after it leaves the patch. */
+const TAR_STICK = 0.25;
+/** Rear: a gun's way through range, in cells, is taken as this many times its range. */
+const REAR_PATH = 1.5;
+
+/** An enemy's definition with every optional field visible. */
+const edef = (id: EnemyId): EnemyDef => ENEMIES[id];
+
+/** Bosses: the fortress and the dreadnought. */
+export function isBoss(def: EnemyId): boolean {
+  const d = ENEMIES[def];
+  return 'boss' in d && d.boss === true;
+}
 
 /** Siege mode: what stepping into a wall costs a unit that never breaks one (it goes round any way there is). */
 const NO_BREAK = 1000;
 
-/** Seconds a swerving unit holds one speed before it jerks to another. */
-const SWERVE_SECONDS = 1.4;
+/** Weaving riders swing from side to side this fast (radians a second). */
+const WEAVE_RATE = 3.4;
+/** A weaving rider's direction of travel follows its way this slowly (seconds), so the zigzag of grid steps is not a turn. */
+const WEAVE_SMOOTH = 0.9;
+/** Turning faster than this (radians a second) counts as a bend; a full bend slows a rider by CORNER_SLOW. */
+const CORNER_RATE = 1.0;
+const CORNER_SLOW = 0.2;
+
+/** The raid that provokes an attack on the base: riders this fast, this many of them. */
+export const RAID = { speed: 7, riders: 3 };
+/** Base mode, retaking the headquarters: seconds between the occupiers coming out. */
+const ARMY_INTERVAL = 0.45;
 
 /** Deterministic pseudo-random number in [0, 1) from an integer. */
 function hash01(n: number): number {
@@ -276,9 +415,13 @@ export class Game {
   /** Distance field to the goal; rebuilt in arc mode whenever a gun is built or sold. */
   flow: FlowField;
   lives = ECONOMY.startLives;
+  /** Lives the battle began with (research adds some): the stars measure against it. */
+  readonly startLives: number;
+  /** Gun kinds built in this battle (the daily order may allow only two). */
+  readonly builtKinds = new Set<TowerId>();
   /** Number of the current or last started wave, 0 before the first. */
   wave = 0;
-  readonly totalWaves: number;
+  totalWaves: number;
   readonly level: number;
   /** Gold taken in this battle (kills and wave bonuses), whatever was spent. */
   goldEarned = 0;
@@ -289,12 +432,32 @@ export class Game {
   towers: Tower[] = [];
   /** Siege mode only. */
   fences: Fence[] = [];
-  /** Base mode: the headquarters (goal) and the laboratory (null once destroyed). */
-  hq: Building | null = null;
-  lab: Building | null = null;
+  /** Base mode: the base's buildings, ruins included. */
+  buildings: Building[] = [];
   /** Base mode, or null. */
   readonly base: BaseSetup | null;
+  /** Base mode: the headquarters is held by the enemy and this battle wins it back. */
+  readonly retake: boolean = false;
+  /** Base mode: the headquarters fell in this battle. */
+  hqFell = false;
+  /** Base mode: buildings destroyed in this battle. */
+  readonly ruined = new Set<BuildingKind>();
+  /** Base mode: the base's value (buildings and guns) when the attack began, and how much of it was destroyed since. */
+  private startValue = 0;
+  private lostValue = 0;
+  /** Base mode, retaking the headquarters: the army still inside, coming out one by one. */
+  private army: Occupier[] = [];
+  private armyTimer = 0;
+  /** Base mode: seconds into the raid that provokes the attack, or null when there is none. */
+  raidTime: number | null = null;
   projectiles: Projectile[] = [];
+  /** Traps laid on the map. */
+  traps: Trap[] = [];
+  /** Shield-bearers alive this step (their cover and their column). */
+  private shields: Enemy[] = [];
+  /** Re-arm spent traps between waves by themselves while there is gold. */
+  trapAuto = true;
+  private readonly hqOutside: number;
 
   private nextId = 1;
   private currentWave: WaveSpec | null = null;
@@ -303,8 +466,12 @@ export class Game {
   private events: GameEvent[] = [];
   /** Units dropped during this step (by destroyed APCs); join after it. */
   private dropped: Enemy[] = [];
-  private readonly waves: (n: number, level: number) => WaveSpec;
+  private readonly waves: (n: number, level: number, hq?: number, total?: number) => WaveSpec;
   private readonly upgrades: Upgrades | null;
+  /** Targeting mode the player last set per gun kind; new guns of that kind take it. */
+  aimPrefs: Partial<Record<TowerId, Targeting>> = {};
+  /** Kill gold not yet paid out as a whole coin (stronger attackers pay fractions more). */
+  private rewardCarry = 0;
   /** Gun stats with research applied, per gun and level. */
   private readonly levelCache = new Map<string, TowerLevel>();
   private readonly defCache = new Map<TowerId, TowerDef>();
@@ -313,11 +480,15 @@ export class Game {
   /** Siege mode: fence id per cell, 0 where none. */
   private readonly fenceGrid: Int32Array;
   /** Siege mode: one field per detour length, built when first needed after the walls change. */
-  private readonly fields = new Map<number, FlowField>();
+  private readonly fields = new Map<string, FlowField>();
   /** Siege mode: the open-ground distance, walls ignored; orders the enemies along the way. */
   private readonly ground: FlowField | null;
   /** Siege mode: cells enemies come in from; nothing can be built there. */
   private readonly entry: Set<number>;
+  /** Base mode: cells of wrecked guns and ruined buildings (nothing new goes there; walkers pass). */
+  private readonly rubble: Int32Array;
+  /** Base mode: every building, gun and fence by id. */
+  private readonly structs = new Map<number, Structure>();
   /** Gold outside base mode. */
   private purse = 0;
 
@@ -328,17 +499,47 @@ export class Game {
     this.level = Math.max(1, Math.floor(opts.level ?? 1));
     this.totalWaves = opts.totalWaves ?? levelWaves(this.level);
     this.upgrades = opts.upgrades ?? null;
+    this.aimPrefs = { ...opts.aimPrefs };
+    this.hqOutside = opts.hqLevel ?? HQ_LEVELS.length - 1;
+    this.trapAuto = opts.trapAuto ?? true;
     this.base = map.mode === 'siege' ? (opts.base ?? null) : null;
     if (!this.base) this.money = startMoney(this.level) + (this.upgrades?.startGold ?? 0);
     this.lives += this.upgrades?.lives ?? 0;
+    this.startLives = this.lives;
     this.waves = opts.waves ?? waveSpec;
     this.occupied = new Int32Array(map.grid.cols * map.grid.rows);
     this.fenceGrid = new Int32Array(map.grid.cols * map.grid.rows);
+    this.rubble = new Int32Array(map.grid.cols * map.grid.rows);
     const { grid } = map;
     this.ground = map.mode === 'siege' ? new FlowField(grid, map.goals, (x, y) => grid.get(x, y) !== 'blocked') : null;
     this.entry = new Set(map.mode === 'siege' ? (map.arcSpawns ?? []).map((c) => grid.index(c.x, c.y)) : []);
-    if (this.base) this.loadBase(this.base.state);
+    if (this.base) {
+      this.retake = !!this.base.state.occupied;
+      if (this.retake) this.totalWaves = 1;
+      this.loadBase(this.base.state);
+    }
     this.flow = this.makeFlow(this.occupied);
+  }
+
+  /** Base mode: a building by kind (ruins included). */
+  building(kind: BuildingKind): Building | null {
+    return this.buildings.find((b) => b.kind === kind) ?? null;
+  }
+
+  /** Base mode: whether a building stands (ruins do not work). */
+  stands(kind: BuildingKind): boolean {
+    return (this.building(kind)?.hp ?? 0) > 0;
+  }
+
+  /** Base mode: the headquarters (also while it is held by the enemy); null elsewhere. */
+  get hq(): Building | null {
+    return this.building('hq');
+  }
+
+  /** Base mode: the laboratory while it stands. */
+  get lab(): Building | null {
+    const b = this.building('lab');
+    return b && b.hp > 0 ? b : null;
   }
 
   /** Gold to spend: the battle's own, or in base mode the treasury. */
@@ -357,27 +558,69 @@ export class Game {
 
   /** Base mode: put the saved base on the field. */
   private loadBase(b: BaseState): void {
-    const [hx, hy] = HQ_SPOT;
-    const hqMax = HQ_LEVELS[b.hq.level]!.hp;
-    this.hq = { id: this.nextId++, kind: 'hq', cx: hx, cy: hy, size: BUILDING_SIZE, x: hx + 1, y: hy + 1, level: b.hq.level, hp: Math.min(b.hq.hp, hqMax), maxHp: hqMax };
-    if (b.lab) {
-      const [lx, ly] = LAB_SPOT;
-      const max = LAB_LEVELS[b.lab.level]!.hp;
-      this.lab = { id: this.nextId++, kind: 'lab', cx: lx, cy: ly, size: BUILDING_SIZE, x: lx + 1, y: ly + 1, level: b.lab.level, hp: Math.min(b.lab.hp, max), maxHp: max };
-      for (let y = ly; y < ly + BUILDING_SIZE; y++) for (let x = lx; x < lx + BUILDING_SIZE; x++) this.occupied[this.map.grid.index(x, y)] = this.lab.id;
+    for (const kind of BUILDING_KINDS) {
+      const [cx, cy] = BUILDING_SPOTS[kind];
+      const saved: BaseBuilding = b.buildings[kind];
+      const maxHp = buildingHp(kind, saved.level);
+      const bl: Building = { id: this.nextId++, kind, cx, cy, size: BUILDING_SIZE, x: cx + 1, y: cy + 1, level: saved.level, hp: Math.min(saved.hp, maxHp), maxHp };
+      this.buildings.push(bl);
+      this.structs.set(bl.id, bl);
+      this.markCells(bl.cx, bl.cy, bl.size, bl.hp > 0 ? this.occupied : this.rubble, bl.id);
     }
     for (const g of b.guns) {
       if (this.placementError(g.def, g.cx, g.cy, true)) continue;
       const t = this.newTower(g.def, g.cx, g.cy, g.level, g.invested);
+      if (g.kills) this.setVet(t, g.kills);
       t.hp = Math.min(g.hp, t.maxHp);
       if (g.job) t.job = { ...g.job };
+      if (isWreck(t)) {
+        this.markFootprint(t, 0);
+        this.markCells(t.cx, t.cy, t.size, this.rubble, t.id);
+      }
     }
     for (const f of b.fences) {
       if (this.fenceError(f.cx, f.cy, true)) continue;
       const fence = this.newFence(f.cx, f.cy, f.level, f.invested);
       fence.hp = Math.min(f.hp, fence.maxHp);
     }
+    for (const tr of b.traps ?? []) {
+      if (this.trapError(tr.kind, tr.cx, tr.cy, true)) continue;
+      this.newTrap(tr.kind, tr.cx, tr.cy).armed = tr.armed;
+    }
+    if (b.occupied) this.army = b.occupied.map((o) => ({ ...o }));
     this.settleJobs();
+  }
+
+  private markCells(cx: number, cy: number, size: number, grid: Int32Array, value: number): void {
+    for (let y = cy; y < cy + size; y++) for (let x = cx; x < cx + size; x++) grid[this.map.grid.index(x, y)] = value;
+  }
+
+  /** Base mode: what the attack is measured against: standing buildings and guns, not fences. */
+  private baseValue(): number {
+    let v = 0;
+    for (const b of this.buildings) if (b.hp > 0) v += this.worth(b);
+    for (const t of this.towers) if (!isWreck(t)) v += this.worth(t);
+    return v;
+  }
+
+  /** Base mode: share of the base destroyed in this battle (the battle is lost at BASE_RULES.lossShare). */
+  lostShare(): number {
+    return this.startValue > 0 ? this.lostValue / this.startValue : 0;
+  }
+
+  /** Base mode, retaking the headquarters: the units still holding it (on the field and inside). */
+  survivors(): Occupier[] {
+    const out: Occupier[] = this.enemies.filter((e) => e.alive).map((e) => ({ def: e.def, hp: e.hp, maxHp: e.maxHp, reward: e.reward }));
+    // Units of the running wave that never came out are still with the army.
+    const w = this.currentWave;
+    if (w && !this.retake) {
+      w.groups.forEach((g, i) => {
+        const left = this.spawnState[i]?.left ?? 0;
+        const hp = Math.round(g.hp * arcHpFactor(this.level) * baseHpFactor(this.level));
+        for (let n = 0; n < left; n++) out.push({ def: g.enemy, hp, maxHp: hp, reward: g.reward });
+      });
+    }
+    return [...out, ...this.army.map((o) => ({ ...o }))];
   }
 
   /**
@@ -405,6 +648,7 @@ export class Game {
       towers: copy(this.towers),
       enemies: copy(this.enemies),
       projectiles: copy(this.projectiles),
+      traps: copy(this.traps),
     };
   }
 
@@ -419,6 +663,11 @@ export class Game {
       if (!(t.def in TOWERS) || !grid.inBounds(t.cx, t.cy) || !grid.inBounds(t.cx + t.size - 1, t.cy + t.size - 1)) return false;
     }
     if (b.enemies.some((e) => !(e.def in ENEMIES))) return false;
+    // Older saves: riders surged instead of weaving.
+    for (const e of b.enemies) {
+      e.wx ??= 0;
+      e.wy ??= 0;
+    }
     this.lives = Number(b.lives) || 0;
     this.wave = Number(b.wave) || 0;
     this.time = Number(b.time) || 0;
@@ -427,32 +676,38 @@ export class Game {
     this.nextId = Math.max(1, Number(b.nextId) || 1);
     this.spawned = Number(b.spawned) || 0;
     this.towers = b.towers;
-    for (const t of this.towers) this.markFootprint(t, t.id);
+    for (const t of this.towers) {
+      this.markFootprint(t, t.id);
+      this.builtKinds.add(t.def);
+    }
     this.enemies = b.enemies;
     this.projectiles = b.projectiles;
+    this.traps = Array.isArray(b.traps) ? b.traps.filter((tr) => isTrapId(tr.kind) && grid.inBounds(tr.cx, tr.cy)) : [];
     this.phase = b.phase;
-    this.currentWave = b.phase === 'wave' ? this.waves(this.wave, this.level) : null;
+    this.currentWave = b.phase === 'wave' ? this.waves(this.wave, this.level, this.base ? (this.hq?.level ?? 0) : 0, this.totalWaves) : null;
     this.spawnState = b.phase === 'wave' ? b.spawnState : [];
     this.rebuildFlow();
     return true;
   }
 
-  /** Base mode: the base as it stands now, to be saved (attack number and building jobs are the caller's). */
-  snapshot(): Pick<BaseState, 'hq' | 'lab' | 'guns' | 'fences'> {
+  /** Base mode: the base as it stands now, to be saved (attack number, building jobs and the occupation are the caller's). */
+  snapshot(): Pick<BaseState, 'buildings' | 'guns' | 'fences' | 'traps'> {
+    const buildings = {} as BaseState['buildings'];
+    for (const b of this.buildings) buildings[b.kind] = { level: b.level, hp: Math.max(0, b.hp) };
     return {
-      hq: { level: this.hq?.level ?? 0, hp: Math.max(0, this.hq?.hp ?? 0) },
-      lab: this.lab ? { level: this.lab.level, hp: this.lab.hp } : null,
-      guns: this.towers.map((t) => ({ def: t.def, level: t.level, cx: t.cx, cy: t.cy, hp: t.hp, invested: t.stats.invested, ...(t.job ? { job: { ...t.job } } : {}) })),
+      buildings,
+      guns: this.towers.map((t) => ({ def: t.def, level: t.level, cx: t.cx, cy: t.cy, hp: Math.max(0, t.hp), invested: t.stats.invested, ...(t.job ? { job: { ...t.job } } : {}), ...(t.vet ? { kills: t.vet } : {}) })),
       fences: this.fences.map((f) => ({ cx: f.cx, cy: f.cy, level: f.level, hp: f.hp, invested: f.invested })),
+      traps: this.traps.map((tr) => ({ kind: tr.kind, cx: tr.cx, cy: tr.cy, armed: tr.armed })),
     };
   }
 
-  /** Base mode: builders free now (the headquarters' and laboratory's jobs count, as do the guns'). */
+  /** Base mode: builders free now (the buildings' jobs count, as do the guns'). */
   freeBuilders(): number {
     if (!this.base) return Infinity;
     const st = this.base.state;
-    const total = builders({ ...st, lab: this.lab ? { level: this.lab.level, hp: this.lab.hp } : null });
-    return total - st.jobs.length - this.towers.filter((t) => t.job).length;
+    const total = builders({ ...st, buildings: { ...st.buildings, lab: { level: st.buildings.lab.level, hp: this.lab ? this.lab.hp : 0 } } });
+    return total - st.jobs.filter(takesBuilder).length - this.towers.filter((t) => t.job).length;
   }
 
   /** Base mode: finish the guns whose builders are done. */
@@ -463,37 +718,47 @@ export class Game {
       const kind = t.job.kind;
       delete t.job;
       if (kind === 'upgrade') this.raise(t);
+      if (kind === 'repair') {
+        // Rebuilt from a wreck: the crew is new, one rank down.
+        if (t.vet) this.setVet(t, demoted(t.vet));
+        t.hp = t.maxHp;
+        this.markCells(t.cx, t.cy, t.size, this.rubble, 0);
+        this.markFootprint(t, t.id);
+        this.rebuildFlow();
+      }
       this.events.push({ type: 'built', towerId: t.id, kind });
     }
   }
 
   /** Base mode: may footprints go here (the headquarters' level sets how far out)? */
   inArea(cx: number, cy: number, size: number): boolean {
-    return !this.base || !this.hq || inBuildArea(this.hq.level, cx, cy, size);
+    const hq = this.hq;
+    return !this.base || !hq || inBuildArea(hq.level, cx, cy, size);
   }
 
-  /** Base mode: the building on a cell (the laboratory or the headquarters). */
+  /** Base mode: the building on a cell (ruins too). */
   buildingAt(cx: number, cy: number): Building | undefined {
-    for (const b of [this.hq, this.lab]) if (b && cx >= b.cx && cx < b.cx + b.size && cy >= b.cy && cy < b.cy + b.size) return b;
+    for (const b of this.buildings) if (cx >= b.cx && cx < b.cx + b.size && cy >= b.cy && cy < b.cy + b.size) return b;
     return undefined;
   }
 
-  /** Gold a part cost: guns and fences what was paid, buildings the price of their levels. */
+  /** Gold a part is worth: guns and fences what was paid, buildings the price of their levels. */
   private worth(s: Structure): number {
     if (isFence(s)) return s.invested;
-    if (isBuilding(s)) return s.kind === 'hq' ? buildingValue(HQ_LEVELS, s.level, HQ_BASE_VALUE) : buildingValue(LAB_LEVELS, s.level, LAB_BASE_VALUE);
+    if (isBuilding(s)) return buildingValue(s.kind, s.level);
     return s.stats.invested;
   }
 
-  /** Base mode: gold to mend a part fully. */
+  /** Base mode: gold to mend a damaged part fully (ruins and wrecks are rebuilt instead). */
   repairCost(s: Structure): number {
-    return this.base ? repairCost(s.hp, s.maxHp, this.worth(s)) : 0;
+    if (!this.base || s.hp <= 0) return 0;
+    return repairCost(s.hp, s.maxHp, this.worth(s));
   }
 
   private parts(): Structure[] {
     const out: Structure[] = [...this.towers, ...this.fences];
-    if (this.hq) out.push(this.hq);
-    if (this.lab) out.push(this.lab);
+    // The headquarters while the enemy holds it is not the player's to mend.
+    for (const b of this.buildings) if (b.hp > 0) out.push(b);
     return out;
   }
 
@@ -523,6 +788,26 @@ export class Game {
     return any ? { ok: true } : { ok: false, reason: 'noMoney' };
   }
 
+  /** Base mode: what rebuilding a wrecked gun costs (a builder and the time its level took). */
+  rebuildCost(t: Tower): number {
+    return Math.ceil(t.stats.invested * BASE_RULES.repairShare);
+  }
+
+  /** Base mode: put a builder on a wrecked gun. */
+  rebuildGun(id: number): ActionResult {
+    const t = this.towerById(id);
+    if (!t || !this.base) return { ok: false, reason: 'notFound' };
+    if (!isWreck(t) || t.job) return { ok: false, reason: 'busy' };
+    if (this.phase === 'won' || this.phase === 'lost') return { ok: false, reason: 'busy' };
+    if (this.walkerOn(t.cx, t.cy, t.size)) return { ok: false, reason: 'occupied' };
+    const cost = this.rebuildCost(t);
+    if (this.money < cost) return { ok: false, reason: 'noMoney' };
+    if (this.freeBuilders() <= 0) return { ok: false, reason: 'noBuilder' };
+    this.money -= cost;
+    t.job = { kind: 'repair', endsAt: this.now() + (gunJobSeconds(t.def, t.level) * 1000) / (this.base.speed ?? 1) };
+    return { ok: true };
+  }
+
   // ---- queries -------------------------------------------------------------
 
   get mode(): 'path' | 'arc' | 'siege' {
@@ -549,7 +834,8 @@ export class Game {
   /** The tower whose footprint covers this cell. */
   towerAt(cx: number, cy: number): Tower | undefined {
     if (!this.map.grid.inBounds(cx, cy)) return undefined;
-    const id = this.occupied[this.map.grid.index(cx, cy)];
+    const i = this.map.grid.index(cx, cy);
+    const id = this.occupied[i] || this.rubble[i];
     return id ? this.towerById(id) : undefined;
   }
 
@@ -591,12 +877,42 @@ export class Game {
     const { grid } = this.map;
     if (this.mode !== 'siege' || grid.get(cx, cy) !== 'build' || this.entry.has(grid.index(cx, cy))) return 'notBuildable';
     if (!loading && !this.inArea(cx, cy, 1)) return 'notBuildable';
-    if (this.occupied[grid.index(cx, cy)] || this.fenceGrid[grid.index(cx, cy)] || this.walkerOn(cx, cy, 1)) return 'occupied';
+    const i = grid.index(cx, cy);
+    if (this.occupied[i] || this.fenceGrid[i] || this.rubble[i] || this.walkerOn(cx, cy, 1)) return 'occupied';
     return null;
   }
 
   levelOf(tower: Tower): TowerLevel {
-    return this.levelStats(tower.def, tower.level);
+    const base = this.levelStats(tower.def, tower.level);
+    const rank = this.rank(tower);
+    if (!rank) return base;
+    const key = `${tower.def}:${tower.level}:r${rank}`;
+    let l = this.levelCache.get(key);
+    if (!l) {
+      l = { ...base, damage: Math.round(base.damage * (1 + RANKS[rank]!.damage) * 10) / 10 };
+      this.levelCache.set(key, l);
+    }
+    return l;
+  }
+
+  /** Base mode: a gun's veteran rank (0 for a fresh one, and always outside the base). */
+  rank(tower: Tower): number {
+    return this.base && tower.vet ? rankOf(tower.vet) : 0;
+  }
+
+  /** A gun's full health: its level's, plus its rank's share. */
+  private gunMaxHp(t: Pick<Tower, 'size' | 'level' | 'vet'>): number {
+    const hp = gunHp(t.size, t.level);
+    const rank = this.base && t.vet ? rankOf(t.vet) : 0;
+    return rank ? Math.round(hp * (1 + RANKS[rank]!.hp)) : hp;
+  }
+
+  /** Base mode: set a gun's kill count; a new rank makes it sturdier by the difference (damage taken stays). */
+  private setVet(t: Tower, kills: number): void {
+    t.vet = kills;
+    const maxHp = this.gunMaxHp(t);
+    if (t.hp > 0) t.hp = Math.max(1, t.hp + maxHp - t.maxHp);
+    t.maxHp = maxHp;
   }
 
   /** A gun level's numbers with research applied (level is 0-based). */
@@ -609,7 +925,8 @@ export class Game {
       l = m
         ? {
             ...base,
-            damage: Math.round(base.damage * m.damage * 10) / 10,
+            damage: Math.round((base.damage + m.flashDamage * (DAMAGE_GROWTH[level] ?? 1)) * m.damage * 10) / 10,
+            ...(base.pct !== undefined ? { pct: base.pct * m.damage } : {}),
             fireInterval: Math.round(base.fireInterval * m.reload * 1000) / 1000,
             range: base.range + m.range,
             ...(base.splash ? { splash: Math.round((base.splash + m.splash) * 100) / 100 } : {}),
@@ -644,10 +961,15 @@ export class Game {
     return TOWERS[tower.def].levels[tower.level + 1]?.cost ?? null;
   }
 
-  /** Highest gun level (1-based) research and, in base mode, the headquarters allow. */
+  /**
+   * Highest gun level (1-based) research and, in base mode, the headquarters
+   * allow. The last headquarters sets no cap: levels past V (a few guns have
+   * them) are held back by research alone.
+   */
   maxGunLevel(def: TowerId): number {
     const research = this.upgrades ? (this.upgrades.maxLevel[def] ?? Infinity) : Infinity;
-    return Math.min(research, this.hq ? HQ_LEVELS[this.hq.level]!.maxGun : Infinity);
+    const top = this.hq && this.hq.level >= HQ_LEVELS.length - 1;
+    return Math.min(research, this.hq && !top ? HQ_LEVELS[this.hq.level]!.maxGun : Infinity);
   }
 
   /** Whether research (and the headquarters) allow raising the gun to its next level. */
@@ -656,7 +978,7 @@ export class Game {
   }
 
   sellValue(tower: Tower): number {
-    return Math.floor(tower.stats.invested * ECONOMY.sellRefund);
+    return Math.floor(tower.stats.invested * ECONOMY.sellRefund * (isWreck(tower) ? BASE_RULES.wreckSale : 1));
   }
 
   /** Why a gun cannot stand with its footprint's top-left cell at (cx, cy), or null when it can. */
@@ -668,10 +990,37 @@ export class Game {
     for (let y = cy; y < cy + size; y++) {
       for (let x = cx; x < cx + size; x++) {
         if (grid.get(x, y) !== 'build' || this.entry.has(grid.index(x, y))) return 'notBuildable';
-        if (this.occupied[grid.index(x, y)] || this.fenceGrid[grid.index(x, y)]) occupied = true;
+        const i = grid.index(x, y);
+        if (this.occupied[i] || this.fenceGrid[i] || this.rubble[i]) occupied = true;
       }
     }
     return occupied ? 'occupied' : null;
+  }
+
+  /** Targeting modes a gun can be set to: its own first, then the ones research opened. */
+  aimModes(def: TowerId): Targeting[] {
+    const own = TOWERS[def].targeting;
+    return [own, ...(this.upgrades?.aims[def] ?? []).filter((m) => m !== own)];
+  }
+
+  /** The targeting mode a gun uses now. */
+  aimOf(tower: Tower): Targeting {
+    const modes = this.aimModes(tower.def);
+    return tower.aimMode && modes.includes(tower.aimMode) ? tower.aimMode : modes[0]!;
+  }
+
+  /**
+   * Set a gun's targeting mode. New guns of the same kind take it too
+   * (`aimPrefs`, which the app keeps between battles).
+   */
+  setAim(towerId: number, mode: Targeting): ActionResult {
+    const t = this.towerById(towerId);
+    if (!t) return { ok: false, reason: 'notFound' };
+    if (!this.aimModes(t.def).includes(mode)) return { ok: false, reason: 'locked' };
+    t.aimMode = mode;
+    t.targetId = 0;
+    this.aimPrefs[t.def] = mode;
+    return { ok: true };
   }
 
   /** Whether research has opened the gun (every gun is open when the game has no research). */
@@ -712,6 +1061,8 @@ export class Game {
       if (block) return { ok: false, reason: block };
     }
     if (this.mode === 'siege' && this.walkerOn(cx, cy, d.size)) return { ok: false, reason: 'occupied' };
+    // A ruined arsenal sends no new guns to the base.
+    if (this.base && !this.stands('arsenal')) return { ok: false, reason: 'noArsenal' };
     if (this.freeBuilders() <= 0) return { ok: false, reason: 'noBuilder' };
     this.money -= cost;
     const tower = this.newTower(def, cx, cy, 0, cost);
@@ -736,11 +1087,19 @@ export class Game {
       targetId: 0,
       heat: 0,
       firing: false,
+      lockRemaining: 0,
+      flashes: 0,
+      retargetIn: 0,
+      burst: 0,
       hp: gunHp(d.size, level),
       maxHp: gunHp(d.size, level),
       stats: { dealt: 0, wasted: 0, kills: 0, invested },
     };
+    const pref = this.aimPrefs[def];
+    if (pref && pref !== d.targeting && this.aimModes(def).includes(pref)) tower.aimMode = pref;
     this.towers.push(tower);
+    this.builtKinds.add(def);
+    this.structs.set(tower.id, tower);
     this.markFootprint(tower, tower.id);
     return tower;
   }
@@ -749,6 +1108,7 @@ export class Game {
     const { hp } = FENCE_LEVELS[level]!;
     const f: Fence = { id: this.nextId++, kind: 'fence', cx, cy, x: cx + 0.5, y: cy + 0.5, level, hp, maxHp: hp, invested };
     this.fences.push(f);
+    this.structs.set(f.id, f);
     this.fenceGrid[this.map.grid.index(cx, cy)] = f.id;
     return f;
   }
@@ -758,6 +1118,7 @@ export class Game {
     if (!t) return { ok: false, reason: 'notFound' };
     const cost = this.upgradeCost(t);
     if (cost === null) return { ok: false, reason: 'maxLevel' };
+    if (isWreck(t)) return { ok: false, reason: 'wreck' };
     if (!this.canRaise(t)) return { ok: false, reason: 'levelLocked' };
     if (t.job) return { ok: false, reason: 'busy' };
     if (this.money < cost) return { ok: false, reason: 'noMoney' };
@@ -773,7 +1134,7 @@ export class Game {
   private raise(t: Tower): void {
     t.level = Math.min(t.level + 1, TOWERS[t.def].levels.length - 1);
     // A bigger gun is sturdier by the difference; damage taken stays.
-    const maxHp = gunHp(t.size, t.level);
+    const maxHp = this.gunMaxHp(t);
     t.hp += maxHp - t.maxHp;
     t.maxHp = maxHp;
   }
@@ -783,7 +1144,9 @@ export class Game {
     if (!t) return { ok: false, reason: 'notFound' };
     this.money += this.sellValue(t);
     this.markFootprint(t, 0);
+    this.markCells(t.cx, t.cy, t.size, this.rubble, 0);
     this.towers = this.towers.filter((o) => o !== t);
+    this.structs.delete(t.id);
     this.rebuildFlow();
     return { ok: true };
   }
@@ -825,14 +1188,223 @@ export class Game {
     return { ok: true };
   }
 
+  // ---- traps ---------------------------------------------------------------
+
+  /** Headquarters level (0-based) that decides which traps there are and how many. */
+  get trapHq(): number {
+    return this.base ? (this.hq?.level ?? 0) : this.hqOutside;
+  }
+
+  /** Traps that may lie on this map now. */
+  get trapLimit(): number {
+    return trapCap(this.trapHq);
+  }
+
+  trapAt(cx: number, cy: number): Trap | undefined {
+    return this.traps.find((tr) => tr.cx === cx && tr.cy === cy);
+  }
+
+  trapById(id: number): Trap | undefined {
+    return this.traps.find((tr) => tr.id === id);
+  }
+
+  /** Why a trap cannot go here, or null. In path mode on the road; elsewhere on any empty tile. */
+  trapError(kind: TrapId, cx: number, cy: number, loading = false): 'trapHq' | 'trapCap' | 'notBuildable' | 'occupied' | null {
+    if (!trapOpen(kind, this.trapHq)) return 'trapHq';
+    if (this.traps.length >= this.trapLimit) return 'trapCap';
+    const { grid } = this.map;
+    if (!grid.inBounds(cx, cy)) return 'notBuildable';
+    const i = grid.index(cx, cy);
+    if (this.mode === 'path') {
+      if (grid.get(cx, cy) !== 'path') return 'notBuildable';
+    } else {
+      if (grid.get(cx, cy) !== 'build' || this.entry.has(i)) return 'notBuildable';
+      if (!loading && !this.inArea(cx, cy, 1)) return 'notBuildable';
+      if (this.occupied[i] || this.fenceGrid[i] || this.rubble[i]) return 'occupied';
+    }
+    if (this.trapAt(cx, cy)) return 'occupied';
+    return null;
+  }
+
+  private newTrap(kind: TrapId, cx: number, cy: number): Trap {
+    const tr: Trap = { id: this.nextId++, kind, cx, cy, x: cx + 0.5, y: cy + 0.5, armed: true, patch: 0, burning: 0, tarred: [] };
+    this.traps.push(tr);
+    return tr;
+  }
+
+  /** Lay a trap on one tile. */
+  buildTrap(kind: TrapId, cx: number, cy: number): ActionResult {
+    if (this.phase === 'won' || this.phase === 'lost') return { ok: false, reason: 'busy' };
+    const err = this.trapError(kind, cx, cy);
+    if (err) return { ok: false, reason: err };
+    if (this.money < TRAPS[kind].cost) return { ok: false, reason: 'noMoney' };
+    this.money -= TRAPS[kind].cost;
+    this.newTrap(kind, cx, cy);
+    return { ok: true };
+  }
+
+  /** Gold back for lifting a trap: half its price while armed, nothing once spent. */
+  trapSellValue(tr: Trap): number {
+    return tr.armed ? Math.floor(TRAPS[tr.kind].cost / 2) : 0;
+  }
+
+  sellTrap(id: number): ActionResult {
+    const tr = this.trapById(id);
+    if (!tr) return { ok: false, reason: 'notFound' };
+    this.money += this.trapSellValue(tr);
+    this.traps = this.traps.filter((o) => o !== tr);
+    return { ok: true };
+  }
+
+  /** Re-arm a spent trap (not while its tar still lies). */
+  rechargeTrap(id: number): ActionResult {
+    const tr = this.trapById(id);
+    if (!tr) return { ok: false, reason: 'notFound' };
+    if (tr.armed) return { ok: false, reason: 'armed' };
+    if (tr.patch > 0) return { ok: false, reason: 'busy' };
+    const cost = TRAPS[tr.kind].recharge;
+    if (this.money < cost) return { ok: false, reason: 'noMoney' };
+    this.money -= cost;
+    tr.armed = true;
+    return { ok: true };
+  }
+
+  /** The level a trap kind stands at (1 to 4), from its research; it picks the look. */
+  trapLevel(kind: TrapId): number {
+    return this.upgrades?.trapLevels[kind] ?? 1;
+  }
+
+  /** What a trap's action is multiplied by (its research). */
+  private trapPower(kind: TrapId): number {
+    return this.upgrades?.traps[kind] ?? 1;
+  }
+
+  /** Traps go off under ground units; tar lies, slows and (lit by greek fire) burns. */
+  private stepTraps(dt: number): void {
+    if (!this.traps.length) return;
+    for (const tr of this.traps) {
+      const def = TRAPS[tr.kind];
+      const power = this.trapPower(tr.kind);
+      if (tr.armed) {
+        const near = (e: Enemy) => e.alive && !e.air && Math.hypot(e.x - tr.x, e.y - tr.y) <= TRAP_REACH + ENEMIES[e.def].radius * 0.5;
+        // A sapper on it stops and disarms it; it never sets one off.
+        const sapper = this.enemies.find((e) => near(e) && edef(e.def).disarm);
+        if (sapper) {
+          tr.disarm = (tr.disarm ?? 0) + dt;
+          sapper.held = Math.max(sapper.held ?? 0, 2 * dt);
+          if (tr.disarm >= (edef(sapper.def).disarm ?? 0)) {
+            tr.armed = false;
+            tr.disarm = 0;
+            this.events.push({ type: 'disarmed', trapId: tr.id, x: tr.x, y: tr.y });
+          }
+          continue;
+        }
+        tr.disarm = 0;
+        const proof = tr.kind === 'pit' || tr.kind === 'leg';
+        const victim = this.enemies.find((e) => near(e) && !edef(e.def).disarm && !(proof && edef(e.def).trapProof));
+        if (!victim) continue;
+        tr.armed = false;
+        this.events.push({ type: 'trap', trapId: tr.id, kind: tr.kind, x: tr.x, y: tr.y });
+        if (tr.kind === 'mine') {
+          const r = def.radius ?? 1;
+          this.events.push({ type: 'burst', x: tr.x, y: tr.y, radius: r });
+          for (const e of this.enemies) {
+            if (e.alive && !e.air && Math.hypot(e.x - tr.x, e.y - tr.y) <= r + ENEMIES[e.def].radius) this.damageEnemy(e, def.damage * power, undefined, this.armorOf(e), def.pierce);
+          }
+        } else if (tr.kind === 'pit') {
+          this.damageEnemy(victim, def.damage * power, undefined, this.armorOf(victim), def.pierce);
+        } else if (tr.kind === 'leg') {
+          this.damageEnemy(victim, def.damage * power, undefined, this.armorOf(victim), def.pierce);
+          const hold = isBoss(victim.def) ? 0 : edef(victim.def).machine ? (def.hold ?? 0) / 2 : (def.hold ?? 0);
+          victim.held = Math.max(victim.held ?? 0, hold);
+        } else {
+          tr.patch = (def.seconds ?? 0) * power;
+          tr.tarred = [];
+        }
+      }
+      if (tr.patch <= 0) continue;
+      tr.patch = Math.max(0, tr.patch - dt);
+      const r = def.radius ?? 1;
+      const inPatch = (e: Enemy) => e.alive && !e.air && Math.hypot(e.x - tr.x, e.y - tr.y) <= r + ENEMIES[e.def].radius * 0.5;
+      // Greek fire lights it (research): a flame reaching anyone in the patch.
+      if (!tr.burning && this.upgrades?.burningTar) {
+        const lit = this.towers.some((t) => t.def === 'greekfire' && t.firing && this.enemies.some((e) => e.id === t.targetId && inPatch(e)));
+        if (lit) tr.burning = tr.patch;
+      }
+      if (tr.burning > 0) tr.burning = Math.max(0, tr.burning - dt);
+      for (const e of this.enemies) {
+        if (!inPatch(e)) continue;
+        e.tarred = TAR_STICK;
+        if (!tr.tarred.includes(e.id)) {
+          tr.tarred.push(e.id);
+          this.damageEnemy(e, def.damage * power, undefined, this.armorOf(e), def.pierce);
+        }
+        if (tr.burning > 0 && e.alive) this.damageEnemy(e, TAR_BURN.dps * power * dt, undefined, this.armorOf(e), TAR_BURN.pierce, false);
+      }
+    }
+  }
+
   startWave(): ActionResult {
     if (this.phase !== 'build' || this.wave >= this.totalWaves) return { ok: false, reason: 'busy' };
+    if (this.retake && !this.towers.some((t) => !isWreck(t) && t.job?.kind !== 'build')) return { ok: false, reason: 'busy' };
     this.wave++;
-    this.currentWave = this.waves(this.wave, this.level);
+    this.currentWave = this.retake ? { groups: [], clearBonus: 0 } : this.waves(this.wave, this.level, this.base ? (this.hq?.level ?? 0) : 0, this.totalWaves);
     this.spawnState = this.currentWave.groups.map((g) => ({ left: g.count, timer: g.delay }));
     this.phase = 'wave';
+    if (this.base && this.wave === 1) {
+      this.startValue = this.baseValue();
+      this.lostValue = 0;
+    }
     this.events.push({ type: 'waveStart', wave: this.wave });
     return { ok: true };
+  }
+
+  /**
+   * Base mode: provoke the next attack. A few riders dash out of the base to
+   * the enemy, turn and race home with the whole army on their heels; the
+   * first wave starts as they turn.
+   */
+  provoke(): ActionResult {
+    if (!this.base || this.retake || this.phase !== 'build' || this.wave !== 0 || this.raidTime !== null || !this.stands('hq')) return { ok: false, reason: 'busy' };
+    this.raidTime = 0;
+    return { ok: true };
+  }
+
+  /** Where the raid rides to: the middle of the edge the first wave comes from. */
+  private raidPoint(): { x: number; y: number } {
+    const cells = this.activeSpawns() as Array<Cell & { off: number }>;
+    const mid = cells.reduce<(Cell & { off: number }) | null>((best, c) => (!best || Math.abs(c.off) < Math.abs(best.off) ? c : best), null);
+    return mid ? { x: mid.x + 0.5, y: mid.y + 0.5 } : { x: 2, y: 2 };
+  }
+
+  /** Seconds the raid takes to reach the enemy. */
+  raidOut(): number {
+    const hq = this.hq!;
+    const p = this.raidPoint();
+    return Math.hypot(p.x - hq.x, p.y - hq.y) / RAID.speed;
+  }
+
+  /** The raiding riders now (empty when there is no raid): where they are and which way they ride. */
+  raiders(): Array<{ x: number; y: number; heading: number }> {
+    const t = this.raidTime;
+    const hq = this.hq;
+    if (t === null || !hq) return [];
+    const p = this.raidPoint();
+    const out = this.raidOut();
+    const out2: Array<{ x: number; y: number; heading: number }> = [];
+    for (let i = 0; i < RAID.riders; i++) {
+      // Each rider a little behind the one before, spread across the way.
+      const ti = t - i * 0.25;
+      if (ti <= 0 || ti >= 2 * out) continue;
+      const back = ti > out;
+      const k = back ? 2 - ti / out : ti / out;
+      const side = (i - (RAID.riders - 1) / 2) * 0.6;
+      const dx = p.x - hq.x;
+      const dy = p.y - hq.y;
+      const len = Math.hypot(dx, dy) || 1;
+      out2.push({ x: hq.x + dx * k - (dy / len) * side, y: hq.y + dy * k + (dx / len) * side, heading: Math.atan2(back ? -dy : dy, back ? -dx : dx) });
+    }
+    return out2;
   }
 
   // ---- simulation ----------------------------------------------------------
@@ -842,6 +1414,12 @@ export class Game {
     if (this.phase === 'won' || this.phase === 'lost') return;
     this.time += dt;
     if (this.base) this.settleJobs();
+    if (this.raidTime !== null) {
+      this.raidTime += dt;
+      const out = this.raidOut();
+      if (this.wave === 0 && this.raidTime >= out) this.startWave();
+      if (this.raidTime >= 2 * out + 0.5) this.raidTime = null;
+    }
     for (const e of this.enemies) {
       e.px = e.x;
       e.py = e.y;
@@ -852,8 +1430,12 @@ export class Game {
       p.pt = p.t;
     }
     this.spawn(dt);
+    this.shields = this.enemies.filter((e) => e.alive && e.def === 'shield');
     this.moveEnemies(dt);
-    if (this.mode === 'siege') this.assault(dt);
+    this.stepAbilities(dt);
+    if (this.base) this.assaultInBase(dt);
+    else if (this.mode === 'siege') this.assault(dt);
+    this.stepTraps(dt);
     this.fireTowers(dt);
     this.moveProjectiles(dt);
     this.enemies = this.enemies.filter((e) => e.alive);
@@ -887,12 +1469,28 @@ export class Game {
    * cost, so with no gap near it heads into the wall and breaks it.
    */
   private field(detour: number): FlowField {
-    let f = this.fields.get(detour);
+    let f = this.fields.get(`${detour}`);
     if (!f) {
       const { grid } = this.map;
       const wall = (x: number, y: number) => this.occupied[grid.index(x, y)] !== 0 || this.fenceGrid[grid.index(x, y)] !== 0;
       f = new FlowField(grid, this.map.goals, (x, y) => grid.get(x, y) !== 'blocked', (x, y) => (wall(x, y) ? 1 + detour : 1));
-      this.fields.set(detour, f);
+      this.fields.set(`${detour}`, f);
+    }
+    return f;
+  }
+
+  /** Base mode: the way to one building, gun or fence for a unit with this detour (see `field`). */
+  private fieldTo(s: Structure, detour: number): FlowField {
+    const key = `${s.id}:${detour}`;
+    let f = this.fields.get(key);
+    if (!f) {
+      const { grid } = this.map;
+      const size = isFence(s) ? 1 : s.size;
+      const goals: Cell[] = [];
+      for (let y = s.cy; y < s.cy + size; y++) for (let x = s.cx; x < s.cx + size; x++) goals.push({ x, y });
+      const wall = (x: number, y: number) => this.occupied[grid.index(x, y)] !== 0 || this.fenceGrid[grid.index(x, y)] !== 0;
+      f = new FlowField(grid, goals, (x, y) => grid.get(x, y) !== 'blocked', (x, y) => (wall(x, y) ? 1 + detour : 1));
+      this.fields.set(key, f);
     }
     return f;
   }
@@ -913,8 +1511,7 @@ export class Game {
   /** Siege mode: the gun or fence on a cell, by index. */
   private structureAt(i: number): Structure | undefined {
     const tid = this.occupied[i];
-    if (tid && this.lab?.id === tid) return this.lab;
-    if (tid) return this.towerById(tid);
+    if (tid) return this.structs.get(tid);
     const fid = this.fenceGrid[i];
     return fid ? this.fenceById(fid) : undefined;
   }
@@ -978,6 +1575,21 @@ export class Game {
   }
 
   private spawn(dt: number): void {
+    if (this.retake && this.phase === 'wave' && this.army.length) {
+      // The occupiers come out of the headquarters one after another.
+      this.armyTimer -= dt;
+      const hq = this.hq!;
+      while (this.army.length && this.armyTimer <= 0) {
+        const o = this.army.shift()!;
+        const n = this.spawned++;
+        const cx = hq.cx + (n % 2);
+        const cy = hq.cy + (Math.floor(n / 2) % 2);
+        const e = this.makeEnemy(o.def, o.maxHp, o.reward, cx + 0.5, cy + 0.5, { x: cx, y: cy });
+        e.hp = Math.min(o.hp, o.maxHp);
+        this.enemies.push(e);
+        this.armyTimer += ARMY_INTERVAL;
+      }
+    }
     const w = this.currentWave;
     if (!w) return;
     w.groups.forEach((g, i) => {
@@ -987,8 +1599,14 @@ export class Game {
       while (st.left > 0 && st.timer <= 0) {
         const s = this.spawnCell();
         const siege = this.base ? baseHpFactor(this.level) : this.mode === 'siege' ? siegeHpFactor(this.level) : 1;
-        const hp = this.mode === 'path' ? g.hp : Math.round(g.hp * arcHpFactor(this.level) * siege);
-        this.enemies.push(this.makeEnemy(g.enemy, hp, g.reward, s.x + 0.5, s.y + 0.5, { x: s.x, y: s.y }));
+        // The player's base: a stronger headquarters draws stronger attackers, who pay more.
+        const threat = this.base ? hqThreat(this.hq?.level ?? 0) : 1;
+        const hp = this.mode === 'path' ? g.hp : Math.round(g.hp * arcHpFactor(this.level) * siege * threat);
+        // Kill gold stays whole: the fractions carry over to the next unit.
+        this.rewardCarry += g.reward * threat;
+        const reward = Math.floor(this.rewardCarry + 1e-9);
+        this.rewardCarry -= reward;
+        this.enemies.push(this.makeEnemy(g.enemy, hp, reward, s.x + 0.5, s.y + 0.5, { x: s.x, y: s.y }));
         st.left--;
         st.timer += g.interval;
       }
@@ -1025,6 +1643,9 @@ export class Game {
       phase: (id * 2.399963) % TWO_PI,
       wall: -1,
       attackCooldown: 0,
+      stun: 0,
+      stunGuard: 0,
+      hooked: 0,
     };
     if (air) {
       // Flyers ignore the road and head straight for the goal.
@@ -1039,18 +1660,48 @@ export class Game {
     return e;
   }
 
-  /**
-   * Speed right now. Swerving units jerk between bursts and brakes: every
-   * SWERVE_SECONDS each picks a new speed between (1 − swerve) and (1 + swerve)
-   * times its nominal speed. It averages out, so they arrive on time, but a gun
-   * that leads its target lands its round where the rider would have been.
-   */
+  /** Speed right now: weaving riders ease off a little in bends. */
   speedOf(e: Enemy): number {
+    let v = this.ownSpeed(e);
+    if (v <= 0 || e.air) return v;
+    // Close behind a shield-bearer: it never passes it (a turtle).
+    if (e.def !== 'shield') {
+      for (const sh of this.shields) {
+        if (!sh.alive || sh.remaining >= e.remaining || e.remaining - sh.remaining > SHIELD.reach) continue;
+        if (Math.hypot(sh.x - e.x, sh.y - e.y) > SHIELD.reach + ENEMIES.shield.radius) continue;
+        v = Math.min(v, this.ownSpeed(sh));
+      }
+    }
+    // A repair wagon never drives faster than the machine ahead of it.
+    if (edef(e.def).heal) {
+      for (const m of this.enemies) {
+        if (m === e || !m.alive || m.air || !('machine' in ENEMIES[m.def]) || m.remaining >= e.remaining || e.remaining - m.remaining > WAGON_FOLLOW) continue;
+        if (Math.hypot(m.x - e.x, m.y - e.y) > WAGON_FOLLOW + ENEMIES[m.def].radius) continue;
+        v = Math.min(v, this.ownSpeed(m));
+      }
+    }
+    return v;
+  }
+
+  /** Walk a ground unit along a field; a weaving rider swings across its way as it goes. */
+  private stepWalker(e: Enemy, dt: number, field: FlowField): boolean {
     const d = ENEMIES[e.def];
-    const swerve = 'swerve' in d ? d.swerve : 0;
-    if (!swerve) return d.speed;
-    const seg = Math.floor((this.time + e.phase) / SWERVE_SECONDS);
-    return d.speed * (1 + swerve * (2 * hash01(e.id * 7919 + seg * 104729) - 1));
+    const weave = 'weave' in d ? d.weave : 0;
+    if (!weave) return this.walk(e, this.speedOf(e) * dt, field);
+    e.x -= e.wx ?? 0;
+    e.y -= e.wy ?? 0;
+    const ok = this.walk(e, this.speedOf(e) * dt, field);
+    const from = e.dir ?? e.heading;
+    const dir = from + angleDelta(from, e.heading) * Math.min(1, dt / WEAVE_SMOOTH);
+    const rate = dt > 0 ? Math.abs(angleDelta(from, dir)) / dt : 0;
+    e.corner = Math.max(Math.min(1, Math.max(0, rate - CORNER_RATE) / CORNER_RATE), (e.corner ?? 0) - dt * 2);
+    e.dir = dir;
+    const swing = weave * Math.sin(this.time * WEAVE_RATE + e.phase);
+    e.wx = -Math.sin(dir) * swing;
+    e.wy = Math.cos(dir) * swing;
+    e.x += e.wx;
+    e.y += e.wy;
+    return ok;
   }
 
   /** Move a flyer straight towards its goal; false once it arrives. */
@@ -1101,17 +1752,112 @@ export class Game {
   private moveEnemies(dt: number): void {
     for (const e of this.enemies) {
       if (!e.alive) continue;
+      e.stunGuard = Math.max(0, e.stunGuard - dt);
+      e.hooked = Math.max(0, e.hooked - dt);
+      if (e.held) e.held = Math.max(0, e.held - dt);
+      if (e.tarred) e.tarred = Math.max(0, e.tarred - dt);
+      if (e.stun > 0) {
+        // Stunned: it stands where it is.
+        e.stun = Math.max(0, e.stun - dt);
+        continue;
+      }
+      if (this.base) {
+        this.moveInBase(e, dt);
+        continue;
+      }
       if (e.air) {
         if (!this.fly(e, this.speedOf(e) * dt)) this.leak(e);
         continue;
       }
-      if (!this.walk(e, this.speedOf(e) * dt, this.fieldOf(e.def))) {
+      if (!this.stepWalker(e, dt, this.fieldOf(e.def))) {
         this.leak(e);
         continue;
       }
       const tdist = Math.hypot(e.target.x + 0.5 - e.x, e.target.y + 0.5 - e.y);
       e.remaining = (this.ground ?? this.flow).distanceAt(e.target.x, e.target.y) + tdist;
     }
+  }
+
+  /** Base mode: the building, gun or fence a unit is going for, picked again once it is gone. */
+  private goalOf(e: Enemy): Structure | undefined {
+    let s = e.goal ? this.structs.get(e.goal) : undefined;
+    if (!s || s.hp <= 0) {
+      s = this.pickGoal(e);
+      e.goal = s?.id ?? 0;
+    }
+    return s;
+  }
+
+  /** Base mode: a unit's role; one whose charges are spent fights on as an infantryman. */
+  private roleOf(e: Enemy): BaseRole {
+    const r = BASE_ROLES[e.def];
+    return r.charges && (e.blows ?? 0) >= r.charges ? BASE_ROLES.infantry : r;
+  }
+
+  /** Base mode: what a unit goes for (see BASE_ROLES): the nearest of its kind, else the nearest building or gun. */
+  private pickGoal(e: Enemy): Structure | undefined {
+    const standingTowers = this.towers.filter((t) => !isWreck(t));
+    const standingBuildings = this.buildings.filter((b) => b.hp > 0);
+    let pool: Structure[];
+    switch (this.roleOf(e).goal) {
+      case 'nearest':
+        pool = [...standingBuildings, ...standingTowers, ...this.fences];
+        break;
+      case 'treasury':
+      case 'hq':
+        pool = standingBuildings.filter((b) => b.kind === this.roleOf(e).goal);
+        break;
+      case 'gun':
+        pool = standingTowers;
+        break;
+      case 'fence':
+        pool = this.fences;
+        break;
+    }
+    if (!pool.length) pool = [...standingBuildings, ...standingTowers];
+    let best: Structure | undefined;
+    let bestD = Infinity;
+    for (const s of pool) {
+      const d = Math.hypot(s.x - e.x, s.y - e.y);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    return best;
+  }
+
+  /** Base mode: walk (or fly) towards the goal; ground units stop at the first wall in the way. */
+  private moveInBase(e: Enemy, dt: number): void {
+    const goal = this.goalOf(e);
+    const role = this.roleOf(e);
+    const hq = this.hq!;
+    if (e.air) {
+      if (!goal) return;
+      // Hover over the goal, close enough to bomb it.
+      const stop = Math.max(0, role.assault.range * 0.6);
+      const dx = goal.x - e.x;
+      const dy = goal.y - e.y;
+      const d = Math.hypot(dx, dy);
+      e.target = { x: Math.floor(goal.x), y: Math.floor(goal.y) };
+      if (d > stop) {
+        const m = Math.min(d - stop, this.speedOf(e) * dt);
+        e.x += (dx / d) * m;
+        e.y += (dy / d) * m;
+        e.heading = Math.atan2(dy, dx);
+      } else if (edef(e.def).lands) {
+        // A glider lands by its goal and lets its soldier out (no bounty: it was not shot down).
+        this.land(e, edef(e.def).lands as EnemyId);
+        return;
+      }
+      e.remaining = Math.hypot(hq.x - e.x, hq.y - e.y);
+      return;
+    }
+    const field = goal ? this.fieldTo(goal, role.detour) : this.field(role.detour);
+    // At the goal (or with nothing left to go for) it holds where it is.
+    this.stepWalker(e, dt, field);
+    const tdist = Math.hypot(e.target.x + 0.5 - e.x, e.target.y + 0.5 - e.y);
+    e.remaining = Math.max(0, (this.ground ?? this.flow).distanceAt(e.target.x, e.target.y)) + tdist;
   }
 
   /**
@@ -1139,7 +1885,7 @@ export class Game {
    */
   private assault(dt: number): void {
     for (const e of this.enemies) {
-      if (!e.alive || e.air) continue;
+      if (!e.alive || e.air || e.stun > 0) continue;
       const d = ENEMIES[e.def];
       // Blows grow with the unit: the square root of how much its wave raised its health.
       const power = Math.sqrt(e.maxHp / d.baseHp);
@@ -1170,29 +1916,88 @@ export class Game {
     }
   }
 
-  /** What attackers may shoot at when nearby: guns, and in the base its buildings. */
-  private targetsInBase(): Array<Tower | Building> {
-    if (!this.hq) return this.towers;
-    const out: Array<Tower | Building> = [...this.towers, this.hq];
-    if (this.lab) out.push(this.lab);
-    return out;
+  /** What attackers may shoot at when nearby (the one-off siege levels): the guns. */
+  private targetsInBase(): Tower[] {
+    return this.towers;
+  }
+
+  /** Tiles from a point to the nearest edge of a part. */
+  private edgeDistance(s: Structure, x: number, y: number): number {
+    const size = isFence(s) ? 1 : s.size;
+    return Math.hypot(Math.max(s.cx - x, 0, x - s.cx - size), Math.max(s.cy - y, 0, y - s.cy - size));
+  }
+
+  /**
+   * Base mode: every unit strikes the wall it is stuck at, else its goal once
+   * in reach; riflemen and guns also fire at any building or gun they pass.
+   * Airships bomb what they hover over; sappers blow their charge (and
+   * themselves) at the first fence or their goal.
+   */
+  private assaultInBase(dt: number): void {
+    for (const e of this.enemies) {
+      // A stunned unit strikes nothing.
+      if (!e.alive || e.stun > 0) continue;
+      const d = ENEMIES[e.def];
+      const role = this.roleOf(e);
+      const a = role.assault;
+      e.attackCooldown = Math.max(0, e.attackCooldown - dt);
+      if (e.attackCooldown > 0) continue;
+      const power = Math.sqrt(e.maxHp / d.baseHp);
+      const goal = e.goal ? this.structs.get(e.goal) : undefined;
+      const wall = !e.air && e.wall >= 0 ? this.structureAt(e.wall) : undefined;
+      const reach = a.kind === 'ram' ? a.range + d.radius : a.kind === 'bomb' ? a.range + 0.5 : a.range;
+      const inReach = (s: Structure | undefined) => !!s && s.hp > 0 && this.edgeDistance(s, e.x, e.y) <= reach;
+      let target: Structure | undefined = wall ?? (inReach(goal) ? goal : undefined);
+      if (!target && a.kind === 'shoot') {
+        let best = Infinity;
+        for (const s of [...this.buildings, ...this.towers]) {
+          if (s.hp <= 0) continue;
+          const dist = this.edgeDistance(s, e.x, e.y);
+          if (dist <= reach && dist < best) {
+            best = dist;
+            target = s;
+          }
+        }
+      }
+      if (!target) continue;
+      if (a.kind === 'blast') {
+        this.blast(e, a.damage * power, role.splash ?? 1);
+        continue;
+      }
+      e.attackCooldown = a.interval;
+      this.events.push({ type: 'strike', kind: a.kind, enemyId: e.id, x1: e.x, y1: e.y, x2: target.x, y2: target.y });
+      this.hitStructure(target, a.damage * power);
+      if (role.charges) {
+        e.blows = (e.blows ?? 0) + 1;
+        // Its last charge laid: on as a soldier, after whatever is nearest.
+        if (e.blows >= role.charges) e.goal = 0;
+      }
+    }
+  }
+
+  /** Base mode: sappers blow up their charge: everything within `radius` is hit, and the truck is gone. */
+  private blast(e: Enemy, damage: number, radius: number): void {
+    e.alive = false;
+    this.events.push({ type: 'blast', x: e.x, y: e.y, radius });
+    const hit = this.parts().filter((s) => s.hp > 0 && this.edgeDistance(s, e.x, e.y) <= radius);
+    for (const s of hit) this.hitStructure(s, damage);
   }
 
   private hitStructure(s: Structure, damage: number): void {
-    if (this.phase === 'lost') return;
+    if (this.phase === 'lost' || this.phase === 'won' || s.hp <= 0) return;
     s.hp -= damage;
     if (s.hp > 0) return;
     if (isBuilding(s)) {
+      // The building lies in ruins until it is rebuilt; walkers cross the rubble.
+      s.hp = 0;
+      this.markCells(s.cx, s.cy, s.size, this.occupied, 0);
+      this.markCells(s.cx, s.cy, s.size, this.rubble, s.id);
+      this.ruined.add(s.kind);
+      this.lostValue += this.worth(s);
       this.events.push({ type: 'wrecked', fence: false, building: s.kind, x: s.x, y: s.y, size: s.size });
-      if (s.kind === 'hq') {
-        s.hp = 0;
-        this.phase = 'lost';
-        this.events.push({ type: 'lost' });
-        return;
-      }
-      for (let y = s.cy; y < s.cy + s.size; y++) for (let x = s.cx; x < s.cx + s.size; x++) this.occupied[this.map.grid.index(x, y)] = 0;
-      this.lab = null;
       this.rebuildFlow();
+      if (s.kind === 'hq') this.hqFell = true;
+      this.checkLoss();
       return;
     }
     if (isFence(s)) {
@@ -1202,26 +2007,49 @@ export class Game {
     }
     if (!this.towerById(s.id)) return;
     this.markFootprint(s, 0);
-    this.towers = this.towers.filter((o) => o !== s);
     this.events.push({ type: 'wrecked', fence: false, x: s.x, y: s.y, size: s.size });
+    if (this.base) {
+      // In the base the wreck stays, to be rebuilt.
+      s.hp = 0;
+      delete s.job;
+      s.targetId = 0;
+      s.firing = false;
+      this.markCells(s.cx, s.cy, s.size, this.rubble, s.id);
+      this.lostValue += this.worth(s);
+      this.rebuildFlow();
+      this.checkLoss();
+      return;
+    }
+    this.towers = this.towers.filter((o) => o !== s);
+    this.structs.delete(s.id);
     this.rebuildFlow();
+  }
+
+  /**
+   * Base mode: the battle is lost when the headquarters falls or half the
+   * base's value lies destroyed; retaking the headquarters, also once no gun
+   * stands.
+   */
+  private checkLoss(): void {
+    if (this.phase === 'lost' || this.phase === 'won') return;
+    const noGuns = this.retake && !this.towers.some((t) => !isWreck(t));
+    if (this.hqFell || noGuns || this.lostShare() >= BASE_RULES.lossShare) {
+      this.phase = 'lost';
+      this.raidTime = null;
+      this.events.push({ type: 'lost' });
+    }
   }
 
   private removeFence(f: Fence): void {
     if (!this.fenceById(f.id)) return;
     this.fenceGrid[this.map.grid.index(f.cx, f.cy)] = 0;
     this.fences = this.fences.filter((o) => o !== f);
+    this.structs.delete(f.id);
     this.rebuildFlow();
   }
 
   private leak(e: Enemy): void {
     e.alive = false;
-    if (this.hq) {
-      // In the base whatever gets through strikes the headquarters.
-      this.events.push({ type: 'leak', enemyId: e.id, def: e.def });
-      this.hitStructure(this.hq, ENEMIES[e.def].leakDamage * BASE_RULES.leakHp);
-      return;
-    }
     this.lives = Math.max(0, this.lives - ENEMIES[e.def].leakDamage);
     this.events.push({ type: 'leak', enemyId: e.id, def: e.def });
     if (this.lives <= 0) {
@@ -1231,13 +2059,19 @@ export class Game {
   }
 
   private fireTowers(dt: number): void {
+    this.incoming = null;
     for (const t of this.towers) {
       t.cooldown = Math.max(0, t.cooldown - dt);
       t.firing = false;
-      // A gun still being built does not fire.
-      if (t.job?.kind === 'build') continue;
+      // A gun still being built (or rebuilt from a wreck) does not fire.
+      if (t.job?.kind === 'build' || isWreck(t)) continue;
       const def: TowerDef = this.defOf(t.def);
       const lvl = this.levelOf(t);
+      // Darts: a burst under way goes on, each dart with its own target.
+      if (def.projectile === 'darts') {
+        this.fireDarts(t, def, lvl, dt);
+        continue;
+      }
       const target = this.pickTarget(t);
       if (!target) {
         t.targetId = 0;
@@ -1247,6 +2081,7 @@ export class Game {
       if (target.id !== t.targetId) {
         t.targetId = target.id;
         t.heat = 0;
+        t.lockRemaining = target.remaining;
       }
 
       // Aim point: the target itself, or for a lobbed shell the place it will have reached.
@@ -1270,6 +2105,12 @@ export class Game {
         if (aimed) this.burn(t, def, lvl, target, dt);
         continue;
       }
+      if (def.projectile === 'lens') {
+        if (t.retargetIn <= 0) t.retargetIn = this.retargetSeconds(t.def);
+        if (t.dropped && t.dropped.length > 40) t.dropped = t.dropped.filter((id) => this.enemies.some((e) => e.id === id && e.alive));
+        if (aimed) this.lens(t, def, lvl, target, dt);
+        continue;
+      }
       if (t.cooldown > 0 || !aimed) continue;
       t.cooldown += lvl.fireInterval;
 
@@ -1277,30 +2118,188 @@ export class Game {
         this.fireRail(t, def, lvl);
         continue;
       }
-      const id = this.nextId++;
-      this.projectiles.push({
-        id,
-        towerId: t.id,
-        kind: def.projectile,
-        targetId: def.projectile === 'direct' ? target.id : 0,
-        damage: lvl.damage,
-        pierce: def.pierce,
-        passThrough: def.passThrough ?? 0,
-        speed: lvl.projectileSpeed,
-        splash: lvl.splash ?? 0,
-        ox: t.x,
-        oy: t.y,
-        tx: ax,
-        ty: ay,
-        x: t.x,
-        y: t.y,
-        px: t.x,
-        py: t.y,
-        t: 0,
-        pt: 0,
-      });
-      this.events.push({ type: 'shot', towerId: t.id, projectileId: id });
+      if (def.projectile === 'flash') {
+        this.flash(t, def, lvl);
+        continue;
+      }
+      // A harpoon's hit is a share of its target's full health (bosses take half).
+      const damage = lvl.pct !== undefined ? lvl.pct * target.maxHp * this.pctFactor(target) : lvl.damage;
+      const kind = def.projectile === 'rocket' || def.projectile === 'disc' ? def.projectile : def.projectile === 'shell' ? 'shell' : 'direct';
+      const p = this.launch(t, kind, kind === 'shell' ? 0 : target.id, damage, def, lvl, ax, ay);
+      if (kind === 'disc') {
+        p.bounces = (lvl.bounces ?? 0) + (this.upgrades?.gun[t.def].bounces ?? 0);
+        p.hit = [];
+      }
+      if (lvl.pct !== undefined && (this.upgrades?.gun[t.def].spool ?? 0) > 0) p.hook = true;
+      this.addIncoming(p);
     }
+  }
+
+  /** Put a round in flight from a gun. */
+  private launch(t: Tower, kind: Projectile['kind'], targetId: number, damage: number, def: TowerDef, lvl: TowerLevel, tx: number, ty: number): Projectile {
+    const id = this.nextId++;
+    const p: Projectile = {
+      id,
+      towerId: t.id,
+      kind,
+      targetId,
+      damage,
+      pierce: def.pierce,
+      passThrough: def.passThrough ?? 0,
+      speed: lvl.projectileSpeed,
+      splash: lvl.splash ?? 0,
+      ox: t.x,
+      oy: t.y,
+      tx,
+      ty,
+      x: t.x,
+      y: t.y,
+      px: t.x,
+      py: t.y,
+      t: 0,
+      pt: 0,
+    };
+    this.projectiles.push(p);
+    this.events.push({ type: 'shot', towerId: t.id, projectileId: id });
+    return p;
+  }
+
+  /** Bosses take half of any share-of-health hit (lens, harpoon). */
+  private pctFactor(e: Enemy): number {
+    return isBoss(e.def) ? BOSS_PCT : 1;
+  }
+
+  /** Damage already on its way to each enemy, after armour (rounds that follow it, shells bursting on it). */
+  private incoming: Map<number, number> | null = null;
+
+  private incomingTo(e: Enemy): number {
+    if (!this.incoming) {
+      this.incoming = new Map();
+      for (const p of this.projectiles) this.addIncoming(p);
+    }
+    return this.incoming.get(e.id) ?? 0;
+  }
+
+  private addIncoming(p: Projectile): void {
+    const m = this.incoming;
+    if (!m) return;
+    if (p.kind === 'shell') {
+      for (const e of this.enemies) {
+        if (!e.alive || e.air || Math.hypot(e.x - p.tx, e.y - p.ty) > p.splash + ENEMIES[e.def].radius) continue;
+        m.set(e.id, (m.get(e.id) ?? 0) + afterArmor(p.damage, this.armorOf(e), p.pierce));
+      }
+      return;
+    }
+    const e = this.enemies.find((o) => o.id === p.targetId);
+    if (e) m.set(e.id, (m.get(e.id) ?? 0) + afterArmor(p.damage, this.armorOf(e), p.pierce));
+  }
+
+  /** An enemy the rounds already in flight will kill. */
+  private doomed(e: Enemy): boolean {
+    return this.incomingTo(e) >= e.hp;
+  }
+
+  /** Lens: seconds between looks for the healthiest. */
+  private retargetSeconds(def: TowerId): number {
+    return this.upgrades?.gun[def].retarget || this.defOf(def).retarget || 10;
+  }
+
+  /**
+   * Flash: everything in the cone in front stands stunned, the nearer the
+   * longer (the furthest half as long); flyers count further off, being high.
+   * Every third flash (with research every second) is a big one, twice as long,
+   * and with research it also burns a little. A stunned unit cannot be stunned
+   * again until a moment after it wakes; bosses take half, and wait longer.
+   */
+  private flash(t: Tower, def: TowerDef, lvl: TowerLevel): void {
+    const m = this.upgrades?.gun[t.def];
+    t.flashes++;
+    const every = m?.bigEvery || BIG_FLASH_EVERY;
+    const big = t.flashes % every === 0;
+    const cone = (def.cone ?? 0) + (m?.cone ?? 0);
+    const full = (lvl.stun ?? 0) * (m?.stun ?? 1) * (big ? 2 : 1);
+    this.events.push({ type: 'flash', towerId: t.id, x: t.x, y: t.y, aim: t.aim, cone, range: lvl.range, big });
+    let hitAny = false;
+    for (const e of this.enemies) {
+      if (!e.alive || (e.air && !def.hitsAir)) continue;
+      const d = Math.hypot(e.x - t.x, e.y - t.y);
+      if (d > lvl.range + ENEMIES[e.def].radius) continue;
+      if (Math.abs(angleDelta(t.aim, Math.atan2(e.y - t.y, e.x - t.x))) > cone) continue;
+      hitAny = true;
+      const far = Math.min(1, (d + (e.air ? FLASH_AIR_EXTRA : 0)) / lvl.range);
+      let secs = full * (1 - 0.5 * far);
+      if (e.stunGuard > 0) secs = 0;
+      else {
+        if (isBoss(e.def)) secs *= 0.5;
+        e.stunGuard = secs + (isBoss(e.def) ? BOSS_STUN_GUARD : STUN_GUARD);
+      }
+      e.stun = Math.max(e.stun, secs);
+      if (big && lvl.damage > 0) t.stats.wasted += this.damageEnemy(e, lvl.damage, t, this.armorOf(e), def.pierce);
+    }
+    if (!hitAny && big && lvl.damage > 0) t.stats.wasted += lvl.damage;
+  }
+
+  /**
+   * Lens: after focusing on a new target, burns a share of the health it has
+   * now each second, through any armour. It gives up a target that has too
+   * little left to be worth it, and every so often moves on to the enemy with
+   * most health now.
+   */
+  private lens(t: Tower, def: TowerDef, lvl: TowerLevel, target: Enemy, dt: number): void {
+    t.firing = true;
+    t.heat += dt;
+    t.retargetIn -= dt;
+    if (t.heat < (def.focus ?? 0)) return;
+    const dps = (lvl.pct ?? 0) * target.hp * this.pctFactor(target);
+    if (dps < (def.plateau ?? 0)) {
+      (t.dropped ??= []).push(target.id);
+      t.targetId = 0;
+      return;
+    }
+    t.stats.wasted += this.damageEnemy(target, dps * dt, t, 0, 1, false);
+  }
+
+  /**
+   * Darts: when the pause is over a burst begins; the darts leave one after
+   * another, each picking its own target (see pickDart) and making a loop or
+   * two before it heads in.
+   */
+  private fireDarts(t: Tower, def: TowerDef, lvl: TowerLevel, dt: number): void {
+    if (t.burst <= 0) {
+      if (t.cooldown > 0 || !this.candidates(t).length) return;
+      t.burst = (lvl.darts ?? 1) + (this.upgrades?.gun[t.def].darts ?? 0);
+      t.heat = 0;
+    }
+    t.heat -= dt;
+    while (t.burst > 0 && t.heat <= 0) {
+      const target = this.pickDart(t);
+      if (!target) {
+        t.burst = 0;
+        break;
+      }
+      t.aim = Math.atan2(target.y - t.y, target.x - t.x);
+      const p = this.launch(t, 'dart', target.id, lvl.damage, def, lvl, target.x, target.y);
+      p.loop = DART_LOOP * (0.6 + 0.8 * hash01(p.id * 7919));
+      p.idle = 0;
+      this.addIncoming(p);
+      t.burst--;
+      t.heat += DART_GAP;
+    }
+    if (t.burst <= 0) t.cooldown = lvl.fireInterval;
+  }
+
+  /** A dart's target: at random, nearer ones likelier and armoured ones less, never one the rounds in flight will kill. */
+  private pickDart(t: Tower, from: { x: number; y: number } = t, salt = 0): Enemy | undefined {
+    const list = this.candidates(t).filter((e) => !this.doomed(e));
+    if (!list.length) return undefined;
+    const w = list.map((e) => 1 / (1 + Math.hypot(e.x - from.x, e.y - from.y)) / (1 + 0.15 * this.armorOf(e)));
+    const sum = w.reduce((a, b) => a + b, 0);
+    let r = hash01(this.nextId * 2654435761 + t.id * 97 + salt) * sum;
+    for (let i = 0; i < list.length; i++) {
+      r -= w[i]!;
+      if (r <= 0) return list[i];
+    }
+    return list[list.length - 1];
   }
 
   /** Flame: damage per second ramps from `rampFrom` to full while it stays on one target. */
@@ -1313,7 +2312,7 @@ export class Game {
     t.heat += dt;
     t.firing = true;
     const per = dps / BEAM_HITS_PER_SECOND;
-    const through = afterArmor(per, ENEMIES[target.def].armor, def.pierce) * BEAM_HITS_PER_SECOND;
+    const through = afterArmor(per, this.armorOf(target), def.pierce) * BEAM_HITS_PER_SECOND;
     t.stats.wasted += (dps - through) * dt;
     t.stats.wasted += this.damageEnemy(target, through * dt, t, 0, 0, false);
   }
@@ -1326,7 +2325,7 @@ export class Game {
     let hitAny = false;
     for (const e of this.onLine(t.x, t.y, x2, y2)) {
       hitAny = true;
-      t.stats.wasted += this.damageEnemy(e, lvl.damage, t, ENEMIES[e.def].armor, def.pierce);
+      t.stats.wasted += this.damageEnemy(e, lvl.damage, t, this.armorOf(e), def.pierce);
     }
     if (!hitAny) t.stats.wasted += lvl.damage;
   }
@@ -1349,7 +2348,8 @@ export class Game {
     const range = this.levelOf(t).range;
     const min = def.minRange ?? 0;
     return this.enemies.filter((e) => {
-      if (!e.alive || (e.air && !def.hitsAir)) return false;
+      if (!e.alive || (e.air && !def.hitsAir) || (!e.air && def.airOnly)) return false;
+      if (t.dropped?.includes(e.id)) return false;
       const d = Math.hypot(e.x - t.x, e.y - t.y);
       return d <= range && d >= min;
     });
@@ -1357,15 +2357,17 @@ export class Game {
 
   /**
    * The gun keeps its target until it dies or leaves range; then it picks by
-   * its own fixed priority, and takes the first on the path when nothing
-   * matches that priority.
+   * its priority (its own, or the mode the player set), and takes the first on
+   * the path when nothing matches that priority.
    */
   private pickTarget(t: Tower): Enemy | undefined {
     const list = this.candidates(t);
     if (!list.length) return undefined;
+    const mode = this.aimOf(t);
     const kept = t.targetId ? list.find((e) => e.id === t.targetId) : undefined;
-    if (kept) return kept;
     const def: TowerDef = this.defOf(t.def);
+    const lvl = this.levelOf(t);
+    if (kept && this.keeps(t, def, lvl, mode, kept, list)) return kept;
     const first = (es: Enemy[]) => es.reduce<Enemy | undefined>((b, e) => (!b || e.remaining < b.remaining ? e : b), undefined);
     /** Highest score wins; ties go to the one closest to the goal. */
     const best = (score: (e: Enemy) => number) => {
@@ -1380,7 +2382,9 @@ export class Game {
       }
       return pick;
     };
-    switch (def.targeting) {
+    switch (mode) {
+      case 'weakest':
+        return best((e) => -e.hp);
       case 'airFast': {
         const air = list.filter((e) => e.air);
         if (air.length) return first(air);
@@ -1388,10 +2392,10 @@ export class Game {
       }
       case 'armored': {
         const max = def.maxArmor ?? Infinity;
-        const fit = list.filter((e) => ENEMIES[e.def].armor > 0 && ENEMIES[e.def].armor <= max);
+        const fit = list.filter((e) => this.armorOf(e) > 0 && this.armorOf(e) <= max);
         if (!fit.length) return first(list);
-        const top = Math.max(...fit.map((e) => ENEMIES[e.def].armor));
-        return first(fit.filter((e) => ENEMIES[e.def].armor === top));
+        const top = Math.max(...fit.map((e) => this.armorOf(e)));
+        return first(fit.filter((e) => this.armorOf(e) === top));
       }
       case 'crowd': {
         const r = this.levelOf(t).splash ?? 0;
@@ -1399,6 +2403,52 @@ export class Game {
       }
       case 'strongest':
         return best((e) => e.hp);
+      case 'rear':
+        return best((e) => e.remaining);
+      case 'cone': {
+        const cone = (def.cone ?? 0) + (this.upgrades?.gun[t.def].cone ?? 0);
+        return best((e) => {
+          const a = Math.atan2(e.y - t.y, e.x - t.x);
+          return list.filter((o) => Math.abs(angleDelta(a, Math.atan2(o.y - t.y, o.x - t.x))) <= cone).length;
+        });
+      }
+      case 'airCrowd': {
+        const r = lvl.splash ?? 0;
+        return best((e) => list.filter((o) => Math.hypot(o.x - e.x, o.y - e.y) <= r + ENEMIES[o.def].radius).length);
+      }
+      case 'sureKill': {
+        // The toughest it can still kill before it leaves range; else the one it brings closest to death.
+        let pick: Enemy | undefined;
+        let top = -Infinity;
+        let near: Enemy | undefined;
+        let nearLeft = Infinity;
+        for (const e of list) {
+          const left = this.leftAfterShots(t, lvl, def, e);
+          if (left === null) continue;
+          if (left <= 0) {
+            if (e.hp > top) {
+              top = e.hp;
+              pick = e;
+            }
+          } else if (left < nearLeft) {
+            nearLeft = left;
+            near = e;
+          }
+        }
+        return pick ?? near ?? first(list);
+      }
+      case 'bounce': {
+        const r = def.bounceReach ?? 0;
+        return best((e) => list.filter((o) => o !== e && Math.hypot(o.x - e.x, o.y - e.y) <= r).length);
+      }
+      case 'lens':
+        return kept ? best((e) => e.hp) : first(list);
+      case 'biggest': {
+        const worth = list.filter((e) => e.hp >= (lvl.pct ?? 0) * e.maxHp * this.pctFactor(e));
+        let pick: Enemy | undefined;
+        for (const e of worth.length ? worth : list) if (!pick || e.maxHp > pick.maxHp || (e.maxHp === pick.maxHp && e.remaining < pick.remaining)) pick = e;
+        return pick;
+      }
       case 'line': {
         const range = this.levelOf(t).range;
         return best((e) => {
@@ -1411,13 +2461,123 @@ export class Game {
     }
   }
 
+  /** Whether a gun stays on the target it has (each mode has its own rule for letting go). */
+  private keeps(t: Tower, def: TowerDef, lvl: TowerLevel, mode: Targeting, kept: Enemy, list: Enemy[]): boolean {
+    switch (mode) {
+      // Set to the most vulnerable, a gun leaves its target for one in range with less health left.
+      case 'weakest':
+        return !list.some((e) => e.hp < kept.hp);
+      // The tail: once its target is well through range, a newer one further back takes over.
+      case 'rear': {
+        const through = t.lockRemaining - kept.remaining;
+        return through < (def.switchShare ?? 1) * REAR_PATH * lvl.range || !list.some((e) => e.remaining > kept.remaining);
+      }
+      case 'sureKill': {
+        const left = this.leftAfterShots(t, lvl, def, kept);
+        return left !== null && left <= 0;
+      }
+      case 'biggest':
+        return kept.hp >= (lvl.pct ?? 0) * kept.maxHp * this.pctFactor(kept);
+      // The lens moves on to the healthiest every so often.
+      case 'lens':
+        return t.retargetIn > 0;
+      default:
+        return true;
+    }
+  }
+
+  /**
+   * Таркански топ: health an enemy would have left after every ball the gun
+   * can still put into it before it leaves range (its own balls in flight
+   * counted); null when its own balls already kill it.
+   */
+  private leftAfterShots(t: Tower, lvl: TowerLevel, def: TowerDef, e: Enemy): number | null {
+    let own = 0;
+    for (const p of this.projectiles) if (p.towerId === t.id && p.targetId === e.id) own += afterArmor(p.damage, this.armorOf(e), p.pierce);
+    const need = e.hp - own;
+    if (need <= 0 && e.id !== t.targetId) return null;
+    const per = afterArmor(lvl.damage, this.armorOf(e), def.pierce);
+    const time = this.timeInRange(t, lvl.range, e);
+    const shots = Math.floor(Math.max(0, time - t.cooldown) / lvl.fireInterval) + 1;
+    return need - shots * per;
+  }
+
+  /** Seconds until an enemy, going straight on as it heads now, leaves a circle of `range` round a gun. */
+  private timeInRange(t: Tower, range: number, e: Enemy): number {
+    const v = e.stun > 0 ? 0 : this.speedOf(e);
+    if (v <= 0) return 30;
+    const px = e.x - t.x;
+    const py = e.y - t.y;
+    const hx = Math.cos(e.heading);
+    const hy = Math.sin(e.heading);
+    const b = px * hx + py * hy;
+    const c = px * px + py * py - range * range;
+    const disc = b * b - c;
+    if (disc <= 0) return 0;
+    return Math.max(0, -b + Math.sqrt(disc)) / v;
+  }
+
+  /** An enemy's armour now: its own, and a shield-bearer's cover when one is close (not stacking). */
+  armorOf(e: Enemy): number {
+    const own = ENEMIES[e.def].armor;
+    if (e.air || !this.shields.length) return own;
+    for (const sh of this.shields) {
+      if (sh === e || !sh.alive) continue;
+      if (Math.hypot(sh.x - e.x, sh.y - e.y) <= SHIELD.reach + ENEMIES.shield.radius) return own + SHIELD.armor;
+    }
+    return own;
+  }
+
+  /** A unit's own speed now (stun, traps, hooks, bends), before keeping its place in a column. */
+  private ownSpeed(e: Enemy): number {
+    if (e.stun > 0 || (e.held ?? 0) > 0) return 0;
+    const tar = (e.tarred ?? 0) > 0 ? 1 - (TRAPS.tar.slow ?? 0) : 1;
+    return ENEMIES[e.def].speed * (1 - CORNER_SLOW * (e.corner ?? 0)) * (e.hooked > 0 ? 1 - HOOK_SLOW : 1) * tar;
+  }
+
+  /** Repair wagons mend the machines round them; sappers keep to their trap work (see stepTraps). */
+  private stepAbilities(dt: number): void {
+    for (const w of this.enemies) {
+      const heal = edef(w.def).heal;
+      if (!heal || !w.alive || w.stun > 0) continue;
+      w.healIn = (w.healIn ?? heal.every) - dt;
+      if (w.healIn > 0) continue;
+      w.healIn = heal.every;
+      for (const m of this.enemies) {
+        if (!m.alive || m === w || m.air || !('machine' in ENEMIES[m.def]) || m.hp >= m.maxHp) continue;
+        if (Math.hypot(m.x - w.x, m.y - w.y) > heal.reach + ENEMIES[m.def].radius) continue;
+        m.hp = Math.min(m.maxHp, m.hp + m.maxHp * heal.share * (isBoss(m.def) ? BOSS_PCT : 1));
+        this.events.push({ type: 'heal', enemyId: m.id, x: m.x, y: m.y });
+      }
+    }
+  }
+
   private moveProjectiles(dt: number): void {
     const keep: Projectile[] = [];
     for (const p of this.projectiles) {
       const tower = this.towerById(p.towerId);
-      if (p.kind === 'direct') {
-        const target = this.enemies.find((e) => e.id === p.targetId && e.alive);
+      if (p.kind !== 'shell') {
+        let target = this.enemies.find((e) => e.id === p.targetId && e.alive);
+        if (!target && (p.kind === 'disc' || p.kind === 'dart')) {
+          // A disc picks the next by its bounce rule; a dart one nobody else will kill.
+          target = p.kind === 'disc' ? this.nextBounce(p, p.x, p.y) : tower ? this.pickDart(tower, p, p.id) : undefined;
+          if (target) p.targetId = target.id;
+        }
         if (!target) {
+          if (p.kind === 'rocket') {
+            // The rocket bursts where it is, among any flyers there.
+            this.rocketBurst(p, tower, p.x, p.y);
+            continue;
+          }
+          if (p.kind === 'dart' && (p.idle ?? 0) < DART_IDLE) {
+            // Nothing to strike: it circles a while before it drops.
+            p.idle = (p.idle ?? 0) + dt;
+            const a = this.time * 9 + p.id;
+            p.x += Math.cos(a) * p.speed * 0.4 * dt;
+            p.y += Math.sin(a) * p.speed * 0.4 * dt;
+            keep.push(p);
+            continue;
+          }
           // Target died or escaped before impact: the whole shot is wasted.
           if (tower) tower.stats.wasted += p.damage;
           this.events.push({ type: 'fizzle', projectileId: p.id, x: p.x, y: p.y });
@@ -1425,6 +2585,16 @@ export class Game {
         }
         p.tx = target.x;
         p.ty = target.y;
+        p.idle = 0;
+      }
+      if (p.kind === 'dart' && (p.loop ?? 0) > 0) {
+        // A loop or two before it heads in.
+        p.loop! -= dt;
+        const a = Math.atan2(p.ty - p.y, p.tx - p.x) + Math.PI / 2;
+        p.x += Math.cos(a) * p.speed * dt;
+        p.y += Math.sin(a) * p.speed * dt;
+        keep.push(p);
+        continue;
       }
       const dx = p.tx - p.x;
       const dy = p.ty - p.y;
@@ -1438,22 +2608,7 @@ export class Game {
         keep.push(p);
         continue;
       }
-      if (p.kind === 'direct') {
-        const target = this.enemies.find((e) => e.id === p.targetId)!;
-        this.events.push({ type: 'impact', x: target.x, y: target.y });
-        let wasted = this.damageEnemy(target, p.damage, tower, ENEMIES[target.def].armor, p.pierce);
-        // A bolt that goes through carries on into the nearest others behind its target.
-        const hit = new Set([target.id]);
-        for (let i = 0; i < p.passThrough; i++) {
-          const next = this.enemies
-            .filter((e) => e.alive && !hit.has(e.id) && e.air === target.air && Math.hypot(e.x - target.x, e.y - target.y) <= PASS_THROUGH_REACH + ENEMIES[e.def].radius)
-            .sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y))[0];
-          if (!next) break;
-          hit.add(next.id);
-          wasted += this.damageEnemy(next, p.damage, tower, ENEMIES[next.def].armor, p.pierce);
-        }
-        if (tower) tower.stats.wasted += wasted;
-      } else {
+      if (p.kind === 'shell') {
         this.events.push({ type: 'burst', x: p.tx, y: p.ty, radius: p.splash });
         let hitAny = false;
         let wasted = 0;
@@ -1461,13 +2616,84 @@ export class Game {
         for (const e of this.enemies) {
           if (!e.alive || e.air || Math.hypot(e.x - p.tx, e.y - p.ty) > p.splash + ENEMIES[e.def].radius) continue;
           hitAny = true;
-          wasted += this.damageEnemy(e, p.damage, tower, ENEMIES[e.def].armor, p.pierce);
+          wasted += this.damageEnemy(e, p.damage, tower, this.armorOf(e), p.pierce);
         }
         // Overkill and armour on a blast count per target; a shell that hits nothing is wasted whole.
         if (tower) tower.stats.wasted += hitAny ? wasted : p.damage;
+        continue;
       }
+      const target = this.enemies.find((e) => e.id === p.targetId)!;
+      if (p.kind === 'rocket') {
+        this.rocketBurst(p, tower, target.x, target.y);
+        continue;
+      }
+      this.events.push({ type: 'impact', x: target.x, y: target.y, ...(target.air ? { air: true } : {}) });
+      let wasted = this.damageEnemy(target, p.damage, tower, this.armorOf(target), p.pierce);
+      if (p.hook && target.alive) target.hooked = HOOK_SECONDS;
+      if (p.kind === 'disc') {
+        if (tower) tower.stats.wasted += wasted;
+        (p.hit ??= []).push(target.id);
+        // On to the next, losing a share of its force each time.
+        const next = (p.bounces ?? 0) > 0 ? this.nextBounce(p, target.x, target.y) : undefined;
+        if (!next) continue;
+        const loss = Math.max(0, (this.defOf(tower?.def ?? 'ricochet').bounceLoss ?? 0) + (tower ? (this.upgrades?.gun[tower.def].bounceLoss ?? 0) : 0));
+        this.events.push({ type: 'bounce', x1: target.x, y1: target.y, x2: next.x, y2: next.y });
+        p.bounces!--;
+        p.damage *= 1 - loss;
+        p.targetId = next.id;
+        p.ox = p.x = target.x;
+        p.oy = p.y = target.y;
+        p.t = p.pt = 0;
+        keep.push(p);
+        continue;
+      }
+      // A bolt that goes through carries on into the nearest others behind its target.
+      const hit = new Set([target.id]);
+      for (let i = 0; i < p.passThrough; i++) {
+        const next = this.enemies
+          .filter((e) => e.alive && !hit.has(e.id) && e.air === target.air && Math.hypot(e.x - target.x, e.y - target.y) <= PASS_THROUGH_REACH + ENEMIES[e.def].radius)
+          .sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y))[0];
+        if (!next) break;
+        hit.add(next.id);
+        wasted += this.damageEnemy(next, p.damage, tower, this.armorOf(next), p.pierce);
+      }
+      if (tower) tower.stats.wasted += wasted;
     }
     this.projectiles = keep;
+  }
+
+  /** A rocket bursts: every flyer within its blast takes the hit. */
+  private rocketBurst(p: Projectile, tower: Tower | undefined, x: number, y: number): void {
+    this.events.push({ type: 'impact', x, y, air: true });
+    let hitAny = false;
+    let wasted = 0;
+    for (const e of this.enemies) {
+      if (!e.alive || !e.air || Math.hypot(e.x - x, e.y - y) > p.splash + ENEMIES[e.def].radius) continue;
+      hitAny = true;
+      wasted += this.damageEnemy(e, p.damage, tower, this.armorOf(e), p.pierce);
+    }
+    if (tower) tower.stats.wasted += hitAny ? wasted : p.damage;
+  }
+
+  /** A disc's next victim: the nearest on the ground it has not struck, within a bounce, ahead of it (no sharp turn back). */
+  private nextBounce(p: Projectile, x: number, y: number): Enemy | undefined {
+    const tower = this.towerById(p.towerId);
+    const reach = this.defOf(tower?.def ?? 'ricochet').bounceReach ?? 0;
+    const hx = x - p.ox;
+    const hy = y - p.oy;
+    let best: Enemy | undefined;
+    let bestD = Infinity;
+    for (const e of this.enemies) {
+      if (!e.alive || e.air || p.hit?.includes(e.id)) continue;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d > reach || d >= bestD) continue;
+      if ((hx || hy) && dx * hx + dy * hy < 0) continue;
+      best = e;
+      bestD = d;
+    }
+    return best;
   }
 
   /**
@@ -1479,15 +2705,56 @@ export class Game {
     target.hp = r.hpAfter;
     if (tower) tower.stats.dealt += r.dealt;
     if (announce) this.events.push({ type: 'hit', enemyId: target.id, dealt: r.dealt, overkill: r.overkill, x: target.x, y: target.y });
+    if (target.hp > 0 && edef(target.def).escort) this.escortOut(target);
     if (target.hp <= 0) {
       target.alive = false;
+      // A gun with the trophy research takes a share more gold for its kills.
+      const extra = tower ? (this.upgrades?.gun[tower.def].killGold ?? 0) : 0;
+      if (extra > 0) target.reward = Math.round(target.reward * (1 + extra));
       this.money += target.reward;
       this.goldEarned += target.reward;
-      if (tower) tower.stats.kills++;
+      if (tower) {
+        tower.stats.kills++;
+        // In the base every kill counts towards the gun's rank.
+        if (this.base) {
+          const was = this.rank(tower);
+          this.setVet(tower, (tower.vet ?? 0) + 1);
+          const now = this.rank(tower);
+          if (now > was) this.events.push({ type: 'rankUp', towerId: tower.id, rank: now });
+        }
+      }
       this.events.push({ type: 'kill', enemyId: target.id, def: target.def, reward: target.reward, x: target.x, y: target.y });
       this.dropUnits(target);
     }
     return r.overkill + r.blocked;
+  }
+
+  /** Base mode: a glider down: gone, and one unit on foot where it landed. */
+  private land(e: Enemy, kind: EnemyId): void {
+    e.alive = false;
+    this.lets(e, kind, 1);
+  }
+
+  /** Units let out of another (an escort, a landed glider), grown like the unit they came from. */
+  private lets(from: Enemy, kind: EnemyId, count: number): void {
+    const k = from.maxHp / ENEMIES[from.def].baseHp;
+    const hp = Math.max(1, Math.round(ENEMIES[kind].baseHp * k));
+    for (let i = 0; i < count; i++) {
+      const side = (i - (count - 1) / 2) * 0.35;
+      const x = from.x - Math.sin(from.heading) * side - Math.cos(from.heading) * 0.3;
+      const y = from.y + Math.cos(from.heading) * side - Math.sin(from.heading) * 0.3;
+      this.dropped.push(this.makeEnemy(kind, hp, ENEMIES[kind].baseReward, x, y, from.target));
+    }
+  }
+
+  /** A boss lets out its escort each time its health falls to the next share. */
+  private escortOut(e: Enemy): void {
+    const esc = edef(e.def).escort;
+    if (!esc) return;
+    while ((e.escorted ?? 0) < esc.at.length && e.hp <= e.maxHp * esc.at[e.escorted ?? 0]!) {
+      e.escorted = (e.escorted ?? 0) + 1;
+      for (const u of esc.units) this.lets(e, u.enemy as EnemyId, u.count);
+    }
   }
 
   /** A destroyed APC unloads its squad where it stopped, at the same strength as its wave. */
@@ -1509,7 +2776,7 @@ export class Game {
   }
 
   private checkWaveEnd(): void {
-    if (this.phase !== 'wave' || this.spawnLeft > 0) return;
+    if (this.phase !== 'wave' || this.spawnLeft > 0 || this.army.length) return;
     if (this.enemies.length > 0 || this.projectiles.length > 0) return;
     const bonus = this.currentWave?.clearBonus ?? 0;
     this.money += bonus;
@@ -1517,6 +2784,12 @@ export class Game {
     this.currentWave = null;
     this.spawnState = [];
     this.events.push({ type: 'waveClear', wave: this.wave, bonus });
+    for (const tr of this.traps) {
+      tr.patch = 0;
+      tr.burning = 0;
+      tr.tarred = [];
+    }
+    if (this.trapAuto) for (const tr of this.traps) if (!tr.armed && this.money >= TRAPS[tr.kind].recharge) this.rechargeTrap(tr.id);
     if (this.wave >= this.totalWaves) {
       this.phase = 'won';
       this.events.push({ type: 'won' });

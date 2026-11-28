@@ -6,9 +6,10 @@ import { buildPathMap, MEADOW } from '../src/sim/maps';
 import type { WaveGroup } from '../src/sim/waves';
 
 /** A game on the last map level (everything unlocked) whose first wave is exactly `groups`. */
-function scenario(groups: Partial<WaveGroup>[], level = 8): Game {
+function scenario(groups: Partial<WaveGroup>[], level = 8, done?: string[]): Game {
   const g = new Game(buildPathMap(MEADOW), {
     level,
+    ...(done ? { upgrades: upgrades(done, TOWER_IDS) } : {}),
     waves: () => ({
       groups: groups.map((gr) => ({ enemy: 'infantry', count: 1, hp: ENEMIES[gr.enemy ?? 'infantry'].baseHp, interval: 1, delay: 0, reward: 1, ...gr })),
       clearBonus: 0,
@@ -41,12 +42,14 @@ function play(g: Game, seconds: number): GameEvent[] {
 }
 
 describe('roster', () => {
-  it('has the seven guns, five levels each, ordered light to heavy', () => {
-    expect(TOWER_IDS).toEqual(['crossbow', 'scorpion', 'zis3', 'howitzer', 'greekfire', 'trebuchet', 'railgun']);
+  it('has the fifteen guns in laboratory order, five levels each (the harpoon seven), every level stronger', () => {
+    expect(TOWER_IDS).toEqual(['crossbow', 'zis3', 'howitzer', 'scorpion', 'zadnoper', 'trebuchet', 'flasher', 'rockets', 'tarkan', 'greekfire', 'ricochet', 'railgun', 'glass', 'harpoon', 'bees']);
+    // A gun's strength per level: its damage, or what it has instead (stun, share of health).
+    const power = (l: (typeof TOWERS)[TowerId]['levels'][number]) => l.damage + ('stun' in l ? (l.stun ?? 0) : 0) + ('pct' in l ? (l.pct ?? 0) : 0);
     for (const id of TOWER_IDS) {
       const levels = TOWERS[id].levels;
-      expect(levels).toHaveLength(5);
-      for (let i = 1; i < 5; i++) expect(levels[i]!.damage).toBeGreaterThan(levels[i - 1]!.damage);
+      expect(levels).toHaveLength(id === 'harpoon' ? 7 : 5);
+      for (let i = 1; i < levels.length; i++) expect(power(levels[i]!), `${id} ${i + 1}`).toBeGreaterThan(power(levels[i - 1]!));
     }
   });
 
@@ -54,7 +57,7 @@ describe('roster', () => {
     const open = (done: string[]) => TOWER_IDS.filter((id) => new Game(buildPathMap(MEADOW), { upgrades: upgrades(done, TOWER_IDS) }).isUnlocked(id));
     expect(open([])).toEqual(['crossbow', 'zis3']);
     expect(open(['gun.howitzer'])).toEqual(['crossbow', 'zis3', 'howitzer']);
-    expect(open(RESEARCH.map((r) => r.id))).toHaveLength(7);
+    expect(open(RESEARCH.map((r) => r.id))).toHaveLength(15);
     const g = new Game(buildPathMap(MEADOW), { upgrades: upgrades([], TOWER_IDS) });
     expect(g.build('howitzer', 4, 0)).toEqual({ ok: false, reason: 'locked' });
   });
@@ -90,6 +93,41 @@ describe('armour', () => {
 });
 
 describe('targeting', () => {
+  it('research opens the crossbow\'s "most vulnerable" mode, which the player sets per gun', () => {
+    const groups: Partial<WaveGroup>[] = [
+      { enemy: 'truck', hp: 1e6 },
+      { enemy: 'infantry', count: 6, hp: 1e5, interval: 0.4, delay: 0.6 },
+    ];
+    const kinds = (g: Game) => {
+      const kindOf = new Map<number, EnemyId>();
+      const hits: EnemyId[] = [];
+      g.startWave();
+      for (let i = 0; i < 14 / TICK; i++) {
+        for (const e of g.enemies) kindOf.set(e.id, e.def);
+        g.step(TICK);
+        for (const ev of g.drainEvents()) if (ev.type === 'hit') hits.push(kindOf.get(ev.enemyId)!);
+      }
+      return hits;
+    };
+    // Without the research the crossbow has one mode, and cannot be switched.
+    const plain = scenario(groups, 8, []);
+    buildNear(plain, 'crossbow', 3, 3);
+    expect(plain.aimModes('crossbow')).toEqual(['first']);
+    expect(plain.setAim(plain.towers[0]!.id, 'weakest')).toEqual({ ok: false, reason: 'locked' });
+    expect(kinds(plain)[0]).toBe('truck');
+    // With it: set to the most vulnerable, it lets the tough truck by and shoots the soldiers.
+    const g = scenario(groups, 8, ['lvl4.crossbow', 'aim.crossbow']);
+    buildNear(g, 'crossbow', 3, 3);
+    expect(g.aimModes('crossbow')).toEqual(['first', 'weakest']);
+    expect(g.setAim(g.towers[0]!.id, 'weakest')).toEqual({ ok: true });
+    const hits = kinds(g);
+    expect(hits.length).toBeGreaterThan(5);
+    expect(hits.filter((k) => k === 'infantry').length).toBeGreaterThan(hits.length * 0.8);
+    // A new crossbow takes the mode the player last set.
+    buildNear(g, 'crossbow', 12, 8);
+    expect(g.aimOf(g.towers[1]!)).toBe('weakest');
+  });
+
   it('ЗИС-3 prefers the most armoured target up to armour 10, then falls back to the first', () => {
     const g = scenario([
       { enemy: 'infantry', count: 12, hp: 40, interval: 0.6 },
@@ -200,7 +238,7 @@ describe('enemies', () => {
     for (const e of dropped) expect(Math.hypot(e.x - apcAt.x, e.y - apcAt.y)).toBeLessThan(1.5);
   });
 
-  it('riders surge and brake, so lobbed shells miss them far more than steady trucks', () => {
+  it('riders weave across the road at a steady speed, so lobbed shells miss them far more than steady trucks', () => {
     const missRate = (enemy: EnemyId) => {
       const g = scenario([{ enemy, count: 30, hp: 1e6, interval: 2.5 }]);
       buildNear(g, 'trebuchet', 14, 8);
@@ -211,8 +249,10 @@ describe('enemies', () => {
       expect(bursts).toBeGreaterThan(5);
       return 1 - Math.min(1, hits / bursts);
     };
-    expect(missRate('truck')).toBeLessThan(0.1);
-    expect(missRate('moto')).toBeGreaterThan(0.3);
+    const truck = missRate('truck');
+    const moto = missRate('moto');
+    expect(truck).toBeLessThan(0.05);
+    expect(moto).toBeGreaterThan(truck + 0.1);
   });
 });
 

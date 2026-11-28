@@ -1,4 +1,4 @@
-import { jobError, jobPrice, newBase, sanitizeBase, settleJobs, startJob, type BaseState, type JobError, type JobTarget } from './sim/base';
+import { jobError, jobPrice, newBase, sanitizeBase, settleJobs, startJob, type BaseState, type BuildingKind, type JobError } from './sim/base';
 
 const KEY = 'strelite.base';
 
@@ -41,7 +41,7 @@ export class BaseStore {
   }
 
   /** Start raising (or rebuilding) a building, paid from the treasury. */
-  startJob(what: JobTarget, wallet: { gold: number }): JobError | null {
+  startJob(what: BuildingKind, wallet: { gold: number }): JobError | null {
     const err = jobError(this.s, what, wallet.gold);
     if (err) return err;
     wallet.gold -= jobPrice(this.s, what)!.cost;
@@ -49,7 +49,17 @@ export class BaseStore {
     return null;
   }
 
-  /** The base is lost: start over. */
+  /** Testing: every building and gun job ends now. */
+  finishNow(now = Date.now()): void {
+    if (!this.s.jobs.some((j) => j.endsAt > now) && !this.s.guns.some((g) => g.job && g.job.endsAt > now)) return;
+    this.set({
+      ...this.s,
+      jobs: this.s.jobs.map((j) => ({ ...j, endsAt: Math.min(j.endsAt, now) })),
+      guns: this.s.guns.map((g) => (g.job ? { ...g, job: { ...g.job, endsAt: Math.min(g.job.endsAt, now) } } : g)),
+    });
+  }
+
+  /** Start over (testing builds). */
   reset(): void {
     this.set(newBase());
   }
