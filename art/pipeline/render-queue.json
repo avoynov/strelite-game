@@ -1,24 +1,26 @@
 {
- "note": "The render-art workflow renders this queue only on the branch named in \"branch\" (a merge that carries this file to another branch renders nothing). To queue work: set \"branch\" to your own claude/** branch, list the tower levels, projectiles, enemies and gun-portrait levels (\"portraits\": {model: [levels]}, the clean Arsenal renders), commit and push. Each item renders in its own GitHub Actions job; the results are packed into public/art and committed back to that branch. Empty the lists when you are done.",
+ "note": "The render-art workflow renders this queue only on the branch named in \"branch\" (a merge that carries this file to another branch renders nothing). To queue work: set \"branch\" to your own claude/** branch, list the tower levels, projectiles, enemies, gun-portrait levels (\"portraits\": {model: [levels]}, the clean Arsenal renders), traps (all looks of each) and buildings (all levels of each), commit and push. Each item renders in its own GitHub Actions job; the results are packed into public/art and committed back to that branch. Empty the lists when you are done.",
  "branch": "claude/project-thread-jo32ue",
  "towers": {
-  "scorpion": [1, 2, 3, 4, 5],
-  "zis3": [1, 2, 3, 4, 5],
-  "howitzer": [1, 2, 3, 4, 5],
-  "greekfire": [1, 2, 3, 4, 5],
-  "trebuchet": [1, 2, 3, 4, 5],
-  "railgun": [1, 2, 3, 4, 5],
-  "zadnoper": [1, 2, 3, 4, 5]
+  "flasher": [1, 2, 3, 4, 5],
+  "rockets": [1, 2, 3, 4, 5],
+  "tarkan": [1, 2, 3, 4, 5],
+  "ricochet": [1, 2, 3, 4, 5],
+  "glass": [1, 2, 3, 4, 5],
+  "harpoon": [1, 2, 3, 4, 5, 6, 7],
+  "bees": [1, 2, 3, 4, 5]
  },
- "projectiles": ["zadnoper"],
+ "projectiles": ["rockets", "tarkan", "ricochet", "harpoon", "bees"],
  "enemies": [],
  "portraits": {
-  "scorpion": [1, 2, 3, 4, 5],
-  "zis3": [1, 2, 3, 4, 5],
-  "howitzer": [1, 2, 3, 4, 5],
-  "greekfire": [1, 2, 3, 4, 5],
-  "trebuchet": [1, 2, 3, 4, 5],
-  "railgun": [1, 2, 3, 4, 5],
-  "zadnoper": [1, 2, 3, 4, 5]
- }
+  "flasher": [1, 2, 3, 4, 5],
+  "rockets": [1, 2, 3, 4, 5],
+  "tarkan": [1, 2, 3, 4, 5],
+  "ricochet": [1, 2, 3, 4, 5],
+  "glass": [1, 2, 3, 4, 5],
+  "harpoon": [1, 2, 3, 4, 5, 6, 7],
+  "bees": [1, 2, 3, 4, 5]
+ },
+ "traps": ["mine", "pit", "leg", "tar"],
+ "buildings": ["hq", "lab"]
 }
