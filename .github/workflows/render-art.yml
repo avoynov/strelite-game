@@ -80,7 +80,7 @@ jobs:
             run python3 render_traps.py --models "$MODEL" --samples 48 --out ../out
             python3 render_traps.py --models "$MODEL" --out ../out --dst ../../public/art --pack
           elif [ "$KIND" = building ]; then
-            LV=$(python3 -c "import importlib,sys; sys.path.insert(0,'.'); m=importlib.import_module('strelite_art.models.$MODEL'); print(*m.LEVELS)")
+            LV=$(python3 -c "import bpy,importlib,sys; sys.path.insert(0,'.'); m=importlib.import_module('strelite_art.models.$MODEL'); print(*m.LEVELS)" | tail -1)
             run python3 render_buildings.py --models "$MODEL" --levels $LV --samples 48 --out ../out
             python3 render_buildings.py --models "$MODEL" --out ../out --dst ../../public/art --pack
           else
