@@ -306,6 +306,43 @@ Every gun has **5 levels**, and each level must be told apart at a glance at gam
 
 **Non-gun objects** follow the same idea where levels exist: walls are one material per level (wood palisade, stone wall, steel wall). Enemies have one look (no levels) unless the user asks.
 
+## 7a. Levels 6 and 7 (mythic tier)
+
+The душевадица (`harpoon`) is the first gun with levels 6 and 7, approved by the user on 2026-11-28. These rules, taken from it, let any other gun get L6-7 that match. The user's rule: L6-7 must be clear upgrades over L5, with no step back. **Do not copy the harpoon's sea theme.** Copy the pattern and pick the myth that fits each gun.
+
+### What makes L6-7 different from L1-5
+
+| | L1-5 (rules in section 7) | L6 | L7 |
+| --- | --- | --- | --- |
+| Era | real history, then steampunk | **mythic**: the weapon is made from (or shaped like) the creature or power of its legend | **mythic, the greatest form**: the same legend at its biggest, made of bone or soul |
+| Gun | same silhouette, new material each level | the gun **becomes a creature** (harpoon: L5 manta → L6 leviathan) | an **even bigger, stronger creature** drawn larger (harpoon L7 bone whale with long upcurved tusks, `GSL = {7: 1.75}`, raised `GUN_ZL = {7: 1.45}`) |
+| Wings / ornaments | none | wings on the gun | bigger wings, teeth, tusks |
+| Materials | the ladder in section 7 | pure black stone `stone_jet` (the user said black, not dark grey) + `silver`; gun `iron_black`, heads `black_gloss` | the same, plus `silver_satin` bone and glowing `soul_core` behind `glass_clear` |
+| Tower / base | changes every level | black stone wound by a **silver skeleton** of the legend's creature (serpent), rings of **silver thorns** (spike rings on bosses, clear of windows and coils) | **the building is a skeleton**: great silver ribs from the ground round a glowing soul column; jawbones as the gate; a ring of vertebrae carries the deck |
+| Turntable | changes every level | a ring of silver scales | a great vertebra (silver disc with knuckles round the rim) |
+| New mechanism | one new kind per level (section 7 rule 2) | a **revolving magazine** (drum of 4 rounds, ratchet, index rod from the breech lever): faster shots | a **soul condenser** (glass column of swirling souls in a copper coil, bellows at the foot, copper pipe into the breech): the strongest shot |
+| Ammo pile | better every level | a rack whose posts are coiled silver serpents, on a jet-stone base | a cradle of two great jawbones with rounds laid across |
+| Ground | soil patch | **half-buried skeletons** of the legend's small creatures (fish) | **bigger skeletons** (whale 4.2 m, dolphin 3.0, swordfish 1.9, fish 1.3), big enough to read at game zoom |
+
+### Rules
+
+1. **Pick one legend per gun** that explains its shot (harpoon: souls from the sea, leviathan and whale). L6 = the legend's creature alive in silver and black. L7 = the same legend made bigger, as bone and soul.
+2. **The weapon itself turns into the creature**, while it still reads as that gun (barrel, muzzle, breech stay where they were). Section 7 rule 5 still applies: the player must recognise the gun.
+3. **Anatomy must be real.** The user rejected stylised bones: skeletons are anatomically correct for their animal (a snake has a column of vertebrae with zygapophyses and free ribs and no sternum; a whale has its real ribs, jaw and flippers). Look at reference before building. Helpers in `harpoon.py`: `_snake_column`, `_snake_skull`, `_teleost`, `_cetacean`, `_bone`, `_sweep`.
+4. **One new mechanism per level, as always.** L6 adds a faster feed (magazine), L7 a stronger charge (condenser). Choose the version that fits the gun (for a catapult, an extra throwing arm or a loading wheel at 6, a soul counterweight at 7). The mechanism turns with the turret and is fed by a visible link (rod, pipe, chain) to the gun.
+5. **Glow is reserved.** `soul_core` glow and the `glass_clear` column first appear at L5 (vessels) and grow at 7. Do not put glow on L1-4.
+6. **Scale.** Draw the gun bigger (`GS`, plus a per-level `GSL`) so it reads at zoom. Raise the platform 0.4 m per level (`HT`). Check the frame still holds the gun in every heading (`SPRITE_WH_M`, `FRAME_M`).
+7. **Silver is a ladder too**: silver bands at L5, silver skeleton and thorns at L6, silver ribs used only at L7 (the L5 tower lost its ribs when L7 got them).
+
+### Code and pipeline checklist
+
+- `LEVELS = (1, ..., 7)`, and every per-level table (`STYLE`, `HT`, `GSL`, ammo, ground) has keys 6 and 7. Tables indexed by `min(level, 5)` keep the L5 look where nothing new is wanted.
+- Keep all aiming parts on the turntable (section 5). Check for clashes in at least 8 headings.
+- The portrait frame must hold the gun: add the model to `FRAME_M` in `render_portraits.py` if it has no `SPRITE_FRAME_M`. A gun on a tall tower is lowered to the ground in the portrait automatically.
+- Queue towers and portraits `[1..7]` and any projectile set. `towers.json` then lists 7 levels.
+- Gameplay numbers for L6-7 go to the build thread (harpoon example: L6 11.5% / 2.6 s / range 10, L7 13% / 2.4 s / range 10.5, PR #30).
+- Review gates as in section 8: a test sheet of L5-7 side by side, then a close-up of each, then the user's OK before the bake.
+
 ## 8. Review loop and approval gates
 
 **No long render starts before the user has seen and approved a test render** (user, 2026-11-18: „Нека направи пробни първо преди пълния рендър“). A test costs minutes; a full render costs hours of Actions time.
