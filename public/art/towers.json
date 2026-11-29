@@ -24800,7 +24800,11 @@
     "hq_L2",
     "hq_L3",
     "hq_L4",
-    "hq_L5"
+    "hq_L5",
+    "hq_L6",
+    "hq_L7",
+    "hq_L8",
+    "hq_L9"
    ],
    "tiles": 2,
    "footprintM": 4.0,
@@ -24844,7 +24848,11 @@
     "lab_L2",
     "lab_L3",
     "lab_L4",
-    "lab_L5"
+    "lab_L5",
+    "lab_L6",
+    "lab_L7",
+    "lab_L8",
+    "lab_L9"
    ],
    "tiles": 2,
    "footprintM": 4.0,

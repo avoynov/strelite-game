@@ -1160,6 +1160,218 @@
      ]
     }
    ]
+  },
+  "bees": {
+   "levels": [
+    {
+     "level": 1,
+     "image": "portraits/bees_L1.webp",
+     "cell": [
+      248,
+      156
+     ],
+     "cols": 4,
+     "size": [
+      992,
+      1248
+     ],
+     "anchor": [
+      124.0,
+      98.0
+     ]
+    },
+    {
+     "level": 2,
+     "image": "portraits/bees_L2.webp",
+     "cell": [
+      255,
+      176
+     ],
+     "cols": 4,
+     "size": [
+      1020,
+      1408
+     ],
+     "anchor": [
+      128.0,
+      112.0
+     ]
+    },
+    {
+     "level": 3,
+     "image": "portraits/bees_L3.webp",
+     "cell": [
+      255,
+      176
+     ],
+     "cols": 4,
+     "size": [
+      1020,
+      1408
+     ],
+     "anchor": [
+      128.0,
+      112.0
+     ]
+    },
+    {
+     "level": 4,
+     "image": "portraits/bees_L4.webp",
+     "cell": [
+      256,
+      291
+     ],
+     "cols": 4,
+     "size": [
+      1024,
+      2328
+     ],
+     "anchor": [
+      128.0,
+      238.0
+     ]
+    },
+    {
+     "level": 5,
+     "image": "portraits/bees_L5.webp",
+     "cell": [
+      274,
+      314
+     ],
+     "cols": 4,
+     "size": [
+      1096,
+      2512
+     ],
+     "anchor": [
+      137.0,
+      251.0
+     ]
+    }
+   ]
+  },
+  "harpoon": {
+   "levels": [
+    {
+     "level": 1,
+     "image": "portraits/harpoon_L1.webp",
+     "cell": [
+      222,
+      124
+     ],
+     "cols": 4,
+     "size": [
+      888,
+      992
+     ],
+     "anchor": [
+      111.0,
+      109.0
+     ]
+    },
+    {
+     "level": 2,
+     "image": "portraits/harpoon_L2.webp",
+     "cell": [
+      222,
+      128
+     ],
+     "cols": 4,
+     "size": [
+      888,
+      1024
+     ],
+     "anchor": [
+      111.0,
+      109.0
+     ]
+    },
+    {
+     "level": 3,
+     "image": "portraits/harpoon_L3.webp",
+     "cell": [
+      222,
+      128
+     ],
+     "cols": 4,
+     "size": [
+      888,
+      1024
+     ],
+     "anchor": [
+      111.0,
+      109.0
+     ]
+    },
+    {
+     "level": 4,
+     "image": "portraits/harpoon_L4.webp",
+     "cell": [
+      224,
+      133
+     ],
+     "cols": 4,
+     "size": [
+      896,
+      1064
+     ],
+     "anchor": [
+      112.0,
+      114.0
+     ]
+    },
+    {
+     "level": 5,
+     "image": "portraits/harpoon_L5.webp",
+     "cell": [
+      224,
+      133
+     ],
+     "cols": 4,
+     "size": [
+      896,
+      1064
+     ],
+     "anchor": [
+      112.0,
+      114.0
+     ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/harpoon_L6.webp",
+     "cell": [
+      224,
+      133
+     ],
+     "cols": 4,
+     "size": [
+      896,
+      1064
+     ],
+     "anchor": [
+      112.0,
+      114.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/harpoon_L7.webp",
+     "cell": [
+      299,
+      177
+     ],
+     "cols": 4,
+     "size": [
+      1196,
+      1416
+     ],
+     "anchor": [
+      150.0,
+      155.0
+     ]
+    }
+   ]
   }
  }
 }
