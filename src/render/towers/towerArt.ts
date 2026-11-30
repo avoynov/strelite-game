@@ -24,6 +24,21 @@ export interface TowerArtLevel {
   fire?: TowerFireArt;
   /** Siege mode: the gun destroyed, one frame drawn alone (no aim layer), anchored like `base`. */
   states?: { wreck?: { sheet: string; frame: string } };
+  /** Little clips played now and then while the gun stands (steel bees), drawn over it. */
+  idle?: TowerIdleArt;
+}
+
+/**
+ * Idle clips: every `everyS` seconds (a random time in the range, start to
+ * start) one clip plays once at `fps`, a random one (`random`) or the next in
+ * turn (`inTurn`). Each clip is its own sheet, frames `names` with `FF` the
+ * two-digit frame; the frames hold only what moves and share the base's anchor.
+ */
+export interface TowerIdleArt {
+  fps: number;
+  everyS: [number, number];
+  play: 'random' | 'inTurn';
+  clips: { id: string; sheet: string; frames: number; names: string }[];
 }
 
 /**
