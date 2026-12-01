@@ -29,6 +29,8 @@ TRACK_R = 2.45
 
 
 # -- muzzle -------------------------------------------------------------------------------------
+
+
 def muzzle_head(k, rec, level, BR):
     """Build the head round the end of the barrel (recoil-node space, +Y along the bore) and return
     the y of the bore's mouth."""
@@ -77,6 +79,8 @@ def _wolf_head(k, rec):
 
 
 # -- on the cradle: the shell drum (6+), the spine and the condenser (7) ------------------------------
+
+
 def on_cradle(k, piv, rec, level):
     # 6+: a revolving drum of six rounds on the right of the breech, a feed arm swings each into the tray
     c = Vector((0.38, -0.78, 0.16))
@@ -119,6 +123,8 @@ def on_cradle(k, piv, rec, level):
 
 
 # -- on the gun: the mane (6) / rib cage (7) on the shield, the draco standard ---------------------------
+
+
 def on_gun(k, gun, level):
     sh = next(o for o in gun.children if o.name.startswith("shield") and o.type == "EMPTY")
     if level == 6:
@@ -173,21 +179,14 @@ def _draco_standard(k, gun, level=6):
 
 
 # -- static base ---------------------------------------------------------------------------------------
-def base(k, root, level):
-    if level == 6:
-        k.cylinder("jet_deck", DECK_R, 0.12, (0, 0, 0), my.JET, segs=40, parent=root, bevel=0.015)
-        k.torus("deck_rim", DECK_R, 0.022, (0, 0, 0.11), "silver", parent=root, segs=64, tube_segs=6)
-        my.scale_ring(k, root, 0.125, DECK_R - 0.12, n=40, size=0.08)
-        my.thorns(k, root, (0, 0, 0), DECK_R + 0.02, 0.06, n=28, L=0.2, droop=0.0, rb=0.035)
-        _draco_coil(k, root)
-    else:
-        my.vertebra_disc(k, root, 0.0, DECK_R, h=0.14, knuckles=16)
-        k.cylinder("neural_canal", 0.3, 0.005, (0, 0, 0.14), "iron_black", segs=24, parent=root, bevel=False)
 
-        def avoid(a):
-            d = math.degrees(a)
-            return abs(((d + 45 + 180) % 360) - 180) < 75
-        my.great_ribs(k, root, 3.45, n=10, h=1.0, lean=-0.35, avoid=avoid, rr=0.08)
+
+def base(k, root, level):
+    k.cylinder("jet_deck", DECK_R, 0.12, (0, 0, 0), my.JET, segs=40, parent=root, bevel=0.015)
+    k.torus("deck_rim", DECK_R, 0.022, (0, 0, 0.11), "silver", parent=root, segs=64, tube_segs=6)
+    my.scale_ring(k, root, 0.125, DECK_R - 0.12, n=40, size=0.08)
+    my.thorns(k, root, (0, 0, 0), DECK_R + 0.02, 0.06, n=28, L=0.2, droop=0.0, rb=0.035)
+    _draco_coil(k, root)
 
 
 def _draco_coil(k, root):
@@ -211,37 +210,25 @@ def _draco_coil(k, root):
 
 
 # -- ammo and ground ------------------------------------------------------------------------------------
+
+
 def ammo(k, root, level):
     from .zis3 import _round76
     c = pol(3.45, -100)
     yaw = math.radians(-100)
     rk = k.empty("ammo", c, parent=root)
     rk.rotation_euler = (0, 0, yaw)
-    if level == 6:
-        k.box("rack_base", (0.38, 1.0, 0.1), (0, 0, 0.05), my.JET, parent=rk, bevel=0.012)
-        for sy in (-0.48, 0.0, 0.48):                        # posts wound by silver serpents
-            k.tube("rack_post", (0, sy, 0.1), (0, sy, 0.72), 0.025, "silver", parent=rk, segs=10, bevel=False)
-            coil = [Vector((0.055 * math.cos(u), sy + 0.055 * math.sin(u), 0.12 + 0.55 * u / (2 * math.pi * 4)))
-                    for u in [2 * math.pi * 4 * j / 60 for j in range(61)]]
-            _sweep(k, rk, coil, [0.022] * 60 + [0.012], "silver", n=8, name="serpent")
-            _ball(k, rk, coil[-1] + Vector((0, 0, 0.02)), 0.03, "silver", subdiv=2).scale = (1.4, 0.8, 0.7)
-        for z in (0.35, 0.62):
-            k.box("rack_rail", (0.32, 1.0, 0.025), (0, 0, z), "silver", parent=rk, bevel=0.003)
-        for i in range(6):
-            _round76(k, rk, Vector((0.0, -0.4 + i * 0.16, 0.1)), (math.pi / 2, 0, 0), "paint_shell_dark")
-    else:
-        for sy in (-0.4, 0.4):                               # two dire-wolf mandibles, teeth up
-            e = k.empty("mandible", (0, sy, 0), parent=rk)
-            pts = [Vector((-0.5, 0, 0.32)), Vector((-0.45, 0, 0.08)), Vector((0.0, 0, 0.1)), Vector((0.45, 0, 0.14)),
-                   Vector((0.55, 0, 0.1))]
-            _sweep(k, e, pts, [0.05, 0.08, 0.075, 0.065, 0.05], BONE, flats=[(0.45, 1.0)] * 5, n=12, name="mandible")
-            for f in range(7):
-                x = -0.2 + f * 0.1
-                k.tube("tooth", (x, 0, 0.18), (x, 0, 0.26 + (0.08 if f == 6 else 0.0)), 0.018 + (0.01 if f == 6 else 0),
-                       "ivory", radius_end=0.003, parent=e, segs=6, bevel=False)
-            my.mound(k, rk, Vector((-0.4, sy, 0)), 0.2, 0.05)
-        for i in range(5):
-            _round76(k, rk, Vector((-0.42 + i * 0.12, -0.6, 0.28)), (0, 0, 0), "paint_shell_dark")
+    k.box("rack_base", (0.38, 1.0, 0.1), (0, 0, 0.05), my.JET, parent=rk, bevel=0.012)
+    for sy in (-0.48, 0.0, 0.48):                        # posts wound by silver serpents
+        k.tube("rack_post", (0, sy, 0.1), (0, sy, 0.72), 0.025, "silver", parent=rk, segs=10, bevel=False)
+        coil = [Vector((0.055 * math.cos(u), sy + 0.055 * math.sin(u), 0.12 + 0.55 * u / (2 * math.pi * 4)))
+                for u in [2 * math.pi * 4 * j / 60 for j in range(61)]]
+        _sweep(k, rk, coil, [0.022] * 60 + [0.012], "silver", n=8, name="serpent")
+        _ball(k, rk, coil[-1] + Vector((0, 0, 0.02)), 0.03, "silver", subdiv=2).scale = (1.4, 0.8, 0.7)
+    for z in (0.35, 0.62):
+        k.box("rack_rail", (0.32, 1.0, 0.025), (0, 0, z), "silver", parent=rk, bevel=0.003)
+    for i in range(6):
+        _round76(k, rk, Vector((0.0, -0.4 + i * 0.16, 0.1)), (math.pi / 2, 0, 0), "paint_shell_dark")
 
 
 def skeletons(k, root, level):

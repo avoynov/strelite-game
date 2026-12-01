@@ -14,6 +14,10 @@ scapula-humerus-radius/ulna-carpus-metacarpus-phalanges, femur-tibia-tarsus-meta
 phalanges) and a bird (`bird`: skull with beak, long S-necked column, ribs with uncinate
 processes, keeled sternum (flat in ratites), furcula and coracoids, synsacrum, pygostyle,
 humerus-radius/ulna-carpometacarpus-digits, femur-tibiotarsus-tarsometatarsus-four toes).
+
+User 2026-12-01: level 7 keeps level 6's bases, platforms and ammo stands (they read better), and
+must look shinier and dearer than 6: remap7() turns bone into polished platinum, silver into gold
+and iron into obsidian; the jet stone stays.
 """
 import math
 
@@ -25,19 +29,18 @@ from .trebuchet import ground_spot
 BONE = "silver_satin"
 SIL = "silver"
 JET = "stone_jet"
-# level VII (user 2026-12-01): bone is polished and lacquered or marbled, obsidian replaces iron,
-# platinum the silver fittings, gold on the trims; see remap7()
-BONE7 = "a7_bone_lacquer"
-MARBLE7 = "a7_bone_marble"
+# level VII (user 2026-12-01): dearer and shinier than VI, never duller. VI's jet bases and stands stay;
+# bone becomes mirror-polished platinum, silver fittings gold, iron obsidian; see remap7()
 PLAT = "a7_platinum"
 OBS = "obsidian"
 GOLD = "gold_trim"
-REMAP7 = {"silver_satin": BONE7, "iron_black": OBS, "silver": PLAT}
+BONE7 = PLAT
+REMAP7 = {"silver_satin": PLAT, "silver": GOLD, "iron_black": OBS}
 
 
 def remap7(root, extra=None):
-    """Level VII: swap plain bone, iron and silver for lacquered bone, obsidian and platinum on
-    every mesh under root (glass, souls, gold, marble and lacquered black stay)."""
+    """Level VII: bone (silver_satin) -> polished platinum, silver -> gold, iron -> obsidian on every
+    mesh under root (jet, glass, souls and lacquered black stay)."""
     from .. import materials
     table = dict(REMAP7, **(extra or {}))
     cache = {}
@@ -86,7 +89,7 @@ def scale_ring(k, parent, z, r, n=28, size=0.07, mat=SIL):
         sc.rotation_euler = (0.25, 0, b + math.pi / 2)
 
 
-def vertebra_disc(k, parent, z, r, h=0.1, mat=MARBLE7, knuckles=10):
+def vertebra_disc(k, parent, z, r, h=0.1, mat=BONE, knuckles=10):
     """A great vertebra as a turntable: the centrum (a waisted disc) with knuckles round the rim."""
     k.cylinder("vert_disc", r, h * 0.5, (0, 0, z), mat, segs=40, radius_top=r * 0.9, parent=parent)
     k.cylinder("vert_disc_top", r * 0.9, h * 0.5, (0, 0, z + h * 0.5), mat, segs=40, radius_top=r * 0.96, parent=parent)
@@ -101,7 +104,7 @@ def jet_plinth(k, parent, r0, r1, h, sides=10, mat=JET, z0=0.0):
     k.cylinder("jet_cap", r1, 0.05, (0, 0, z0 + h), mat, segs=sides, radius_top=r1 - 0.06, parent=parent, bevel=0.01)
 
 
-def great_ribs(k, parent, r, n=8, h=2.2, lean=0.9, avoid=None, mat=MARBLE7, rr=0.075, seed=0):
+def great_ribs(k, parent, r, n=8, h=2.2, lean=0.9, avoid=None, mat=BONE, rr=0.075, seed=0):
     """L7: great ribs rising out of the ground round the site and curving inward over it (the
     'building is a skeleton' rule for ground guns): each rib a real rib's flat, bowed blade, its
     head sunk in the soil."""

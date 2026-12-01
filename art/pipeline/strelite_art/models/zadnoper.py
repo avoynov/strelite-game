@@ -102,7 +102,7 @@ STYLE = {
     6: dict(wood="iron_black", fit="silver", body="black_gloss", band="silver", rope="steel_cable", weight="stone_jet",
             cyl="iron_black", deck="stone_jet", shaft="black_gloss", head="silver", myth=6),
     7: dict(wood="silver_satin", fit="gold_trim", body="glass_clear", band="silver", rope="steel_cable",
-            weight="obsidian", cyl="obsidian", deck="a7_bone_marble", shaft="black_gloss", head="gold_trim", myth=7),
+            weight="obsidian", cyl="obsidian", deck="stone_jet", shaft="black_gloss", head="gold_trim", myth=7),
 }
 
 # Firing animation, one row per frame: weight drop (0 top .. 1 bottom); feed (0 rest .. 1 the

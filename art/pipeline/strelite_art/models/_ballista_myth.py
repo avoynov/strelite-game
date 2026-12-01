@@ -32,40 +32,26 @@ UP = Vector((0, 0, 1))
 
 
 # -- static base ------------------------------------------------------------------------------
+
+
 def base(k, root, level, s):
-    if level == 6:
-        my.jet_plinth(k, root, 1.08, 0.98, 0.34, sides=10)
-        my.thorns(k, root, (0, 0, 0), 1.06, 0.17, n=20, L=0.2, phase=0.5)
-        k.cylinder("jet_post", 0.2, 0.62, (0, 0, 0.38), my.JET, segs=10, radius_top=0.16, parent=root, bevel=0.01)
-        my.thorns(k, root, (0, 0, 0), 0.18, 0.72, n=8, L=0.14, rb=0.03)
-        for i in range(3):
-            a = math.radians(90 + 120 * i)
-            _falcon_leg(k, root, a)
-    else:
-        for i in range(4):                               # a column of great vertebrae carries the turntable
-            z = 0.02 + i * 0.25
-            k.cylinder("post_vertebra", 0.2 - 0.015 * i, 0.17, (0, 0, z), BONE, segs=20, radius_top=0.22 - 0.015 * i,
-                       parent=root)
-            for sg in (1, -1):
-                _bone(k, root, [Vector((0, 0, z + 0.1)), Vector((sg * 0.34, 0.05, z + 0.12))], 0.04, 0.015, BONE,
-                      "transverse", n=6)
-            _bone(k, root, [Vector((0, -0.12, z + 0.12)), Vector((0, -0.34, z + 0.2))], 0.035, 0.012, BONE, "spinous", n=6)
-        for i in range(3):
-            a = math.radians(90 + 120 * i)
-            _eagle_leg_bones(k, root, a)
+    my.jet_plinth(k, root, 1.08, 0.98, 0.34, sides=10)
+    my.thorns(k, root, (0, 0, 0), 1.06, 0.17, n=20, L=0.2, phase=0.5)
+    k.cylinder("jet_post", 0.2, 0.62, (0, 0, 0.38), my.JET, segs=10, radius_top=0.16, parent=root, bevel=0.01)
+    my.thorns(k, root, (0, 0, 0), 0.18, 0.72, n=8, L=0.14, rb=0.03)
+    for i in range(3):
+        a = math.radians(90 + 120 * i)
+        _falcon_leg(k, root, a)
     # turntable on the post (the traverse ring and pinion carry on from level 3)
-    zt = 1.0 if level == 6 else 1.02
+    zt = 1.0
     k.cylinder("traverse_ring", 0.3, 0.05, (0, 0, zt - 0.02), "silver", segs=40, parent=root)
     for i in range(28):
         a = 2 * math.pi * i / 28
         d = Vector((math.cos(a), math.sin(a), 0))
         k.box("tooth", (0.045, 0.028, 0.05), d * 0.315 + Vector((0, 0, zt + 0.005)), "silver", rot=(0, 0, a), parent=root,
               bevel=False)
-    if level == 6:
-        k.cylinder("turn_plate", 0.24, 0.06, (0, 0, zt + 0.03), "silver", segs=24, parent=root)
-        my.scale_ring(k, root, zt + 0.07, 0.22, n=18, size=0.05)
-    else:
-        my.vertebra_disc(k, root, zt + 0.02, 0.26, h=0.09, knuckles=9)
+    k.cylinder("turn_plate", 0.24, 0.06, (0, 0, zt + 0.03), "silver", segs=24, parent=root)
+    my.scale_ring(k, root, zt + 0.07, 0.22, n=18, size=0.05)
 
 
 def _falcon_leg(k, root, a):
@@ -99,65 +85,26 @@ def _falcon_leg(k, root, a):
         k.tube("talon", p2, tip, 0.022, "black_gloss", radius_end=0.002, parent=root, segs=8, bevel=False)
 
 
-def _eagle_leg_bones(k, root, a):
-    """A Haast's eagle's leg skeleton as a leg of the tripod: toes with great talons on the soil,
-    the short, massive tarsometatarsus, the long tibiotarsus with its fibula, the femur up to the
-    vertebral post (the hip)."""
-    d = Vector((math.cos(a), math.sin(a), 0))
-    side = Vector((-d.y, d.x, 0))
-    foot = d * 0.98 + Vector((0, 0, 0.06))
-    ank = d * 0.82 + Vector((0, 0, 0.36))
-    knee = d * 0.5 + Vector((0, 0, 0.62)) + side * 0.06
-    hip = d * 0.2 + Vector((0, 0, 0.88))
-    _bone(k, root, [foot, ank], 0.055, 0.06, BONE, "tarsometatarsus", n=10)
-    _ball(k, root, ank, 0.07, BONE, subdiv=2)
-    _bone(k, root, [ank, knee], 0.05, 0.065, BONE, "tibiotarsus", n=10)
-    _bone(k, root, [knee + side * 0.03, knee.lerp(ank, 0.6) + side * 0.04], 0.018, 0.006, BONE, "fibula", n=6)
-    _ball(k, root, knee, 0.08, BONE, subdiv=2)
-    _bone(k, root, [knee, hip], 0.06, 0.055, BONE, "femur", n=10)
-    for tw, ln in ((-0.6, 0.36), (0.0, 0.42), (0.6, 0.36), (math.pi, 0.26)):
-        td = (d * math.cos(tw) + side * math.sin(tw)).normalized()
-        pts = [foot, foot + td * ln * 0.35 + Vector((0, 0, 0.02)), foot + td * ln * 0.7 + Vector((0, 0, 0.03)),
-               foot + td * ln]
-        _chain(k, root, pts, 0.035, 0.026, BONE, "phalanx", segs=8)
-        for p in pts[1:3]:
-            _ball(k, root, p, 0.033, BONE, subdiv=1)
-        tip = pts[-1] + td * 0.1 - Vector((0, 0, 0.12))
-        k.tube("talon", pts[-1] + Vector((0, 0, 0.02)), tip, 0.032, BONE, radius_end=0.002, parent=root, segs=8,
-               bevel=False)
-
-
-# -- ammo and ground ---------------------------------------------------------------------------
 def ammo(k, root, level, s):
     from .trebuchet import ground_spot
     c = ground_spot(2.6, -40)
     yaw = math.atan2(c.y, c.x) + math.pi / 2
     cr = k.empty("ammo", c, parent=root)
     cr.rotation_euler = (0, 0, yaw)
-    if level == 6:
-        k.box("ammo_block", (0.6, 1.05, 0.14), (0, 0, 0.07), my.JET, parent=cr, bevel=0.015)
-        for sy in (-0.35, 0.35):                          # two upturned falcon feet hold the bolts
-            for sx in (-0.18, 0.18):
-                b = Vector((sx, sy, 0.14))
-                _bone(k, cr, [b, b + Vector((0, 0, 0.32))], 0.03, 0.026, "silver", "foot_tarsus", n=8)
-                for tw in (-0.7, 0.0, 0.7):
-                    td = Vector((math.sin(tw) * 0.5, math.cos(tw) * 0.0 + 0.3 * (1 if sx < 0 else -1), 0)).normalized()
-                    top = b + Vector((0, 0, 0.32))
-                    _chain(k, cr, [top, top + td * 0.08 + Vector((0, 0, 0.06)), top + td * 0.12 + Vector((0, 0, 0.12))],
-                           0.018, 0.012, "silver", "toe", segs=6)
-                    k.tube("talon", top + td * 0.12 + Vector((0, 0, 0.12)), top + td * 0.08 + Vector((0, 0, 0.18)),
-                           0.012, "black_gloss", radius_end=0.001, parent=cr, segs=6, bevel=False)
-        for i in range(4):
-            _bolt(k, cr, (-0.12 + 0.08 * i, -0.62, 0.4 + 0.035 * (i % 2)), (0, 1, 0.0), 6, s)
-    else:
-        for sy in (-0.38, 0.38):                          # two great beaks of bone, the bolts laid across
-            b = Vector((0, sy, 0.0))
-            _sweep(k, cr, [b + Vector((-0.32, 0, 0.0)), b + Vector((-0.1, 0, 0.18)), b + Vector((0.16, 0, 0.24)),
-                           b + Vector((0.32, 0, 0.12)), b + Vector((0.3, 0, -0.02))],
-                   [0.05, 0.11, 0.1, 0.05, 0.015], BONE, flats=[(0.45, 1.0)] * 5, n=12, name="beak_cradle")
-            my.mound(k, cr, b + Vector((-0.2, 0, 0)), 0.22, 0.05)
-        for i in range(5):
-            _bolt(k, cr, (-0.24 + 0.1 * i, -0.62, 0.3 + 0.02 * (i % 2)), (0, 1, 0.0), 7, s)
+    k.box("ammo_block", (0.6, 1.05, 0.14), (0, 0, 0.07), my.JET, parent=cr, bevel=0.015)
+    for sy in (-0.35, 0.35):                          # two upturned falcon feet hold the bolts
+        for sx in (-0.18, 0.18):
+            b = Vector((sx, sy, 0.14))
+            _bone(k, cr, [b, b + Vector((0, 0, 0.32))], 0.03, 0.026, "silver", "foot_tarsus", n=8)
+            for tw in (-0.7, 0.0, 0.7):
+                td = Vector((math.sin(tw) * 0.5, math.cos(tw) * 0.0 + 0.3 * (1 if sx < 0 else -1), 0)).normalized()
+                top = b + Vector((0, 0, 0.32))
+                _chain(k, cr, [top, top + td * 0.08 + Vector((0, 0, 0.06)), top + td * 0.12 + Vector((0, 0, 0.12))],
+                       0.018, 0.012, "silver", "toe", segs=6)
+                k.tube("talon", top + td * 0.12 + Vector((0, 0, 0.12)), top + td * 0.08 + Vector((0, 0, 0.18)),
+                       0.012, "black_gloss", radius_end=0.001, parent=cr, segs=6, bevel=False)
+    for i in range(4):
+        _bolt(k, cr, (-0.12 + 0.08 * i, -0.62, 0.4 + 0.035 * (i % 2)), (0, 1, 0.0), 6, s)
 
 
 def skeletons(k, root, level):
@@ -174,6 +121,8 @@ def skeletons(k, root, level):
 
 
 # -- the creature on the turret -----------------------------------------------------------------
+
+
 def creature(k, t, level, s):
     if level == 6:
         _falcon_body(k, t)

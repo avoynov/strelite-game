@@ -48,6 +48,8 @@ def _face_frame():
 
 
 # -- the head on the back end ---------------------------------------------------------------------
+
+
 def head(k, t, level):
     c, n, up, side = _face_frame()
     rot = n.to_track_quat("Z", "Y").to_euler()
@@ -118,6 +120,8 @@ def _ornimegalonyx_skull(k, t, c, n, up, side, rot):
 
 
 # -- the body on the cone ---------------------------------------------------------------------------
+
+
 def body(k, t, level, s, lv=5):
     z = _Z()
     rz = z.ROT_Z_TO_D
@@ -165,6 +169,8 @@ def _spear_belt(k, t, s, lv):
 
 
 # -- the talons on the weight (6), the leg skeleton tower and the condenser (7) ---------------------
+
+
 def tower(k, t, level, lv=5):
     z = _Z()
     P = Vector((z.TOWER.x, z.TOWER.y, z.DECK[lv]))
@@ -212,29 +218,18 @@ def tower(k, t, level, lv=5):
 
 
 # -- static base ---------------------------------------------------------------------------------------
+
+
 def base(k, root, level, lv=5):
     z = _Z()
     zt = z.DECK[lv]
     r0 = z.SLOT[0] - 0.08
-    if level == 6:
-        z._floor(k, root, r0, 0.12, my.JET)
-        z._annulus(k, root, "platform", z.SLOT[1] + 0.13, 2.15, 0.0, 0.12, my.JET, segs=64)
-        z._annulus(k, root, "pivot_ring", 0.3, 1.12, 0.12, zt - 0.26, my.JET, segs=64)
-        my.scale_ring(k, root, zt - 0.14, 1.0, n=36, size=0.07)
-        k.torus("platform_rim", 2.15, 0.022, (0, 0, 0.11), S, parent=root, segs=80, tube_segs=6)
-        my.thorns(k, root, (0, 0, 0), 2.16, 0.07, n=30, L=0.2, droop=0.0, rb=0.03)
-    else:
-        my.vertebra_disc(k, root, 0.0, r0, h=0.12, knuckles=14)
-        z._annulus(k, root, "platform", z.SLOT[1] + 0.13, 2.15, 0.0, 0.12, BONE, segs=64)
-        for j in range(20):
-            a = 2 * math.pi * j / 20
-            _ball(k, root, (2.16 * math.cos(a), 2.16 * math.sin(a), 0.06), 0.07, BONE, subdiv=1)
-        z._annulus(k, root, "pivot_ring", 0.3, 1.12, 0.12, zt - 0.26, BONE, segs=64)
-
-        def avoid(a):
-            d = math.degrees(a)
-            return abs(((d + 45 + 180) % 360) - 180) < 75
-        my.great_ribs(k, root, 2.6, n=10, h=1.15, lean=0.3, avoid=avoid, rr=0.07, seed=0.2)
+    z._floor(k, root, r0, 0.12, my.JET)
+    z._annulus(k, root, "platform", z.SLOT[1] + 0.13, 2.15, 0.0, 0.12, my.JET, segs=64)
+    z._annulus(k, root, "pivot_ring", 0.3, 1.12, 0.12, zt - 0.26, my.JET, segs=64)
+    my.scale_ring(k, root, zt - 0.14, 1.0, n=36, size=0.07)
+    k.torus("platform_rim", 2.15, 0.022, (0, 0, 0.11), S, parent=root, segs=80, tube_segs=6)
+    my.thorns(k, root, (0, 0, 0), 2.16, 0.07, n=30, L=0.2, droop=0.0, rb=0.03)
     z._annulus(k, root, "race", 1.82, 1.9, 0.12, 0.05, S, segs=96)
     for i in range(36):
         a = 2 * math.pi * i / 36
@@ -242,28 +237,17 @@ def base(k, root, level, lv=5):
 
 
 # -- ammo and ground ------------------------------------------------------------------------------------
+
+
 def ammo(k, root, level, s, lv=5):
     z = _Z()
     c = ground_spot(2.75, -40)
     g = k.empty("ammo", c, parent=root)
     g.rotation_euler = (0, 0, math.atan2(c.y, c.x) + math.pi / 2)
-    if level == 6:
-        k.box("rack", (0.55, 2.05, 0.14), (0, 0, 0.07), my.JET, parent=g, bevel=0.012)
-        for sy in (-0.95, 0.95):
-            my.thorns(k, g, (0, sy, 0), 0.26, 0.08, n=6, L=0.1, droop=-0.02, rb=0.022)
-        zb = 0.17
-    else:
-        for sy in (-0.5, 0.5):                              # two giant hutia jaws, the incisors up
-            e = k.empty("jaw", (0, sy, 0), parent=g)
-            e.rotation_euler = (0, 0, math.pi / 2)
-            pts = [Vector((-0.35, 0, 0.26)), Vector((-0.3, 0, 0.06)), Vector((0.1, 0, 0.08)), Vector((0.3, 0, 0.1))]
-            _sweep(k, e, pts, [0.05, 0.07, 0.065, 0.05], BONE, n=12, name="hutia_jaw")
-            for f in range(4):
-                k.box("cheek_tooth", (0.04, 0.035, 0.05), (-0.1 + f * 0.06, 0, 0.17), "ivory", parent=e, bevel=0.005)
-            k.tube("incisor", (0.28, 0, 0.1), (0.42, 0, 0.3), 0.025, "ivory", radius_end=0.008, parent=e, segs=8,
-                   bevel=False)
-            my.mound(k, g, Vector((0.25, sy, 0)), 0.18, 0.04)
-        zb = 0.24
+    k.box("rack", (0.55, 2.05, 0.14), (0, 0, 0.07), my.JET, parent=g, bevel=0.012)
+    for sy in (-0.95, 0.95):
+        my.thorns(k, g, (0, sy, 0), 0.26, 0.08, n=6, L=0.1, droop=-0.02, rb=0.022)
+    zb = 0.17
     for i in range(4):
         z._spear(k, g, (-0.15 + i * 0.1, -0.95, zb), (0, 1, 0), lv, s)
         if level == 6:                                       # owl-feather fletching, barred black and silver

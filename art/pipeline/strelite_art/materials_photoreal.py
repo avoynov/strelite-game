@@ -157,10 +157,8 @@ SPEC = {
     "tar":           ("plain", dict(color=(0.013, 0.009, 0.005), rough=0.05, dust=0.0)),     # fresh liquid tar
     "tar_dull":      ("plain", dict(color=(0.035, 0.026, 0.017), rough=0.55, dust=0.35)),    # dried tar stain
     "silver_satin":  ("metal", dict(color=(0.86, 0.87, 0.88), rough=0.32, dust=0.15)),
-    # gun levels VII, art thread A (user 2026-12-01: dearer materials than plain bone)
-    "a7_bone_lacquer": ("plain", dict(color=(0.84, 0.78, 0.64), rough=0.07, dust=0.06, sss=0.12)),   # polished, lacquered bone
-    "a7_bone_marble":  ("stone", dict(light=(0.88, 0.84, 0.76), dark=(0.58, 0.52, 0.44), soil=0.0, rough=0.12)),  # marbled bone
-    "a7_platinum":     ("metal", dict(color=(0.80, 0.80, 0.79), rough=0.08, dust=0.04)),
+    # gun levels VII, art thread A (user 2026-12-01: VII shinier and dearer than VI's silver)
+    "a7_platinum":     ("metal", dict(color=(0.93, 0.94, 0.95), rough=0.05, dust=0.03)),   # mirror-polished platinum
     "mirror_bronze": ("metal", dict(color=(0.90, 0.66, 0.42), rough=0.05, dust=0.08)),   # polished speculum
     "mirror_silver": ("metal", dict(color=(0.96, 0.96, 0.95), rough=0.02, dust=0.03)),   # silvered glass
     "gold_trim":     ("metal", dict(color=(1.0, 0.77, 0.40), rough=0.24, dust=0.1)),

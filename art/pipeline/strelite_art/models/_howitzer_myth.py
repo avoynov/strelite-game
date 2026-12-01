@@ -39,6 +39,8 @@ def _shell(k, parent, loc, rot, body="paint_shell_dark", fuze="silver"):
 
 
 # -- the head on the cradle ----------------------------------------------------------------------------
+
+
 def on_cradle(k, piv, rec, level):
     if level == 6:
         _aurochs_head(k, piv)
@@ -156,6 +158,8 @@ def _hump(k, piv):
 
 
 # -- on the gun: the shell magazine (6+), the condenser (7) ----------------------------------------------
+
+
 def on_gun(k, gun, level, to_turret):
     # a revolving magazine of eight shells on the right trail, under the crane's reach
     c = Vector((1.3, -2.15, 0.42))
@@ -186,22 +190,15 @@ def on_gun(k, gun, level, to_turret):
 
 
 # -- static base ---------------------------------------------------------------------------------------
+
+
 def base(k, root, level, deck_r):
     deck = 0.12 if level == 6 else 0.14
-    if level == 6:
-        k.cylinder("jet_deck", deck_r, deck, (0, 0, 0), my.JET, segs=48, parent=root, bevel=0.015)
-        k.torus("deck_rim", deck_r, 0.022, (0, 0, deck - 0.01), S, parent=root, segs=72, tube_segs=6)
-        my.scale_ring(k, root, deck, deck_r - 0.14, n=44, size=0.085)
-        my.scale_ring(k, root, deck, deck_r - 0.4, n=36, size=0.075)
-        _horn_crown(k, root)
-    else:
-        my.vertebra_disc(k, root, 0.0, deck_r, h=deck, knuckles=18)
-        k.cylinder("neural_canal", 0.35, 0.005, (0, 0, deck), "iron_black", segs=24, parent=root, bevel=False)
-
-        def avoid(a):
-            d = math.degrees(a)
-            return abs(((d + 45 + 180) % 360) - 180) < 70
-        my.great_ribs(k, root, 4.65, n=12, h=1.5, lean=0.45, avoid=avoid, rr=0.1, seed=0.1)
+    k.cylinder("jet_deck", deck_r, deck, (0, 0, 0), my.JET, segs=48, parent=root, bevel=0.015)
+    k.torus("deck_rim", deck_r, 0.022, (0, 0, deck - 0.01), S, parent=root, segs=72, tube_segs=6)
+    my.scale_ring(k, root, deck, deck_r - 0.14, n=44, size=0.085)
+    my.scale_ring(k, root, deck, deck_r - 0.4, n=36, size=0.075)
+    _horn_crown(k, root)
 
 
 def _horn_crown(k, root):
@@ -223,31 +220,20 @@ def _horn_crown(k, root):
 
 
 # -- ammo and ground ------------------------------------------------------------------------------------
+
+
 def ammo(k, root, level):
     c = pol(4.95, -100)
     rk = k.empty("ammo", c, parent=root)
     rk.rotation_euler = (0, 0, math.radians(-100))
-    if level == 6:
-        k.box("rack_base", (0.46, 1.5, 0.1), (0, 0, 0.05), my.JET, parent=rk, bevel=0.012)
-        k.box("rack_rail", (0.4, 1.5, 0.025), (0, 0, 0.5), S, parent=rk, bevel=0.003)
-        for sy in (-0.72, 0.72):                             # horn posts at each end, lyre-shaped
-            for sx in (-1, 1):
-                _horn(k, rk, [(sx * 0.08, sy, 0.08), (sx * 0.16, sy, 0.35), (sx * 0.24, sy, 0.62), (sx * 0.2, sy, 0.84),
-                              (sx * 0.1, sy, 0.94)], 0.05, S, "black_gloss", name="rack_horn")
-        for i in range(7):
-            _shell(k, rk, Vector((0.0, -0.54 + i * 0.18, 0.1)), (math.pi / 2, 0, 0))
-    else:
-        for sx in (-0.42, 0.42):                             # two bison mandibles, cheek teeth up
-            e = k.empty("mandible", (sx, 0, 0), parent=rk)
-            e.rotation_euler = (0, 0, math.pi / 2)
-            pts = [Vector((-0.6, 0, 0.42)), Vector((-0.55, 0, 0.1)), Vector((0.0, 0, 0.12)), Vector((0.5, 0, 0.12)),
-                   Vector((0.72, 0, 0.06))]
-            _sweep(k, e, pts, [0.06, 0.1, 0.09, 0.07, 0.04], BONE, flats=[(0.45, 1.0)] * 5, n=12, name="mandible")
-            for f in range(6):
-                k.box("cheek_tooth", (0.07, 0.05, 0.07), (-0.3 + f * 0.09, 0, 0.23), "ivory", parent=e, bevel=0.008)
-            my.mound(k, rk, Vector((sx, -0.55, 0)), 0.22, 0.05)
-        for i in range(4):                                    # shells laid across both jaws
-            _shell(k, rk, Vector((-0.45, -0.3 + i * 0.17, 0.33)), (0, 0, -math.pi / 2))
+    k.box("rack_base", (0.46, 1.5, 0.1), (0, 0, 0.05), my.JET, parent=rk, bevel=0.012)
+    k.box("rack_rail", (0.4, 1.5, 0.025), (0, 0, 0.5), S, parent=rk, bevel=0.003)
+    for sy in (-0.72, 0.72):                             # horn posts at each end, lyre-shaped
+        for sx in (-1, 1):
+            _horn(k, rk, [(sx * 0.08, sy, 0.08), (sx * 0.16, sy, 0.35), (sx * 0.24, sy, 0.62), (sx * 0.2, sy, 0.84),
+                          (sx * 0.1, sy, 0.94)], 0.05, S, "black_gloss", name="rack_horn")
+    for i in range(7):
+        _shell(k, rk, Vector((0.0, -0.54 + i * 0.18, 0.1)), (math.pi / 2, 0, 0))
 
 
 def skeletons(k, root, level):
