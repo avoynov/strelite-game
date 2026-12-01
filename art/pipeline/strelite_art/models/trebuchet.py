@@ -32,7 +32,7 @@ from mathutils import Vector
 from .. import materials_photoreal as mp
 from ..geo import Kit
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 14.0
 TARGET_Z = 2.2
 SPRITE_FRAME_M = 16.0
@@ -87,6 +87,11 @@ STYLE = {
             plat="timber_oak", rim="bronze_old", bolt="bronze_old", band_w=0.14),
     5: dict(wood="silver_satin", arm="silver_satin", fit="gold_trim", rope="steel_cable",
             cable="steel_cable", plat="timber_oak", rim="silver", bolt="gold_trim", band_w=0.12),
+    # 6-7 (SOP 7a, legend: the giants): black stone and silver; 7 is built from a giant's bones
+    6: dict(wood="stone_jet", arm="iron_black", fit="silver", rope="steel_cable", cable="steel_cable",
+            plat="stone_jet", rim="silver", bolt="silver", band_w=0.12),
+    7: dict(wood="stone_jet", arm="iron_black", fit="silver", rope="steel_cable", cable="steel_cable",
+            plat="stone_jet", rim="silver", bolt="silver", band_w=0.12),
 }
 
 
@@ -96,14 +101,24 @@ def build(style, level=1):
     root = k.empty("trebuchet")
     _platform(k, root, level, s)
     _ammo_pile(k, root, level, s)
+    if level >= 6:
+        _ground_bones(k, root, level)
     turret = k.empty("turret", (0, 0, PLATFORM_Z), parent=root)
     turret["node"] = "turret"
     mp.set_reference(turret)
-    _frame(k, turret, level, s)
+    if level == 7:
+        _frame_bones(k, turret, s)
+    else:
+        _frame(k, turret, level, s)
     _traverse(k, turret, level, s)
-    _arm(k, turret, level, s)
+    if level >= 6:
+        _arm_giant(k, turret, level, s)
+    else:
+        _arm(k, turret, level, s)
     if level > 1:                                        # level 1: no winding wheels (user 2026-11-22)
         _windlass(k, turret, level, s)
+    if level >= 6:
+        _treadwheels(k, turret, level, s)
     th, al = FIRE[RELEASE_FRAME - 1][:2]
     tip, pouch = _sling_pose(th, al)
     m = k.empty("muzzle", pouch, parent=turret)              # where the round leaves the sling
@@ -255,7 +270,7 @@ def _band(k, t, p, d, sec, level, s, width=None):
                        smooth=False)
 
 
-def _rock(k, parent, loc, r, seed, rounded=False):
+def _rock(k, parent, loc, r, seed, rounded=False, mat="stone"):
     rnd = random.Random(seed)
     me = bpy.data.meshes.new("rock")
     bm = bmesh.new()
@@ -279,7 +294,7 @@ def _rock(k, parent, loc, r, seed, rounded=False):
     o = bpy.data.objects.new("rock", me)
     o.location = loc
     o.rotation_euler = (rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.uniform(0, 6.3))
-    return k._finish(o, "stone", bevel=False, parent=parent)
+    return k._finish(o, mat, bevel=False, parent=parent)
 
 
 def ground_spot(r, turn_deg):
@@ -297,6 +312,8 @@ def _ammo_pile(k, root, level, s):
     """Spare rounds stacked on the ground beside the machine: three below, one on top, on a
     plank pallet from level 2."""
     c = ground_spot(4.75, -38)
+    if level >= 6:
+        return _ammo_myth(k, root, level, s, c)
     r = PROJ_R
     z0 = 0.0
     if level >= 2:
@@ -312,6 +329,8 @@ def _ammo_pile(k, root, level, s):
 
 # -- static turntable ----------------------------------------------------------------------
 def _platform(k, root, level, s):
+    if level >= 6:
+        return _platform_myth(k, root, level, s)
     R = 2.35
     n = 16
     for i in range(n):                                   # planks across the disc, ends cut round
@@ -397,19 +416,21 @@ def _traverse(k, t, level, s):
                        parent=t, segs=8, bevel=False)
         else:                                            # a small steam engine turns it
             b = Vector((c.x + 0.05, -0.85, 0.2))
-            k.cylinder("boiler", 0.3, 1.0, b, "bronze_old", segs=28, parent=t)
-            k.cylinder("boiler_top", 0.3, 0.22, b + Vector((0, 0, 1.0)), "bronze_old", segs=28, radius_top=0.08,
+            bm = "bronze_old" if level == 5 else "iron_black"
+            gm = "gold_trim" if level == 5 else "silver"
+            k.cylinder("boiler", 0.3, 1.0, b, bm, segs=28, parent=t)
+            k.cylinder("boiler_top", 0.3, 0.22, b + Vector((0, 0, 1.0)), bm, segs=28, radius_top=0.08,
                        parent=t)
             k.tube("chimney", b + Vector((0, 0, 1.2)), b + Vector((0, 0, 1.75)), 0.06, "iron_black", parent=t,
                    segs=12)
             for z in (0.2, 0.5, 0.8):
-                k.torus("boiler_band", 0.305, 0.015, b + Vector((0, 0, z)), "gold_trim", parent=t, segs=28,
+                k.torus("boiler_band", 0.305, 0.015, b + Vector((0, 0, z)), gm, parent=t, segs=28,
                         tube_segs=5)
             g = b + Vector((0, 0.3, 0.7))
-            k.cylinder("gauge", 0.09, 0.03, g, "gold_trim", segs=20, rot=(-math.pi / 2, 0, 0), parent=t)
+            k.cylinder("gauge", 0.09, 0.03, g, gm, segs=20, rot=(-math.pi / 2, 0, 0), parent=t)
             k.cylinder("gauge_face", 0.075, 0.01, g + Vector((0, 0.03, 0)), "paint_white", segs=20,
                        rot=(-math.pi / 2, 0, 0), parent=t, bevel=False)
-            k.tube("steam_pipe", b + Vector((0, 0.25, 0.95)), c + Vector((0, -0.12, 0.6)), 0.035, "bronze_old",
+            k.tube("steam_pipe", b + Vector((0, 0.25, 0.95)), c + Vector((0, -0.12, 0.6)), 0.035, bm,
                    parent=t, segs=8)
             k.cylinder("piston", 0.1, 0.45, c + Vector((0, -0.12, 0.25)), "silver", segs=16, parent=t)
             k.box("firebox_door", (0.02, 0.24, 0.2), b + Vector((0.3, 0, 0.18)), "iron_black", parent=t, bevel=0.004)
@@ -545,8 +566,12 @@ def _ball(k, parent, loc, r, mat, subdiv=3):
 
 def _projectile(k, t, c, r, level, seed):
     """What the machine throws: stone, iron-bound stone, cast-iron ball, spiked iron ball,
-    silver orb banded in gold."""
+    silver orb banded in gold; 6 a boulder of black stone bound in silver, 7 the same bound with
+    bands of glowing souls."""
     c = Vector(c)
+    if level >= 6:
+        _boulder(k, t, c, r, level, seed)
+        return
     if level <= 2:
         _rock(k, t, c, r * 1.02, seed=40 + seed + level * 7, rounded=True)
         if level == 2:                                       # two crossed iron straps
@@ -655,6 +680,9 @@ def _windlass(k, t, level, s):
     for sx in (-1, 1):
         x = sx * 1.32
         k.tube("hub", (sx * 0.9, y, z), (x + sx * 0.1, y, z), 0.07, s["fit"] if level > 1 else W, parent=t, segs=12)
+        if level >= 6:                                       # a sprocket for the treadwheel's chain instead
+            k.cylinder("sprocket", 0.2, 0.06, (x, y, z), s["fit"], segs=16, rot=(0, math.pi / 2, 0), parent=t)
+            continue
         r = 0.5
         k.torus("wheel_rim", r, 0.045, (x, y, z), W if level == 1 else s["fit"], rot=(0, math.pi / 2, 0), parent=t,
                 segs=32, tube_segs=8)
@@ -673,3 +701,382 @@ def _windlass(k, t, level, s):
 def build_round(k, parent, level):
     """The round of this level alone, centred on `parent` (for the flying-round sprites)."""
     _projectile(k, parent, Vector((0, 0, 0)), PROJ_R, level, seed=1)
+
+
+# -- levels 6 and 7 (SOP 7a): the giants ----------------------------------------------------------
+# 6: the machine stands on black stone and silver; its throwing arm is the living arm of a giant
+#    cast in silver, the fist closed round the sling bar; it throws boulders bound in silver.
+#    New mechanism (faster): two treadwheels drive the winding drum by chains.
+# 7: the machine is built from a giant's skeleton: femurs for posts, shin bones (tibia and fibula)
+#    for struts, upper-arm bones for the props; the throwing arm is the giant's arm skeleton with
+#    the hand bones round the bar, the humeral head on the axle and the collarbone for the short end;
+#    the counterweight is the giant's ribcage with a glowing soul held in glass (the soul
+#    counterweight, the stronger throw). Bones are laid out as a human's (models/giant.py).
+_ARM_CACHE = {}
+
+
+def _posed(k):
+    from . import giant
+    if "arm" not in _ARM_CACHE:
+        _ARM_CACHE["arm"] = giant.posed_arm(k)
+    return _ARM_CACHE["arm"]
+
+
+def _wedge(k, root, r0, r1, a0, a1, z0, z1, mat, name="slab", n=6):
+    v = []
+    for z in (z0, z1):
+        for i in range(n + 1):
+            a = a0 + (a1 - a0) * i / n
+            v.append((r1 * math.cos(a), r1 * math.sin(a), z))
+        for i in range(n, -1, -1):
+            a = a0 + (a1 - a0) * i / n
+            v.append((r0 * math.cos(a), r0 * math.sin(a), z))
+    m = 2 * (n + 1)
+    f = [tuple(range(m))[::-1], tuple(range(m, 2 * m))]
+    f += [(i, (i + 1) % m, m + (i + 1) % m, m + i) for i in range(m)]
+    o = k.mesh(name, v, f)
+    return k._finish(o, mat, bevel=0.012, parent=root)
+
+
+def _platform_myth(k, root, level, s):
+    """6: a disc of black stone slabs with a silver rim and a ring of silver scales round its edge.
+    7: a giant's vertebra: the bone face of the centrum, its raised rim of knuckles."""
+    from . import giant
+    R = 2.35
+    if level == 6:
+        for i in range(12):
+            a0 = 2 * math.pi * i / 12
+            _wedge(k, root, 0.28, R, a0 + 0.006, a0 + 2 * math.pi / 12 - 0.006, 0.0, PLATFORM_Z, "stone_jet")
+        k.torus("rim", R, 0.05, (0, 0, PLATFORM_Z), "silver", parent=root, segs=96, tube_segs=8)
+        for row, z in enumerate((0.06, 0.14)):
+            for j in range(56):
+                a = 2 * math.pi * (j + 0.5 * row) / 56
+                n = Vector((math.cos(a), math.sin(a), 0))
+                tg = Vector((-math.sin(a), math.cos(a), 0))
+                giant.ellipsoid(k, root, n * (R + 0.01) + Vector((0, 0, z)), (n, tg, Vector((0, 0, 1))),
+                                (0.025, 0.15, 0.075), "silver", "scale", subdiv=2)
+    else:
+        k.cylinder("centrum", R, PLATFORM_Z - 0.03, (0, 0, 0), "silver_satin", segs=96, parent=root, bevel=0.03)
+        k.cylinder("centrum_face", R - 0.3, 0.03, (0, 0, PLATFORM_Z - 0.03), "silver_satin", segs=96, parent=root,
+                   bevel=0.01)
+        k.torus("epiphyseal_ring", R - 0.15, 0.09, (0, 0, PLATFORM_Z - 0.03), "silver_satin", parent=root, segs=96,
+                tube_segs=10)
+        for j in range(36):                              # the knuckles round the rim
+            a = 2 * math.pi * j / 36
+            n = Vector((math.cos(a), math.sin(a), 0))
+            giant.ellipsoid(k, root, n * (R - 0.02) + Vector((0, 0, 0.09)), (n, Vector((-n.y, n.x, 0)),
+                            Vector((0, 0, 1))), (0.1, 0.15, 0.09), "silver_satin", "knuckle", subdiv=2)
+    k.cylinder("pivot", 0.26, 0.08, (0, 0, PLATFORM_Z), "silver", segs=20, parent=root)
+    for i in range(72):                                  # rack for the traverse pinion
+        a = 2 * math.pi * i / 72
+        d = Vector((math.cos(a), math.sin(a), 0))
+        k.box("rack_tooth", (0.08, 0.06, 0.1), d * (R + 0.1) + Vector((0, 0, PLATFORM_Z * 0.55)), "silver",
+              rot=(0, 0, a), parent=root, bevel=False)
+    RR = math.hypot(1.05, 3.8)
+    k.torus("rail", RR, 0.045, (0, 0, 0.08), "silver", parent=root, segs=128, tube_segs=6)
+    for i in range(40):
+        a = 2 * math.pi * i / 40
+        d = Vector((math.cos(a), math.sin(a), 0))
+        k.box("sleeper", (0.45, 0.14, 0.06), d * RR + Vector((0, 0, 0.03)), "stone_jet", rot=(0, 0, a),
+              parent=root, bevel=0.004)
+
+
+def _treadwheels(k, t, level, s):
+    """6-7: a treadwheel on each side, outside the frame, on its own trestle cantilevered from the
+    sills; a chain from its hub sprocket turns the winding drum: the arm is hauled down fast."""
+    r = 1.2
+    for sx in (-1, 1):
+        c = Vector((sx * 1.58, -2.35, 1.42))
+        for dx in (-0.25, 0.25):
+            k.torus("tread_rim", r, 0.045, c + Vector((dx, 0, 0)), "silver", rot=(0, math.pi / 2, 0), parent=t,
+                    segs=48, tube_segs=8)
+            for i in range(10):
+                a = 2 * math.pi * (i + 0.25) / 10
+                d = Vector((0, math.cos(a), math.sin(a)))
+                k.tube("tread_spoke", c + Vector((dx, 0, 0)), c + Vector((dx, 0, 0)) + d * (r - 0.03), 0.03,
+                       "iron_black", parent=t, segs=8, bevel=False)
+        for i in range(30):
+            a = 2 * math.pi * i / 30
+            d = Vector((0, math.cos(a), math.sin(a)))
+            p = c + d * (r - 0.02)
+            k.box("tread", (0.56, 0.1, 0.04), p, "iron_black", rot=(a + math.pi / 2, 0, 0), parent=t, bevel=0.004)
+        k.tube("tread_hub", c - Vector((0.36, 0, 0)), c + Vector((0.36, 0, 0)), 0.09, "silver", parent=t, segs=16)
+        for dx in (-0.36, 0.36):                         # trestles on beams cantilevered from the sill
+            x = c.x + dx
+            for dy in (-0.62, 0.62):
+                k.beam("tread_leg", (x, c.y + dy, 0.24), (x, c.y + dy * 0.12, c.z - 0.05), (0.1, 0.1), "iron_black",
+                       parent=t, bevel=0.006)
+        for dy in (-0.62, 0.62):
+            k.beam("tread_beam", (sx * 0.9, c.y + dy, 0.16), (sx * 2.06, c.y + dy, 0.16), (0.14, 0.16), "iron_black",
+                   parent=t, bevel=0.008)
+        # the chain: hub sprocket down to the drum's sprocket
+        hs = c + Vector((-sx * 0.3, 0, 0))
+        k.cylinder("tread_sprocket", 0.22, 0.06, hs - Vector((0.03, 0, 0)), "silver", segs=16,
+                   rot=(0, math.pi / 2, 0), parent=t)
+        ds = Vector((sx * 1.32, -2.95, 0.72))
+        a = (ds - hs)
+        a.x = 0
+        a.normalize()
+        nrm = Vector((0, -a.z, a.y))
+        for o in (0.2, -0.2):
+            k.tube("drive_chain", Vector((hs.x, hs.y, hs.z)) + nrm * o * 1.1, Vector((hs.x, ds.y, ds.z)) + nrm * o,
+                   0.022, "steel_cable", parent=t, segs=6, bevel=False)
+
+
+def _hub_cuff(k, t, pv, back, thorns=True):
+    """The shoulder at the axle: a black iron cuff with silver rims and a ring of silver thorns."""
+    k.tube("shoulder_cuff", pv - back * 0.32, pv + back * 0.42, 0.6, "iron_black", parent=t, segs=32)
+    for f in (-0.32, 0.42):
+        k.torus("cuff_rim", 0.6, 0.04, pv + back * f, "silver", rot=back.to_track_quat("Z", "Y").to_euler(),
+                parent=t, segs=32, tube_segs=6)
+    if thorns:
+        side, _, up = (Vector((1, 0, 0)), back, back.cross(Vector((1, 0, 0))))
+        for j in range(14):
+            a = 2 * math.pi * j / 14
+            n = side * math.cos(a) + up * math.sin(a)
+            if abs(n.x) > 0.8:
+                continue                                 # keep clear of the posts and the axle
+            b = pv + back * 0.05 + n * 0.58
+            k.tube("cuff_thorn", b, b + n * 0.32 - back * 0.05, 0.05, "silver", radius_end=0.0, parent=t, segs=8,
+                   bevel=False)
+
+
+def _arm_radius(V, S, a, d, w=0.06):
+    best = 0.0
+    for v in V:
+        q = Vector(v) - S
+        u = q.dot(a)
+        if abs(u - d) < w:
+            best = max(best, (q - a * u).length)
+    return best
+
+
+def _arm_giant(k, t, level, s):
+    from . import giant
+    before = set(bpy.data.objects)
+    back = Vector((0, -math.cos(COCK), -math.sin(COCK)))
+    pv = PIVOT - Vector((0, 0, PLATFORM_Z))
+    tip, end = pv + back * LONG, pv - back * SHORT
+    X = Vector((1, 0, 0))
+    arm = _posed(k)
+    S2 = pv + back * 0.1
+    if level == 6:
+        obj, m = giant.giant_arm(k, t, S2, back, X, LONG - 0.1, "silver_satin", arm)
+        V = [m(v) for v in arm["verts"]]
+        for d in (1.25,):                               # a black iron armlet with silver thorns
+            r = _arm_radius(V, S2, back, d)
+            c = S2 + back * d
+            q = back.to_track_quat("Z", "Y").to_euler()
+            k.cylinder("armlet", r + 0.03, 0.28, c - back * 0.14, "iron_black", segs=32, rot=q, parent=t)
+            for f in (-0.14, 0.14):
+                k.torus("armlet_rim", r + 0.04, 0.02, c + back * f, "silver", rot=q, parent=t, segs=32, tube_segs=5)
+            up = back.cross(X)
+            for j in range(10):
+                a = 2 * math.pi * j / 10
+                n = X * math.cos(a) + up * math.sin(a)
+                if abs(n.x) > 0.85:
+                    continue
+                b = c + n * (r + 0.02)
+                k.tube("armlet_thorn", b, b + n * 0.2, 0.035, "silver", radius_end=0.0, parent=t, segs=8, bevel=False)
+        _hub_cuff(k, t, pv, back)
+        _beam(k, t, "short_arm", pv, end, (0.34, 0.42), s["arm"])
+        for f in (0.45, 0.85):
+            _band(k, t, pv.lerp(end, f), end - pv, (0.34, 0.42), 6, s)
+    else:
+        J = arm["joints"]
+        m, f = giant.arm_map(arm, S2, back, X, LONG - 0.1)
+        sh, el, wr = m(J["DEF-upper_arm.R:h"]), m(J["DEF-forearm.R:h"]), m(J["DEF-hand.R:h"])
+        up = back.cross(X)
+        giant.humerus(k, t, sh, el, up)
+        giant.forearm_bones(k, t, el, wr, X)
+        giant.hand_bones(k, t, J, m, f)
+        # the collarbone is the short end: an S-curved bone from the shoulder to the counterweight pin
+        cl = _curve_pts([pv - back * 0.2, pv.lerp(end, 0.35) + X * 0.12, pv.lerp(end, 0.7) - X * 0.1, end], 12)
+        from .harpoon import _sweep
+        _sweep(k, t, cl, [0.2, 0.17, 0.15, 0.15, 0.16, 0.16, 0.15, 0.15, 0.17, 0.2, 0.22, 0.24, 0.24][:len(cl)],
+               "silver_satin", None, None, n=12, name="clavicle")
+        k.tube("hub_bearing", pv - X * 0.45, pv + X * 0.45, 0.24, "silver", parent=t, segs=24)
+        for sx in (-1, 1):
+            k.torus("hub_ring", 0.25, 0.04, pv + X * sx * 0.45, "silver", rot=(0, math.pi / 2, 0), parent=t,
+                    segs=24, tube_segs=6)
+    # the sling bar in the fist; the sling hangs from its ends
+    k.tube("sling_bar", tip - X * 0.5, tip + X * 0.5, 0.06, "silver", parent=t, segs=12)
+    for sx in (-1, 1):
+        k.cylinder("bar_knob", 0.1, 0.08, tip + X * sx * 0.5, "silver", segs=12, rot=(0, sx * math.pi / 2, 0),
+                   parent=t)
+    k.tube("cw_pin", end + Vector((-0.42, 0, 0)), end + Vector((0.42, 0, 0)), 0.07, "silver", parent=t, segs=12)
+    _tag(before, "arm")
+    before = set(bpy.data.objects)
+    if level == 6:                                       # a giant's boulder in a silver cage
+        c = Vector((0, end.y, end.z - 1.15))
+        _rock(k, t, c, 0.62, seed=161, rounded=True, mat="stone_jet")
+        for a in (0.0, math.pi / 2):
+            k.torus("cw_strap", 0.6, 0.035, c, "silver", rot=(math.pi / 2, 0, a), parent=t, segs=32, tube_segs=6)
+        k.torus("cw_strap", 0.6, 0.035, c + Vector((0, 0, 0.1)), "silver", parent=t, segs=32, tube_segs=6)
+        for sx in (-1, 1):
+            _chain_links(k, t, end + Vector((sx * 0.36, 0, 0)), c + Vector((sx * 0.3, 0, 0.5)), 0.05)
+    else:                                                # the giant's ribcage holding a soul
+        top = Vector((0, end.y, end.z - 0.35))
+        cav = giant.ribcage(k, t, top, Vector((0, 0, -1)), Vector((0, 1, 0)), 1.35)
+        k.cylinder("soul_glass", 0.36, 0.7, cav - Vector((0, 0, 0.35)), "glass_clear", segs=24, parent=t)
+        soul = _ball(k, t, cav, 0.26, "soul_core", subdiv=3)
+        soul.scale = (1.0, 1.0, 1.25)
+        for z in (-0.35, 0.35):
+            k.torus("soul_hoop", 0.37, 0.02, cav + Vector((0, 0, z)), "silver", parent=t, segs=24, tube_segs=5)
+        for sx in (-1, 1):
+            _chain_links(k, t, end + Vector((sx * 0.36, 0, 0)), top + Vector((sx * 0.3, 0.0, -0.1)), 0.045)
+    _tag(before, "cw")
+    before = set(bpy.data.objects)
+    pouch = POUCH
+    for sx in (-1, 1):
+        k.tube("sling", TIP0 + Vector((sx * 0.46, 0, 0)), pouch + Vector((sx * 0.3, 0, 0.04)), 0.014, s["cable"],
+               parent=t, segs=8, bevel=False)
+    po = k.lathe("pouch", [(-0.4, 0.0), (-0.36, 0.16), (-0.14, 0.3), (0.14, 0.3), (0.36, 0.16), (0.4, 0.0)],
+                 "leather", segs=20, loc=pouch, parent=t)
+    po.scale = (1.0, 1.0, 0.45)
+    _tag(before, "sling")
+    before = set(bpy.data.objects)
+    _projectile(k, t, pouch + Vector((0, 0, 0.3)), PROJ_R, level, seed=1)
+    _tag(before, "round")
+    for sx in (-1, 1):
+        k.beam("cradle", (sx * 0.85, 1.25, 0.32), (sx * 0.85, 1.95, 0.32), (0.16, 0.14), "stone_jet", parent=t,
+               bevel=0.01)
+    for i, sx in enumerate((-0.42, 0.42)):
+        _projectile(k, t, Vector((sx, 1.6, 0.39 + PROJ_R)), PROJ_R, level, seed=2 + i)
+    if level == 7:                                       # the giant's skull at the front of the machine
+        giant.skull(k, t, Vector((0, 2.95, 0.95)), Vector((0, 1, 0.25)), 1.5, "silver_satin", "soul_smoke", gape=0.12)
+
+
+def _curve_pts(pts, n):
+    from .harpoon import _curve3
+    return _curve3([tuple(p) for p in pts], n)
+
+
+def _chain_links(k, t, a, b, r):
+    a, b = Vector(a), Vector(b)
+    L = (b - a).length
+    n = max(2, int(L / (r * 3.2)))
+    d = (b - a).normalized()
+    q = d.to_track_quat("Z", "Y").to_euler()
+    for i in range(n):
+        p = a.lerp(b, (i + 0.5) / n)
+        e = k.torus("chain_link", r, r * 0.28, p, "silver", rot=q, parent=t, segs=10, tube_segs=4)
+        e.scale = (0.6, 1.0, 1.0) if i % 2 else (1.0, 0.6, 1.0)
+
+
+def _frame_bones(k, t, s):
+    """7: the frame from a giant's bones on black stone sills: femurs for the posts (heads out, the
+    axle through their necks), tibia and fibula for the struts, humeri for the raking props."""
+    from . import giant
+    W = "stone_jet"
+    z = 0.16
+    for sx in (-1, 1):
+        x = sx * 1.05
+        _beam(k, t, "sill", (x, -3.95, z), (x, 2.45, z), (0.3, 0.3), W)
+        giant.femur(k, t, Vector((x, 0, PIVOT.z + 0.05)), Vector((x, 0, z + 0.32)), Vector((sx, 0, 0)))
+        for y0 in (2.15, -2.25):
+            a, b = Vector((x, y0, z + 0.2)), Vector((x, math.copysign(0.25, y0), PIVOT.z - 0.35))
+            giant.tibia_fibula(k, t, b, a, Vector((sx, 0, 0)))
+            k.torus("bone_shoe", 0.2, 0.05, a + Vector((0, 0, -0.02)), "silver", parent=t, segs=20, tube_segs=6)
+        o0, o1 = Vector((sx * 2.2, 0, z + 0.05)), Vector((sx * 1.22, 0, 2.55))
+        giant.humerus(k, t, o1, o0, Vector((0, 1, 0)))
+        k.box("post_shoe", (0.5, 0.5, 0.12), (x, 0, z + 0.2), "silver", parent=t, bevel=0.01)
+        k.box("prop_shoe", (0.36, 0.36, 0.1), (sx * 2.2, 0, z - 0.02), "silver", parent=t, bevel=0.01)
+        for y in (2.3, -2.5, -3.8):
+            _band(k, t, (x, y, z), (0, 1, 0), (0.3, 0.3), 6, s, width=0.34)
+    _beam(k, t, "outrigger", (-2.25, 0, z - 0.06), (2.25, 0, z - 0.06), (0.24, 0.2), W)
+    for y in (2.3, -2.5, -3.8):
+        _beam(k, t, "tie", (-1.25, y, z + 0.02), (1.25, y, z + 0.02), (0.26, 0.26), W)
+    k.tube("axle", (-1.5, 0, PIVOT.z - 0.2), (1.5, 0, PIVOT.z - 0.2), 0.12, "silver", parent=t, segs=20)
+    for sx in (-1, 1):
+        k.cylinder("axle_cap", 0.17, 0.06, (sx * 1.48, 0, PIVOT.z - 0.2), "silver", segs=18,
+                   rot=(0, sx * math.pi / 2, 0), parent=t)
+    _beam(k, t, "trough", (0, -3.7, z + 0.2), (0, -0.2, z + 0.2), (0.75, 0.05), W)
+    for sx in (-1, 1):
+        _beam(k, t, "trough_side", (sx * 0.38, -3.7, z + 0.27), (sx * 0.38, -0.2, z + 0.27), (0.04, 0.16), "silver")
+    k.box("latch_block", (0.5, 0.3, 0.35), (0, -3.82, z + 0.32), W, parent=t, bevel=0.012)
+    k.tube("latch_pin", (0, -3.9, z + 0.6), (0, -3.6, z + 0.65), 0.035, "silver", parent=t, segs=10)
+
+
+def _boulder(k, t, c, r, level, seed):
+    _rock(k, t, c, r * 1.02, seed=60 + seed, rounded=True, mat="stone_jet")
+    for a in (0.0, math.pi / 2):
+        k.torus("strap", r * 0.92, 0.03, c, "silver", rot=(math.pi / 2, 0, a), parent=t, segs=24, tube_segs=6)
+    if level == 7:
+        k.torus("soul_band", r * 0.95, 0.03, c, "soul_smoke", parent=t, segs=28, tube_segs=6)
+
+
+def _ammo_myth(k, root, level, s, c):
+    """6: boulders on a black stone plinth with a silver edge. 7: in the cradle of a giant's jaw."""
+    from . import giant
+    r = PROJ_R
+    if level == 6:
+        k.box("plinth", (1.7, 1.3, 0.16), c + Vector((0, 0, 0.08)), "stone_jet", parent=root, bevel=0.02)
+        k.box("plinth_trim", (1.74, 1.34, 0.03), c + Vector((0, 0, 0.16)), "silver", parent=root, bevel=0.008)
+        z0 = 0.18
+        pts = [Vector((-0.33, -0.2, 0)), Vector((0.33, -0.2, 0)), Vector((0.0, 0.37, 0))]
+        for i, p in enumerate(pts):
+            _projectile(k, root, c + p + Vector((0, 0, z0 + r)), r, level, seed=10 + i)
+        _projectile(k, root, c + Vector((0, -0.01, z0 + r + 0.48)), r, level, seed=20)
+        return
+    fw = Vector((0, 1, 0))
+    S = 2.3
+    giant.mandible(k, root, c + Vector((0, -0.25, S * 0.56)), fw, Vector((1, 0, 0)), Vector((0, 0, 1)), S,
+                   "silver_satin")
+    for i, p in enumerate((Vector((-0.3, 0.1, 0)), Vector((0.3, 0.1, 0)), Vector((0.0, 0.55, 0)))):
+        _projectile(k, root, c + p + Vector((0, 0, 0.04 + r)), r, level, seed=10 + i)
+    _projectile(k, root, c + Vector((0, 0.28, r * 2 + 0.02)), r, level, seed=20)
+
+
+def _ground_bones(k, root, level):
+    """Bones of fallen giants half in the soil round the machine: a few at 6, bigger at 7."""
+    from . import giant
+    from .harpoon import _mound
+
+    def at(r, turn):
+        q = ground_spot(r, turn)
+        return Vector((q.x, q.y, 0))
+
+    def tang(turn):
+        q = at(1, turn)
+        return math.atan2(q.y, q.x) + math.pi / 2
+    cam = at(1, 0).normalized()                          # toward the viewer
+    if level == 6:
+        c = at(4.95, 8)
+        d = Vector((math.cos(tang(8)), math.sin(tang(8)), 0))
+        giant.femur(k, root, c + d * 1.1 + Vector((0, 0, -0.02)), c - d * 1.1 + Vector((0, 0, -0.05)), Vector((0, 0, 1)))
+        _mound(k, root, c, 1.2, 0.06)
+        base = at(5.0, 72)                               # three ribs of a smaller giant
+        d = Vector((math.cos(tang(72)), math.sin(tang(72)), 0))
+        nrm = Vector((-d.y, d.x, 0))
+        from .harpoon import _sweep
+        for i in range(3):
+            o = base + d * (i - 1) * 0.36
+            R = 0.6 - 0.06 * abs(i - 1)
+            pts = [o - nrm * R * math.cos(math.pi * j / 10) + Vector((0, 0, R * 0.8 * math.sin(math.pi * j / 10) - 0.04))
+                   for j in range(11)]
+            _sweep(k, root, pts, [0.045] * 11, "silver_satin", [(0.6, 1.4)] * 11, None, n=8, name="rib")
+        _mound(k, root, base, 0.9, 0.06)
+        q = at(4.75, -100)
+        giant.skull(k, root, q + Vector((0, 0, 0.18)), cam.lerp(-q.normalized(), 0.3) + Vector((0, 0, 0.6)), 1.1,
+                    "silver_satin", gape=0.2)
+        _mound(k, root, q, 0.85, 0.12)
+    else:
+        q = at(4.6, 62)
+        giant.skull(k, root, q + Vector((0, 0, 0.3)), cam.lerp(-q.normalized(), 0.3) + Vector((0, 0, 0.6)), 1.55,
+                    "silver_satin", "soul_smoke", gape=0.3)
+        _mound(k, root, q, 1.1, 0.18)
+        base = at(4.95, -100)
+        d = Vector((math.cos(tang(-100)), math.sin(tang(-100)), 0))
+        nrm = Vector((-d.y, d.x, 0))
+        from .harpoon import _sweep
+        for i in range(5):                               # ribs of a buried ribcage arching out of the soil
+            o = base + d * (i - 2) * 0.42
+            R = 0.95 - 0.08 * abs(i - 2)
+            pts = [o - nrm * R * math.cos(math.pi * j / 10) + Vector((0, 0, R * 0.85 * math.sin(math.pi * j / 10) - 0.05))
+                   for j in range(11)]
+            _sweep(k, root, pts, [0.06] * 11, "silver_satin", [(0.6, 1.4)] * 11, None, n=8, name="rib")
+        _mound(k, root, base, 1.3, 0.08)
+        c = at(5.0, 10)
+        d = Vector((math.cos(tang(10)), math.sin(tang(10)), 0))
+        giant.femur(k, root, c + d * 1.2 + Vector((0, 0, -0.02)), c - d * 1.2 + Vector((0, 0, -0.05)), Vector((0, 0, 1)))
