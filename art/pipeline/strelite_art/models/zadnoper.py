@@ -101,7 +101,7 @@ STYLE = {
     # 6-7 (SOP 7a): the eagle-owl / Ornimegalonyx, see _zadnoper_myth.py; built on level 5's mechanisms
     6: dict(wood="iron_black", fit="silver", body="black_gloss", band="silver", rope="steel_cable", weight="stone_jet",
             cyl="iron_black", deck="stone_jet", shaft="black_gloss", head="silver", myth=6),
-    7: dict(wood="silver_satin", fit="gold_trim", body="glass_clear", band="silver", rope="steel_cable",
+    7: dict(wood="iron_black", fit="gold_trim", body="glass_clear", band="silver", rope="steel_cable",
             weight="obsidian", cyl="obsidian", deck="stone_jet", shaft="black_gloss", head="gold_trim", myth=7),
 }
 

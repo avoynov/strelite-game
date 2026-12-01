@@ -8,8 +8,8 @@
    column and a real wolf skull) lies coiled round the track; a draco standard flies from the left
    trail. Ammo: rounds racked between posts wound by silver serpents on a jet base. Ground: hare
    skeletons.
-7  The dire wolf (Aenocyon dirus) in bone and soul: the barrel ends in its great skull (massive
-   carnassials, a high sagittal crest), the jaws open; its spine runs along the barrel with the
+7  The dire wolf (Aenocyon dirus) in platinum and soul: the barrel keeps VI's wolf head (user
+   2026-12-01), now polished platinum with soul-lit eyes; its spine runs along the barrel with the
    neural spines raised; the shield is its rib cage with souls glowing behind the ribs. New
    mechanism: a soul condenser behind the breech, piped into it (stronger). Base: the turntable is
    a great vertebra; great ribs rise low out of the ground round the back of the site. Ammo: two
@@ -36,15 +36,12 @@ def muzzle_head(k, rec, level, BR):
     the y of the bore's mouth."""
     r = 0.05 * BR
     k.tube("barrel_ext", (0, 2.7, 0), (0, 3.08, 0), r, "black_gloss", parent=rec, segs=24, bevel=False)
-    if level == 6:
-        _wolf_head(k, rec)
-        return 3.1
-    my.canid_skull(k, rec, (0, 2.38, 0.03), (0, 1, 0), 0.92, BONE, gape=0.32, eyes="soul_core", crest=1.4)
-    return 3.12
+    _wolf_head(k, rec, level)              # VII keeps VI's head (user 2026-12-01), in platinum with soul eyes
+    return 3.1
 
 
-def _wolf_head(k, rec):
-    S = "silver"
+def _wolf_head(k, rec, level=6):
+    S = "silver" if level == 6 else "silver_satin"     # silver_satin -> polished platinum at VII
     cr = _ball(k, rec, (0, 2.6, 0.1), 0.21, S, subdiv=3)         # cranium
     cr.scale = (1.0, 1.15, 0.85)
     for sx in (-1, 1):                                            # cheeks / jowls
@@ -66,7 +63,7 @@ def _wolf_head(k, rec):
                    segs=6, bevel=False)
         k.torus("eye_ring", 0.034, 0.01, (sx * 0.12, 2.85, 0.2), "gold_trim", rot=(0, math.pi / 2 - sx * 0.5, 0),
                 parent=rec, segs=14, tube_segs=4)
-        _ball(k, rec, (sx * 0.118, 2.85, 0.2), 0.028, "black_gloss", subdiv=2)
+        _ball(k, rec, (sx * 0.118, 2.85, 0.2), 0.028, "black_gloss" if level == 6 else "soul_core", subdiv=2)
         # ears laid back, pointed
         k.cylinder("ear", 0.08, 0.26, (sx * 0.1, 2.55, 0.22), S, segs=3, radius_top=0.005,
                    rot=(-0.55, sx * 0.35, 0), parent=rec)

@@ -24,6 +24,7 @@ from ..fort import pol
 
 BONE = my.BONE
 S = "silver"
+SKULL7 = 1.4             # VII: Bison latifrons' skull scaled up about the forehead
 HEAD_Y = 2.98            # forehead plane on the cradle (elevating-node space); the barrel leaves it
 SHELL = [(0.0, 0.0), (0.0, 0.068), (0.035, 0.0775), (0.44, 0.0775), (0.58, 0.066), (0.69, 0.042), (0.69, 0.0)]
 FUZE = [(0.69, 0.0), (0.69, 0.04), (0.73, 0.033), (0.79, 0.012), (0.795, 0.0)]
@@ -45,7 +46,15 @@ def on_cradle(k, piv, rec, level):
     if level == 6:
         _aurochs_head(k, piv)
     else:
+        import bpy
+        from .ballista import _keep_world
+        before = set(bpy.data.objects)
         _latifrons_skull(k, piv)
+        new = set(bpy.data.objects) - before
+        sk = k.empty("skull_scale", (0, HEAD_Y - 0.1, 0.12), parent=piv)
+        for o in new:
+            _keep_world(o, sk)
+        sk.scale = (SKULL7,) * 3                     # the skull drawn bigger (user 2026-12-01)
         _hump(k, piv)
 
 

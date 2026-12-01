@@ -8,9 +8,10 @@ the cone is the owl's head, its face turned to the rear.
    tower. New mechanism: a belt of four spears strapped round the cone (faster). Base: jet
    stone ringed with silver thorns, silver scales on the turning ring. Ammo: spears fletched with
    owl feathers on a jet rack. Ground: mouse skeletons.
-7  Ornimegalonyx oteroi, the metre-tall owl of Cuba, in bone and soul: the face is its skull
-   with the scleral rings of its huge eyes lit by souls; the cone is glass round a column of soul
-   light, held in bone rings; the tower is the owl's leg skeleton, its toes and talons gripping
+7  Ornimegalonyx oteroi, the metre-tall owl of Cuba, in platinum bone and soul: the head is its
+   skull with the tubular scleral rings of its huge eyes lit by souls; its skeleton lies along a
+   glass cone round a column of soul light (backbone, ribs to the keeled sternum, pelvis,
+   pygostyle, folded wing bones); the tower is the owl's leg skeleton, its toes and talons gripping
    the deck. New mechanism: a soul condenser beside the gate (stronger). Base: a great vertebra
    for the floor, a bone platform, great ribs out of the ground at the back. Ammo: two jaws of the
    giant hutia, the owl's prey, as a cradle. Ground: a giant hutia's skeleton.
@@ -48,123 +49,263 @@ def _face_frame():
 
 
 # -- the head on the back end ---------------------------------------------------------------------
+# The owl lies along the cone like an owl in flight seen from above: its head at the wide back end,
+# its face turned to the rear, its back along the top of the cone, its folded wings down the flanks
+# and its short tail at the narrow front (user 2026-12-01: shape, build and head of a real owl).
+def _head_frame():
+    """Head centre, face normal (back and a little up), up of the face, side."""
+    z = _Z()
+    n = Vector((0, -0.9, 0.44)).normalized()
+    side = Vector((1, 0, 0))
+    up = side.cross(n).normalized()
+    if up.z < 0:
+        up = -up
+    hc = z.GATE - z.D * 0.22 + z.N * 0.14
+    return hc, n, up, side
 
 
 def head(k, t, level):
-    c, n, up, side = _face_frame()
+    hc, n, up, side = _head_frame()
     rot = n.to_track_quat("Z", "Y").to_euler()
     if level == 6:
-        _owl_face(k, t, c, n, up, side, rot)
+        _owl_head(k, t, hc, n, up, side, rot)
     else:
-        _ornimegalonyx_skull(k, t, c, n, up, side, rot)
+        _ornimegalonyx_skull(k, t, hc, n, up, side, rot)
 
 
-def _owl_face(k, t, c, n, up, side, rot):
-    fc = c + up * 0.18 + n * 0.05
-    hd = _ball(k, t, fc - n * 0.12, 0.6, J, subdiv=3)               # the head behind the face
-    hd.scale = (1.05, 1.0, 0.95)
-    k.cylinder("facial_disc", 0.6, 0.04, fc + n * 0.42, S, segs=40, rot=rot, parent=t, radius_top=0.56)
-    k.torus("disc_ruff", 0.6, 0.045, fc + n * 0.44, J, rot=rot, parent=t, segs=40, tube_segs=6)
-    for i in range(30):                                            # the ruff of short feathers round the disc
-        a = 2 * math.pi * i / 30
-        r = side * math.cos(a) + up * math.sin(a)
-        k.beam("ruff_feather", fc + n * 0.44 + r * 0.5, fc + n * 0.4 + r * 0.66, (0.08, 0.012), S if i % 2 else J,
-               section_end=(0.02, 0.008), parent=t, bevel=False)
-    for sx in (-1, 1):                                             # radiating disc feathers round each eye
-        e = fc + n * 0.47 + side * sx * 0.23 + up * 0.08
-        for i in range(14):
-            a = 2 * math.pi * i / 14
-            r = side * math.cos(a) + up * math.sin(a)
-            k.beam("disc_feather", e + r * 0.16, e + r * 0.3 - n * 0.02, (0.03, 0.006), "silver_satin", parent=t,
-                   bevel=False, section_end=(0.012, 0.004))
-        k.torus("eye_rim", 0.13, 0.025, e + n * 0.01, J, rot=rot, parent=t, segs=24, tube_segs=6)
-        _ball(k, t, e, 0.12, "copper", subdiv=3).scale = (1.0, 1.0, 1.0)     # the orange iris
-        _ball(k, t, e + n * 0.08, 0.06, J, subdiv=2)                          # the pupil
-        # ear tufts, swept up and out
-        b = fc + up * 0.5 + side * sx * 0.3 + n * 0.25
-        for j in range(3):
-            k.beam("ear_tuft", b + side * sx * 0.04 * j, b + up * (0.45 - 0.08 * j) + side * sx * (0.18 + 0.04 * j)
-                   - n * 0.08, (0.07, 0.02), J if j else S, section_end=(0.005, 0.005), parent=t, bevel=False)
-    # the hooked beak over the gate, the gate below it is the owl's gape
-    b0 = c + up * 0.12 + n * 0.5
-    _bone(k, t, [b0, b0 + n * 0.12 - up * 0.04, b0 + n * 0.16 - up * 0.16, b0 + n * 0.1 - up * 0.24], 0.07, 0.008, J,
-          "beak", n=8)
-    _ball(k, t, b0 - up * 0.02, 0.07, "silver_satin", subdiv=2)          # cere
-
-
-def _ornimegalonyx_skull(k, t, c, n, up, side, rot):
-    fc = c + up * 0.18 + n * 0.05
-    cr = _ball(k, t, fc - n * 0.05, 0.56, BONE, subdiv=3)               # braincase, wide and rounded
-    cr.scale = (1.15, 1.0, 0.95)
-    k.cylinder("face_plate", 0.5, 0.04, fc + n * 0.4, BONE, segs=40, rot=rot, parent=t, radius_top=0.46)
+def _owl_head(k, t, hc, n, up, side, rot):
+    """An eagle-owl's head: broad and round, the facial disc of two shallow dishes edged by a dark
+    ruff in a heart shape, the great orange eyes looking straight out, pale brows in a V, the small
+    hooked beak half hidden in bristles, and the long ear tufts."""
+    hd = _ball(k, t, hc, 0.54, J, subdiv=3)
+    hd.scale = (1.18, 1.0, 0.98)
+    hd.rotation_euler = rot
+    for row in range(3):                                           # crown feathers, pale tips
+        for i in range(9):
+            a = math.radians(30 + 120 * i / 8)
+            q = hc + (side * math.cos(a) * 0.58 + up * math.sin(a) * 0.48) * (1.0 - 0.1 * row) - n * (0.05 + 0.14 * row)
+            f = _ball(k, t, q, 0.06, S if (i + row) % 2 else "silver_satin", subdiv=1)
+            f.scale = (1.0, 1.3, 0.25)
+            f.rotation_euler = (q - hc).to_track_quat("Z", "Y").to_euler()
+    fc = hc + n * 0.58 - up * 0.04                                 # the face, standing out of the head
     for sx in (-1, 1):
-        e = fc + n * 0.44 + side * sx * 0.24 + up * 0.06
-        k.cylinder("orbit_dark", 0.19, 0.02, e - n * 0.02, "iron_black", segs=24, rot=rot, parent=t, bevel=False)
-        k.cylinder("eye_glass", 0.15, 0.08, e, "glass_clear", segs=24, rot=rot, parent=t)
-        _ball(k, t, e + n * 0.02, 0.11, "soul_core", subdiv=2).scale = (1.0, 1.0, 0.6)
-        rr = n.to_track_quat("Z", "Y")
-        for i in range(14):                                         # the scleral ring: 14 overlapping ossicles
-            a = 2 * math.pi * i / 14
+        dn = (n + side * sx * 0.32).normalized()                   # each dish turned a little outward
+        e = fc + side * sx * 0.24 + up * 0.04
+        dish = _ball(k, t, e - dn * 0.06, 0.3, S, subdiv=3)
+        dish.scale = (1.0, 1.15, 0.32)
+        dish.rotation_euler = dn.to_track_quat("Z", "Y").to_euler()
+        for i in range(16):                                        # the fine feathers radiating from the eye
+            a = 2 * math.pi * i / 16
+            r = (side * math.cos(a) + up * math.sin(a))
+            k.beam("disc_feather", e + r * 0.15 + dn * 0.04, e + r * 0.29 - dn * 0.01, (0.035, 0.007),
+                   "silver_satin" if i % 2 else S, parent=t, bevel=False, section_end=(0.012, 0.004))
+        eye = e + dn * 0.05
+        k.cylinder("iris", 0.105, 0.02, eye, "copper", segs=24, rot=dn.to_track_quat("Z", "Y").to_euler(), parent=t,
+                   bevel=False)
+        k.cylinder("pupil", 0.05, 0.022, eye + dn * 0.002, J, segs=16, rot=dn.to_track_quat("Z", "Y").to_euler(),
+                   parent=t, bevel=False)
+        cor = _ball(k, t, eye + dn * 0.01, 0.1, "glass_clear", subdiv=2)          # the cornea
+        cor.scale = (1.0, 1.0, 0.35)
+        cor.rotation_euler = dn.to_track_quat("Z", "Y").to_euler()
+        k.torus("eyelid", 0.115, 0.022, eye, J, rot=dn.to_track_quat("Z", "Y").to_euler(), parent=t, segs=24,
+                tube_segs=6)
+        # pale brow over the eye, rising to the centre in a V
+        _bone(k, t, [e + up * 0.17 + side * sx * 0.16 + dn * 0.04, e + up * 0.16 + dn * 0.06,
+                     fc + up * 0.06 + side * sx * 0.03 + n * 0.08], 0.03, 0.018, "silver_satin", "brow", n=6)
+        # the ruff: dark feathers edging each dish, meeting at the chin and between the tufts
+        for i in range(13):
+            a = math.radians(-100 + 200 * i / 12) if sx > 0 else math.radians(280 - 200 * i / 12)
             r = side * math.cos(a) + up * math.sin(a)
-            p = k.box("scleral_ossicle", (0.075, 0.05, 0.1), e + r * 0.17 + n * 0.06, BONE, parent=t, bevel=0.008)
-            p.rotation_euler = (rr @ Quaternion((0, 0, 1), a + 0.25)).to_euler()
-        # postorbital process and the jugal bar under the eye
-        _bone(k, t, [fc + n * 0.3 + side * sx * 0.45 + up * 0.25, fc + n * 0.36 + side * sx * 0.5 - up * 0.1,
-                     fc + n * 0.42 + side * sx * 0.2 - up * 0.2], 0.035, 0.025, BONE, "jugal", n=6)
-    b0 = c + up * 0.1 + n * 0.48                                     # the hooked beak (rhamphotheca gone: bone)
-    _bone(k, t, [b0, b0 + n * 0.14 - up * 0.04, b0 + n * 0.18 - up * 0.18, b0 + n * 0.1 - up * 0.28], 0.075, 0.008,
+            p = e + r * 0.33
+            k.beam("ruff", p - n * 0.02, p + r * 0.08 - n * 0.06, (0.07, 0.025), J, parent=t, bevel=False,
+                   section_end=(0.04, 0.012))
+        # ear tufts: long feathers from the top corners, up and back
+        b = hc + up * 0.42 + side * sx * 0.32 + n * 0.12
+        for jx in range(4):
+            tip = b + up * (0.42 - 0.07 * jx) + side * sx * (0.1 + 0.05 * jx) - n * (0.1 + 0.03 * jx)
+            k.beam("ear_tuft", b + side * sx * 0.03 * jx, tip, (0.06, 0.02), J if jx % 2 else S, parent=t,
+                   bevel=False, section_end=(0.006, 0.006))
+    # beak: small and hooked between the eyes, bristles over its base
+    b0 = fc + up * 0.0 + n * 0.08
+    _bone(k, t, [b0, b0 + n * 0.08 - up * 0.04, b0 + n * 0.1 - up * 0.13, b0 + n * 0.05 - up * 0.19], 0.055, 0.006, J,
+          "beak", n=8)
+    for i in range(7):
+        a = math.radians(60 + 60 * i / 6)
+        r = side * math.cos(a) + up * math.sin(a)
+        k.beam("bristle", b0 + r * 0.03, b0 + n * 0.06 - r * 0.02 - up * 0.08, (0.02, 0.006), "silver_satin", parent=t,
+               bevel=False, section_end=(0.004, 0.003))
+
+
+def _ornimegalonyx_skull(k, t, hc, n, up, side, rot):
+    """The skull of Ornimegalonyx as an owl's skull is: a broad rounded braincase, two huge orbits
+    looking straight out, each holding a tubular scleral ring of bony plates (lit by a soul), a
+    thin septum between them, a short deep hooked beak, the jugal bars and the mandible apart."""
+    bc = _ball(k, t, hc - n * 0.12 + up * 0.06, 0.42, BONE, subdiv=3)
+    bc.scale = (1.28, 0.92, 0.92)
+    bc.rotation_euler = rot
+    rr = n.to_track_quat("Z", "Y")
+    for sx in (-1, 1):
+        dn = (n + side * sx * 0.18).normalized()
+        o = hc + n * 0.18 + side * sx * 0.25 + up * 0.03
+        q = dn.to_track_quat("Z", "Y")
+        k.torus("orbit_rim", 0.21, 0.04, o, BONE, rot=q.to_euler(), parent=t, segs=28, tube_segs=8)
+        k.cylinder("orbit_dark", 0.19, 0.02, o - dn * 0.06, "iron_black", segs=24, rot=q.to_euler(), parent=t,
+                   bevel=False)
+        tube = o + dn * 0.02                                          # the scleral tube: 15 ossicles
+        k.cylinder("eye_glass", 0.12, 0.16, tube, "glass_clear", segs=24, rot=q.to_euler(), parent=t)
+        _ball(k, t, tube + dn * 0.08, 0.09, "soul_core", subdiv=2).scale = (1.0, 1.0, 0.7)
+        for i in range(15):
+            a = 2 * math.pi * i / 15
+            p = k.box("scleral_ossicle", (0.07, 0.03, 0.17), tube + dn * 0.08, BONE, parent=t, bevel=0.006)
+            p.rotation_euler = (q @ Quaternion((0, 0, 1), a)).to_euler()
+            p.location = tube + dn * 0.08 + (q @ Quaternion((0, 0, 1), a) @ Vector((0.13, 0, 0)))
+        _bone(k, t, [o - side * sx * 0.02 + up * 0.2 - n * 0.04, o + side * sx * 0.17 + up * 0.1,
+                     o + side * sx * 0.2 - up * 0.17, o - up * 0.22 - side * sx * 0.05 + n * 0.05], 0.03, 0.022, BONE,
+              "orbit_bar", n=8)
+        _bone(k, t, [hc + side * sx * 0.38 - up * 0.12 - n * 0.1, o - up * 0.24 + n * 0.02,
+                     hc + n * 0.36 - up * 0.2 + side * sx * 0.04], 0.025, 0.02, BONE, "jugal", n=6)
+    k.box("septum", (0.03, 0.2, 0.24), hc + n * 0.2 + up * 0.02, BONE, rot=rot, parent=t, bevel=0.01)
+    b0 = hc + n * 0.33 - up * 0.04
+    _bone(k, t, [b0 + up * 0.08, b0 + n * 0.1, b0 + n * 0.14 - up * 0.14, b0 + n * 0.08 - up * 0.26], 0.07, 0.008,
           BONE, "premaxilla", n=8)
-    _ball(k, t, b0 + n * 0.04 - up * 0.02, 0.03, "iron_black", subdiv=1)     # nostril
-    _bone(k, t, [fc + n * 0.3 + side * 0.3 - up * 0.2, b0 - up * 0.3 + n * 0.02, fc + n * 0.3 - side * 0.3 - up * 0.2],
-          0.03, 0.03, BONE, "mandible", n=8)
+    _ball(k, t, b0 + n * 0.06 + up * 0.0, 0.025, "iron_black", subdiv=1)     # nostril
+    for sx in (-1, 1):
+        _bone(k, t, [hc + side * sx * 0.3 - up * 0.25 - n * 0.06, b0 - up * 0.26 + side * sx * 0.04],
+              0.03, 0.022, BONE, "mandible", n=6)
+    # the S of the neck down into the back of the cone
+    z = _Z()
+    for i in range(7):
+        f = i / 6
+        p = hc - n * (0.38 + 0.1 * f) - up * 0.1 * math.sin(f * math.pi) + z.D * (0.25 * f)
+        _ball(k, t, p, 0.08 - 0.01 * f, BONE, subdiv=2).scale = (1.2, 0.8, 1.0)
 
 
 # -- the body on the cone ---------------------------------------------------------------------------
+def _flank(sv, a, out=0.02, lv=5):
+    z = _Z()
+    return z._along(lv, sv, z._radial(a) * (z._r(sv) + out))
 
 
 def body(k, t, level, s, lv=5):
     z = _Z()
-    rz = z.ROT_Z_TO_D
     if level == 6:
-        for row, sv in enumerate((0.35, 0.6, 0.85, 1.1, 1.35, 1.6, 1.85, 2.1, 2.35)):      # feather scales
-            rr = z._r(sv)
-            m = max(6, int(2 * math.pi * rr / 0.13))
-            for i in range(m):
-                a = 2 * math.pi * (i + 0.5 * (row % 2)) / m
-                if math.sin(a) < -0.5:                      # the underside is hidden
-                    continue
-                rad = z._radial(a)
-                p = z._along(lv, sv, rad * (rr + 0.012))
-                f = _ball(k, t, p, 0.075, S if (i + row) % 4 else "silver_satin", subdiv=1)
-                f.scale = (0.85, 1.25, 0.18)
-                f.rotation_euler = rad.to_track_quat("Z", "Y").to_euler()
+        _plumage(k, t, lv)
         _spear_belt(k, t, s, lv)
     else:
         k.lathe("soul_column", [(0.15, 0.0), (0.15, z.RB * 0.6), (z.GL - 0.25, z.RM * 0.6), (z.GL - 0.25, 0.0)],
                 "soul_core", segs=32, loc=z.GATE, rot=z.ROT_D, parent=t)
-        for i in range(12):                                 # bone rings round the glass, like a windpipe's
-            sv = 0.25 + i * 0.21
-            k.torus("bone_ring", z._r(sv) + 0.02, 0.04, z._along(lv, sv), BONE, rot=rz, parent=t, segs=40, tube_segs=8)
-        for a in (math.radians(90), math.radians(30), math.radians(150)):     # three keel bones along the top
-            _bone(k, t, [z._along(lv, 0.2, z._radial(a) * (z._r(0.2) + 0.03)),
-                         z._along(lv, 1.4, z._radial(a) * (z._r(1.4) + 0.05)),
-                         z._along(lv, 2.6, z._radial(a) * (z._r(2.6) + 0.03))], 0.03, 0.02, BONE, "keel", n=8)
+        _skeleton(k, t, lv)
+
+
+def _plumage(k, t, lv):
+    """The plump body round the back of the cone, feathered; the folded wings down the flanks with
+    barred primaries; the short barred tail at the front."""
+    z = _Z()
+    svs = [-0.15, 0.1, 0.45, 0.85, 1.25, 1.65, 2.0]
+    rad = [0.42, 0.62, 0.6, 0.52, 0.42, 0.32, 0.22]
+    _sweep(k, t, [z._along(lv, v) for v in svs], rad, J, n=28, name="owl_body")
+    for row, sv in enumerate((0.2, 0.42, 0.64, 0.86, 1.08, 1.3, 1.52, 1.74)):     # back feathers, pale-tipped
+        rr = rad[0] + 0.0
+        rr = max(0.25, 0.62 - 0.24 * max(0.0, sv - 0.2) / 1.0) if sv > 0.1 else 0.6
+        m = 11
+        for i in range(m):
+            a = math.radians(40 + 100 * (i + 0.5 * (row % 2)) / m)
+            p = z._along(lv, sv, z._radial(a) * (rr + 0.01))
+            f = _ball(k, t, p, 0.07, S if (i + row) % 3 else "silver_satin", subdiv=1)
+            f.scale = (0.9, 1.35, 0.2)
+            f.rotation_euler = z._radial(a).to_track_quat("Z", "Y").to_euler()
+    for sx in (-1, 1):
+        a = math.radians(12 if sx > 0 else 168)
+        # the wing's coverts: a long flattened shield along the flank
+        pts = [_flank(v, a, 0.12, lv) for v in (0.05, 0.45, 0.9, 1.4)]
+        _sweep(k, t, pts, [0.26, 0.38, 0.33, 0.18], S, flats=[(0.22, 1.0)] * 4, n=16, name="wing_coverts")
+        for row, v in enumerate((0.3, 0.6, 0.9)):                 # covert rows, dark bars
+            k.beam("covert_bar", _flank(v, a + math.radians(18), 0.2, lv), _flank(v + 0.05, a - math.radians(18), 0.2,
+                   lv), (0.035, 0.012), J, parent=t, bevel=False)
+        # primaries and secondaries: long barred feathers lying back toward the tail
+        for i in range(7):
+            da = math.radians(-14 + 4.5 * i) * (1 if sx > 0 else -1)
+            a0 = _flank(0.75 + 0.06 * i, a + da, 0.12, lv)
+            a1 = _flank(1.8 + 0.1 * i, a + da * 1.3, 0.09, lv)
+            k.beam("primary", a0, a1, (0.03, 0.17), S if i % 2 else "silver_satin", parent=t, bevel=False,
+                   section_end=(0.012, 0.035))
+            for b in range(3):
+                q = a0.lerp(a1, 0.25 + 0.22 * b)
+                k.beam("primary_bar", q - (a1 - a0).normalized() * 0.025, q + (a1 - a0).normalized() * 0.025,
+                       (0.034, 0.11 - 0.025 * b), J, parent=t, bevel=False)
+    for i in range(9):                                          # the tail: short, fanned, barred
+        a = math.radians(55 + 70 * i / 8)
+        p0 = _flank(1.75, a, 0.02, lv)
+        p1 = _flank(2.35, math.radians(90) + (a - math.radians(90)) * 1.6, 0.04, lv)
+        k.beam("tail_feather", p0, p1, (0.1, 0.02), S if i % 2 else "silver_satin", parent=t, bevel=False,
+               section_end=(0.06, 0.012))
+        for b in range(2):
+            q = p0.lerp(p1, 0.4 + 0.3 * b)
+            k.beam("tail_bar", q - (p1 - p0).normalized() * 0.02, q + (p1 - p0).normalized() * 0.02, (0.105, 0.025), J,
+                   parent=t, bevel=False)
+
+
+def _skeleton(k, t, lv):
+    """Ornimegalonyx's skeleton laid along the glass cone: the backbone on top, paired ribs with
+    uncinate processes round the flanks to the keeled sternum below, the synsacrum and pelvis, the
+    free caudals and the pygostyle at the front; the folded wing bones down each flank."""
+    z = _Z()
+    for i in range(16):                                          # backbone
+        sv = 0.05 + i * 0.13
+        p = _flank(sv, math.radians(90), 0.06, lv)
+        _ball(k, t, p, 0.075 - 0.002 * i, BONE, subdiv=2).scale = (1.1, 1.3, 0.8)
+        _bone(k, t, [p, p + z.N * 0.12 - z.D * 0.03], 0.025, 0.012, BONE, "neural_spine", n=4)
+    for i in range(6):                                           # ribs and the sternum
+        sv = 0.3 + i * 0.17
+        for sx in (-1, 1):
+            pts = [_flank(sv, math.radians(a), 0.05, lv) for a in ((85, 45, 5, -40, -80) if sx > 0 else
+                                                                    (95, 135, 175, 220, 260))]
+            _bone(k, t, pts, 0.032, 0.022, BONE, "rib", n=8)
+            u0 = pts[2]
+            _bone(k, t, [u0, _flank(sv + 0.12, math.radians(20 if sx > 0 else 160), 0.05, lv)], 0.014, 0.006, BONE,
+                  "uncinate", n=4)
+    _sweep(k, t, [_flank(v, math.radians(-90), 0.06, lv) for v in (0.25, 0.6, 1.0, 1.3)], [0.06, 0.09, 0.08, 0.04],
+           BONE, n=12, name="sternum")
+    for v in (0.4, 0.8, 1.15):
+        k.beam("keel", _flank(v, math.radians(-90), 0.06, lv), _flank(v, math.radians(-90), 0.2, lv), (0.02, 0.1), BONE,
+               parent=t, bevel=False)
+    _sweep(k, t, [_flank(v, math.radians(90), 0.06, lv) for v in (1.3, 1.55, 1.8)], [0.12, 0.15, 0.08], BONE, n=14,
+           name="synsacrum")
+    for sx in (-1, 1):
+        a = math.radians(55 if sx > 0 else 125)
+        _bone(k, t, [_flank(1.35, a, 0.05, lv), _flank(1.65, math.radians(35 if sx > 0 else 145), 0.06, lv),
+                     _flank(1.9, math.radians(15 if sx > 0 else 165), 0.04, lv)], 0.04, 0.025, BONE, "ilium", n=6)
+    for i in range(5):                                           # free caudals and the pygostyle
+        _ball(k, t, _flank(1.92 + 0.08 * i, math.radians(90), 0.05, lv), 0.045, BONE, subdiv=1)
+    _bone(k, t, [_flank(2.3, math.radians(90), 0.05, lv), _flank(2.45, math.radians(90), 0.14, lv)], 0.05, 0.02, BONE,
+          "pygostyle", n=5)
+    for sx in (-1, 1):                                           # folded wing: humerus back, forearm forward, hand back
+        a = math.radians(18 if sx > 0 else 162)
+        sh, el = _flank(0.15, a + math.radians(15 * sx), 0.1, lv), _flank(0.95, a, 0.1, lv)
+        wr = _flank(0.35, a - math.radians(8 * sx), 0.14, lv)
+        tip = _flank(1.2, a - math.radians(5 * sx), 0.14, lv)
+        _bone(k, t, [sh, sh.lerp(el, 0.5) + z.N * 0.03, el], 0.055, 0.045, BONE, "humerus", n=8)
+        _bone(k, t, [el, wr], 0.04, 0.035, BONE, "ulna", n=8)
+        _bone(k, t, [el + z.N * 0.04, wr + z.N * 0.04], 0.025, 0.022, BONE, "radius", n=8)
+        _bone(k, t, [wr, tip], 0.035, 0.02, BONE, "carpometacarpus", n=8)
+        for b in (el, wr, tip):
+            _ball(k, t, b, 0.05, "gold_trim", subdiv=1)
 
 
 def _spear_belt(k, t, s, lv):
-    """A belt round the cone with four spears strapped along it, ready for the feed."""
+    """A belt round the cone with four spears strapped low on the flanks, under the wings."""
     z = _Z()
     rz = z.ROT_Z_TO_D
     for sv in (0.7, 1.8):
-        k.torus("belt", z._r(sv) + 0.05, 0.03, z._along(lv, sv), J, rot=rz, parent=t, segs=40, tube_segs=6)
-    for a in (math.radians(20), math.radians(160), math.radians(-15), math.radians(195)):
+        k.torus("belt", z._r(sv) + 0.07, 0.03, z._along(lv, sv), J, rot=rz, parent=t, segs=40, tube_segs=6)
+    for a in (math.radians(-30), math.radians(-55), math.radians(-150), math.radians(-125)):
         rad = z._radial(a)
-        p0 = z._along(lv, 0.35, rad * (z._r(0.35) + 0.09))
-        p1 = z._along(lv, 2.25, rad * (z._r(2.25) + 0.09))
+        p0 = z._along(lv, 0.35, rad * (z._r(0.35) + 0.11))
+        p1 = z._along(lv, 2.25, rad * (z._r(2.25) + 0.11))
         d = (p1 - p0).normalized()
         z._spear(k, t, p0, d, lv, s)
         for sv in (0.7, 1.8):
-            k.torus("belt_loop", 0.045, 0.012, z._along(lv, sv, rad * (z._r(sv) + 0.09)), S, rot=rz, parent=t, segs=12,
+            k.torus("belt_loop", 0.045, 0.012, z._along(lv, sv, rad * (z._r(sv) + 0.11)), S, rot=rz, parent=t, segs=12,
                     tube_segs=4)
 
 
