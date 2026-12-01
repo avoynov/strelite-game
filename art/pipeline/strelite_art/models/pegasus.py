@@ -31,6 +31,9 @@ BACK_SPINE = [Vector((0, 0.42 - i * 0.045, 1.23 + 0.01 * math.sin(math.pi * i / 
 LOIN = [Vector((0, -0.4 - i * 0.045, 1.25 + 0.006 * i)) for i in range(6)]
 SACRUM = [Vector((0, -0.67, 1.29)), Vector((0, -0.85, 1.25))]
 TAIL = [Vector(p) for p in ((0, -0.88, 1.23), (0, -0.98, 1.12), (0, -1.03, 0.95), (0, -1.05, 0.75))]
+HEAD_O = Vector((0, 1.2, 1.63))                          # the flesh head: poll, face line, front
+HEAD_A = Vector((0, 0.573, -0.82))
+HEAD_D = Vector((0, 0.82, 0.573))
 
 
 def legs(sx):
@@ -101,7 +104,8 @@ def wing_feathers(k, parent, sx, mat, quill, scale=0.85):
 
 # ---------------------------------------------------------------------------------------------
 # level 6: the living silver horse
-def horse_flesh(k, p, body="silver", hair="hair", hoof="black_gloss", wing="black_gloss", quill="silver"):
+def horse_flesh(k, p, body="silver", hair="hair", hoof="black_gloss", wing="black_gloss", quill="silver",
+                fit="silver"):
     torso = [(0.76, 1.0, 0.15, 0.2), (0.62, 1.06, 0.23, 0.35), (0.4, 1.1, 0.27, 0.4), (0.12, 1.04, 0.29, 0.34),
              (-0.2, 1.04, 0.29, 0.33), (-0.5, 1.08, 0.27, 0.32), (-0.75, 1.1, 0.22, 0.27), (-0.92, 1.12, 0.1, 0.13)]
     _sweep(k, p, [Vector((0, y, z)) for y, z, w, h in torso], [h for *_, h in torso], body,
@@ -110,20 +114,10 @@ def horse_flesh(k, p, body="silver", hair="hair", hoof="black_gloss", wing="blac
             (1.2, 1.52, 0.1, 0.13)]
     _sweep(k, p, [Vector((0, y, z)) for y, z, w, h in neck], [h for *_, h in neck], body,
            [(w / h, 1.0) for y, z, w, h in neck], None, n=20, name="neck")
-    head = [(1.18, 1.55, 0.1, 0.12), (1.25, 1.45, 0.12, 0.15), (1.33, 1.33, 0.09, 0.11), (1.42, 1.2, 0.072, 0.09),
-            (1.5, 1.09, 0.066, 0.08), (1.55, 1.02, 0.05, 0.055)]
-    _sweep(k, p, [Vector((0, y, z)) for y, z, w, h in head], [h for *_, h in head], body,
-           [(w / h, 1.0) for y, z, w, h in head], None, n=20, name="head")
+    horse_head(k, p, HEAD_O, HEAD_A, HEAD_D, body, hair, strap=hoof, fit=fit)
     for sx in (-1, 1):
-        ellipsoid(k, p, (sx * 0.065, 1.24, 1.43), (X, Y, Z), (0.06, 0.09, 0.1), body, "jowl")
         ellipsoid(k, p, (sx * 0.2, 0.5, 1.02), (X, Y, Z), (0.1, 0.2, 0.3), body, "shoulder")
         ellipsoid(k, p, (sx * 0.2, -0.62, 1.02), (X, Y, Z), (0.11, 0.27, 0.3), body, "haunch")
-        e = Vector((sx * 0.105, 1.26, 1.53))             # eye, ear pinned back, nostril
-        ellipsoid(k, p, e, (X, Y, Z), (0.03, 0.035, 0.028), "black_gloss", "eye", subdiv=2)
-        k.tube("ear", (sx * 0.05, 1.17, 1.62), (sx * 0.08, 1.02, 1.7), 0.035, body, radius_end=0.006, parent=p, segs=10)
-        ellipsoid(k, p, (sx * 0.035, 1.555, 1.05), (X, Y, Z), (0.018, 0.02, 0.028), "bore", "nostril", subdiv=2)
-        k.tube("bridle_cheek", (sx * 0.1, 1.2, 1.56), (sx * 0.075, 1.5, 1.08), 0.012, "black_gloss", parent=p, segs=6,
-               bevel=False)
         fore, hind = legs(sx)
         _sweep(k, p, [fore[0] + Vector((0, -0.05, 0.05)), fore[1], fore[1].lerp(fore[2], 0.5), fore[2]],
                [0.12, 0.11, 0.075, 0.055], body, None, None, n=14, name="forearm")
@@ -136,16 +130,237 @@ def horse_flesh(k, p, body="silver", hair="hair", hoof="black_gloss", wing="blac
         W0, WE, WW, WT = wing_joints(sx)
         _sweep(k, p, [W0, WE, WW, WT], [0.09, 0.06, 0.045, 0.015], body, None, None, n=12, name="wing_arm")
         wing_feathers(k, p, sx, wing, quill)
-    for i in range(16):                                   # the mane falls to the right in locks
-        f = i / 15
-        b = Vector((0, 1.17, 1.62)).lerp(Vector((0, 0.42, 1.52)), f) + Vector((0, 0, 0.06 * math.sin(math.pi * f)))
-        ellipsoid(k, p, b + Vector((0.05, -0.02, 0.0)), (Vector((0.4, 0, 1)).normalized(), Y, Vector((1, 0, -0.4)).normalized()),
-                  (0.11, 0.045, 0.018), hair, "mane", subdiv=2)
-    k.tube("forelock", (0, 1.2, 1.6), (0, 1.3, 1.52), 0.03, hair, radius_end=0.01, parent=p, segs=8)
+    for i in range(40):                                   # the mane: thin locks off the crest, falling to the right
+        f = i / 39
+        b = Vector((0, 1.15, 1.63)).lerp(Vector((0, 0.42, 1.5)), f) + Vector((0, 0, 0.07 * math.sin(math.pi * f)))
+        ln = 0.16 + 0.07 * math.sin(i * 2.3) ** 2 + 0.05 * math.sin(math.pi * f)
+        sw = 0.02 * math.sin(i * 1.3)
+        q = [b, b + Vector((0.03, -0.02 + sw * 0.3, 0.03)), b + Vector((0.07 + ln * 0.25, -0.05 + sw, -ln * 0.3)),
+             b + Vector((0.09 + ln * 0.3, -0.08 + sw * 1.5, -ln * 0.75))]
+        _sweep(k, p, q, [0.016, 0.016, 0.01, 0.001], hair, [(1.0, 0.45)] * 4, None, n=8, name="mane")
     tail = _curve3([tuple(q) for q in ((0, -0.9, 1.2), (0, -1.02, 1.05), (0, -1.12, 0.8), (0.03, -1.12, 0.5))], 10)
     m = len(tail)
     _sweep(k, p, tail, [0.05 + 0.07 * math.sin(math.pi * min(1.0, 1.3 * i / (m - 1))) ** 0.7 for i in range(m)],
            hair, None, None, n=12, name="tail")
+
+
+
+# ---------------------------------------------------------------------------------------------
+# the head (user 2026-12-01: ultra-realistic)
+# Stations along the face line from the poll (u, metres): dorsal top v_t, ventral bottom v_b,
+# half-widths at the forehead edge (wt), at the widest point (wm, at fraction hm of the depth)
+# and at the jaw's lower edge (wb), and how far the channel between the jaw branches rises (ch).
+# Measured on a riding horse: head 0.6 m, 0.28 m deep at the jowl, 0.21 m across the orbits.
+_HEAD = [
+    # u      v_t     v_b     wt     wm     hm    wb     ch
+    (-0.02, -0.010, -0.120, 0.035, 0.055, 0.45, 0.035, 0.00),
+    (0.02,  0.000, -0.180, 0.055, 0.080, 0.50, 0.050, 0.00),
+    (0.07,  0.006, -0.245, 0.080, 0.098, 0.58, 0.068, 0.020),
+    (0.12,  0.010, -0.282, 0.098, 0.104, 0.62, 0.076, 0.030),
+    (0.18,  0.012, -0.276, 0.106, 0.098, 0.55, 0.066, 0.028),
+    (0.25,  0.008, -0.240, 0.086, 0.084, 0.52, 0.050, 0.018),
+    (0.33,  0.004, -0.198, 0.070, 0.071, 0.50, 0.040, 0.008),
+    (0.42,  0.000, -0.170, 0.060, 0.061, 0.48, 0.037, 0.004),
+    (0.49, -0.004, -0.158, 0.056, 0.063, 0.42, 0.040, 0.000),
+    (0.55, -0.012, -0.152, 0.052, 0.062, 0.46, 0.043, 0.000),
+    (0.59, -0.030, -0.135, 0.040, 0.050, 0.50, 0.038, 0.000),
+    (0.61, -0.055, -0.112, 0.022, 0.030, 0.50, 0.024, 0.000),
+]
+
+
+def _station(u):
+    """The head's station parameters at u, linearly between the measured ones."""
+    H = _HEAD
+    if u <= H[0][0]:
+        return H[0][1:]
+    for a, b in zip(H, H[1:]):
+        if u <= b[0]:
+            f = (u - a[0]) / (b[0] - a[0])
+            return tuple(x + (y - x) * f for x, y in zip(a[1:], b[1:]))
+    return H[-1][1:]
+
+
+def _catmull_loop(ctrl, per):
+    out = []
+    m = len(ctrl)
+    for i in range(m):
+        p0, p1, p2, p3 = (ctrl[(i + j - 1) % m] for j in range(4))
+        for s in range(per):
+            t = s / per
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2
+                                    + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3) for c in range(2)))
+    return out
+
+
+def _section(u):
+    """The head's cross-section at u as a closed loop of (w, v), top centre first, going down the
+    right side: a flat forehead with square brows, the round jowls bulging low, the channel between
+    the jaw branches underneath; toward the muzzle a rounded box that flares at the nostrils."""
+    vt, vb, wt, wm, hm, wb, ch = _station(u)
+    dp = vt - vb
+    right = [(wt * 0.55, vt + 0.002), (wt, vt - 0.09 * dp), (wm, vt - dp * hm), (wb, vb + 0.1 * dp),
+             (wb * 0.5, vb + ch * 0.3)]
+    ctrl = [(0.0, vt)] + right + [(0.0, vb + ch)] + [(-w, v) for w, v in reversed(right)]
+    return _catmull_loop(ctrl, 3)
+
+
+def head_width(u, v):
+    """Half-width of the head's surface at (u, v) (0 outside it)."""
+    loop = _section(u)
+    n = len(loop)
+    half = loop[: n // 2 + 1]                           # top centre down the right side to the bottom
+    for (w0, v0), (w1, v1) in zip(half, half[1:]):
+        if (v0 - v) * (v1 - v) <= 0 and abs(v1 - v0) > 1e-9:
+            return w0 + (w1 - w0) * (v - v0) / (v1 - v0)
+    return 0.0
+
+
+def head_frame(O, a, d):
+    a = Vector(a).normalized()
+    d = Vector(d)
+    d = (d - a * d.dot(a)).normalized()
+    w = a.cross(d).normalized()
+    return lambda u, v, x: Vector(O) + a * u + d * v + w * x, a, d, w
+
+
+def horse_head(k, p, O, a, d, body, hair, eye="b67_horse_eye", strap="black_gloss", fit="silver"):
+    """A horse's head from the poll O (top of the head between the ears) along a (toward the
+    muzzle), d its front (the face). One smooth skin lofted over measured sections, then the parts
+    that make a horse's head read: the round jowl and its masseter, the facial crest under the eye,
+    the eye under its bony brow with lids, the hollow above the eye, flared comma nostrils with
+    their wings, the soft upper lip, the lower lip and chin, the mouth line, ears pinned back (a
+    charging horse), the forelock, and a bridle (crown piece, browband, cheek pieces, noseband,
+    throatlatch, the bit rings)."""
+    P, A, D, W = head_frame(O, a, d)
+    # -- the skin
+    us = [-0.02 + 0.0125 * i for i in range(51)]
+    loops = [_section(u) for u in us]
+    n = len(loops[0])
+    verts = [tuple(P(u, v, x)) for u, lp in zip(us, loops) for x, v in lp]
+    faces = []
+    for i in range(len(us) - 1):
+        for j in range(n):
+            jj = (j + 1) % n
+            faces.append((i * n + j, i * n + jj, (i + 1) * n + jj, (i + 1) * n + j))
+    vt, vb = _station(us[0])[:2]
+    verts.append(tuple(P(us[0] - 0.02, (vt + vb) / 2, 0)))
+    vt, vb = _station(us[-1])[:2]
+    verts.append(tuple(P(us[-1] + 0.012, (vt + vb) / 2, 0)))
+    t0, t1 = len(verts) - 2, len(verts) - 1
+    m = len(us)
+    for j in range(n):
+        jj = (j + 1) % n
+        faces.append((t0, jj, j))
+        faces.append((t1, (m - 1) * n + j, (m - 1) * n + jj))
+    import bmesh
+    obj = k.mesh("head", verts, faces)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    k._finish(obj, body, bevel=False, parent=p)
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    for e in obj.data.edges:
+        e.use_edge_sharp = False
+    sub = obj.modifiers.new("Subsurf", "SUBSURF")
+    sub.levels, sub.render_levels = 1, 2
+
+    def S(u, v, sg, off=0.0):                             # a point on (or off) the skin
+        return P(u, v, sg * (head_width(u, v) + off))
+
+    for sg in (-1, 1):
+        side = W * sg
+        # masseter: the round plate of the jowl, and the facial crest running forward from under the eye
+        c = S(0.135, -0.19, sg, -0.03)
+        ellipsoid(k, p, c, (side, A, D), (0.04, 0.085, 0.08), body, "masseter")
+        crest = [S(0.17, -0.085, sg, -0.006), S(0.24, -0.095, sg, -0.005), S(0.31, -0.1, sg, -0.006),
+                 S(0.36, -0.1, sg, -0.012)]
+        _sweep(k, p, crest, [0.009, 0.012, 0.01, 0.005], body, None, None, n=8, name="facial_crest")
+        # facial vein over the masseter, the one that stands out on a hard-ridden horse
+        vein = [S(0.09, -0.12, sg, 0.002), S(0.14, -0.15, sg, 0.003), S(0.2, -0.17, sg, 0.002),
+                S(0.27, -0.2, sg, 0.0)]
+        k.hose("facial_vein", vein, 0.004, body, parent=p)
+        # the eye: looking out and a little forward, under the bony brow, with lids
+        ec = S(0.185, -0.05, sg, -0.002)
+        look = (side * 0.85 + A * 0.4 + D * 0.15).normalized()
+        e_s, e_d, e_u = frame(look, D)
+        ellipsoid(k, p, ec, (e_s, e_d, e_u), (0.027, 0.022, 0.021), eye, "eye", subdiv=3)
+        k.torus("eyelid", 0.026, 0.007, ec + look * 0.006, body, rot=look.to_track_quat("Z", "Y").to_euler(),
+                parent=p, segs=20, tube_segs=6)
+        ellipsoid(k, p, S(0.175, -0.018, sg, -0.006), (side, A, D), (0.014, 0.05, 0.016), body, "brow")
+        # the nostril: a large comma-shaped opening, flared; the alar fold rims it
+        nc = S(0.545, -0.058, sg, -0.006)
+        nrm = (side * 0.75 + D * 0.55 + A * 0.2).normalized()
+        n_s, n_d, n_u = frame(nrm, A)
+        ellipsoid(k, p, nc, (n_s, n_d, n_u), (0.013, 0.006, 0.026), "bore", "nostril", subdiv=3)
+        rim = k.torus("nostril_wing", 0.018, 0.0055, nc + nrm * 0.004, body,
+                      rot=nrm.to_track_quat("Z", "Y").to_euler(), parent=p, segs=20, tube_segs=6)
+        rim.scale = (0.85, 1.6, 1.0)
+        # the mouth line from the lip's corner forward
+        mouth = [S(0.49, -0.128, sg, -0.001), S(0.53, -0.124, sg, -0.001), S(0.57, -0.118, sg, -0.002),
+                 S(0.595, -0.112, sg * 0.4, -0.004)]
+        k.hose("mouth_line", mouth, 0.0035, "bore", parent=p)
+        # the ear, laid back toward the mane (a charging horse): a cupped leaf, hair in the cup
+        eb = S(0.03, -0.012, sg, -0.025)
+        ed = (Vector((0, -0.62, 0.68)) + side * 0.32).normalized()
+        e_w = ed.cross(side).normalized()
+        L = 0.17
+        pts = [eb + ed * L * t for t in (0.0, 0.2, 0.45, 0.7, 0.88, 1.0)]
+        rads = [0.026, 0.034, 0.034, 0.026, 0.014, 0.003]
+        _sweep(k, p, pts, rads, body, [(1.0, 0.55)] * 6, None, n=12, name="ear")
+        ellipsoid(k, p, eb + ed * L * 0.42 + side * 0.012, (side, ed, e_w), (0.006, L * 0.3, 0.018), hair,
+                  "ear_hair", subdiv=2)
+        # bridle: cheek piece from the crown down to the bit ring, the bit ring at the lip's corner
+        crown = S(0.045, -0.02, sg, 0.006)
+        bit = S(0.485, -0.13, sg, 0.012)
+        cheek = [crown, S(0.12, -0.075, sg, 0.007), S(0.26, -0.12, sg, 0.007), S(0.4, -0.13, sg, 0.007), bit]
+        k.hose("cheek_piece", cheek, 0.007, strap, parent=p)
+        k.torus("bit_ring", 0.022, 0.004, bit + side * 0.004, fit, rot=side.to_track_quat("Z", "Y").to_euler(),
+                parent=p, segs=20, tube_segs=5)
+        k.cylinder("rosette", 0.016, 0.006, S(0.075, -0.02, sg, 0.008), fit, segs=16,
+                   rot=side.to_track_quat("Z", "Y").to_euler(), parent=p)
+    # the upper lip, soft and prehensile, the lower lip and the chin
+    ellipsoid(k, p, P(0.585, -0.088, 0), (W, A, D), (0.045, 0.03, 0.042), body, "upper_lip")
+    ellipsoid(k, p, P(0.555, -0.138, 0), (W, A, D), (0.034, 0.038, 0.02), body, "lower_lip")
+    ellipsoid(k, p, P(0.51, -0.158, 0), (W, A, D), (0.03, 0.04, 0.022), body, "chin")
+
+    def outset(u, off):
+        """The section at u pushed out along its own normals by off: (x, v) pairs in loop order."""
+        lp = _section(u)
+        n_ = len(lp)
+        out = []
+        for i in range(n_):
+            (x0, v0), (x1, v1) = lp[i - 1], lp[(i + 1) % n_]
+            tx, tv = x1 - x0, v1 - v0
+            ln = math.hypot(tx, tv) or 1.0
+            out.append((lp[i][0] - tv / ln * off, lp[i][1] + tx / ln * off))
+        return out
+
+    def band(u, vmin, off, name, mat, r):
+        pts = [(x, v) for x, v in outset(u, off) if v >= vmin]
+        pts.sort(key=lambda q: q[0])                      # across the top from one side to the other
+        k.hose(name, [P(u, v, x) for x, v in pts], r, mat, parent=p)
+
+    band(0.045, -0.06, 0.008, "crown_piece", strap, 0.008)
+    band(0.1, -0.035, 0.008, "browband", strap, 0.007)
+    # noseband right round the nose, two fingers under the facial crest's end
+    ring = [P(0.37, v, x) for x, v in outset(0.37, 0.008)]
+    k.hose("noseband", ring + ring[:3], 0.008, strap, parent=p)
+    # throatlatch: from behind the ears down under the throat
+    for sg in (-1, 1):
+        k.hose("throatlatch", [S(0.04, -0.03, sg, 0.007), S(0.01, -0.1, sg, 0.012), P(-0.01, -0.17, 0)], 0.006,
+               strap, parent=p)
+    # forelock: locks from between the ears falling forward over the brow
+    for i in range(9):                                    # overlapping thin locks, tapering to points
+        x = -0.034 + 0.0085 * i
+        ln = 0.12 + 0.035 * ((i * 5) % 3) / 2
+        sw = 0.006 * math.sin(i * 1.7)
+        q = [P(0.0, 0.006, x), P(0.04, 0.02, x * 1.1 + sw), P(0.04 + ln * 0.6, 0.016, x * 1.25 + sw * 2),
+             P(0.04 + ln, 0.008, x * 1.35 + sw * 3)]
+        _sweep(k, p, q, [0.009, 0.009, 0.006, 0.0008], hair, [(1.0, 0.45)] * 4, None, n=8, name="forelock")
 
 
 def _hoof(k, p, pastern, toe, mat):

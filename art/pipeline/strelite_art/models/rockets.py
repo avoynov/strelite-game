@@ -757,12 +757,12 @@ def _pods(k, e, level):
                        bevel=False)
             else:
                 from .giant import shaft, ellipsoid
-                shaft(k, e, (x, -0.36, 0.22), (x, 0.72, 0.22), [0.03, 0.036, 0.032, 0.036, 0.03], "silver_satin",
+                shaft(k, e, (x, -0.36, 0.22), (x, 0.72, 0.22), [0.03, 0.036, 0.032, 0.036, 0.03], "b67_gold_mirror",
                       "bone_rail", n=10)
                 for y in (-0.22, 0.25):
                     k.torus("rail_ring", 0.13, 0.022, (x, y, 0.3), "gold_trim", rot=ROT_TY, parent=e, segs=24,
                             tube_segs=6)
-                k.beam("rail_strap", Vector((x, yb, 0.22)), Vector((x, yb, 0.13)), (0.045, 0.03), "silver_satin",
+                k.beam("rail_strap", Vector((x, yb, 0.22)), Vector((x, yb, 0.13)), (0.045, 0.03), "b67_gold_mirror",
                        parent=e, bevel=False)
                 for dx in (-0.06, 0.06):
                     parts = _rocket(k, e, (x + dx, -0.3, 0.32), (0, 1, 0), 0.82, 0.05, "b67_platinum", "b67_red_lacquer")
@@ -775,7 +775,7 @@ def _bat(k, e, level):
     if level == 6:
         _bat_flesh(k, e)
     else:
-        _bat_skeleton(k, e, _X(), "silver_satin", "soul_smoke", "soul_core")
+        _bat_skeleton(k, e, _X(), "b67_gold_mirror", "soul_smoke", "soul_core")   # 7: golden bones (user 2026-12-01)
         for sx in (1, -1):
             _wing_skins(k, e, _J(sx), "b67_soul_veil", droop=0.03)
     _pods(k, e, level)
