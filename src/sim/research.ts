@@ -232,9 +232,17 @@ const DRAFT: readonly Draft[] = [
   item('boost.damage1', 'boosts', 1, 350, ['boost.gold1'], { kind: 'damage', add: 0.1 }),
   item('boost.lives1', 'boosts', 1, 600, ['boost.damage1'], { kind: 'lives', add: 5 }),
   item('boost.damage2', 'boosts', 2, 1000, ['boost.lives1'], { kind: 'damage', add: 0.1 }),
-  item('boost.reload1', 'boosts', 3, 1600, ['boost.damage2'], { kind: 'reload', mul: 0.9 }),
-  item('boost.gold2', 'boosts', 3, 2000, ['boost.reload1'], { kind: 'startGold', add: 150 }),
-  item('boost.damage3', 'boosts', 4, 3000, ['boost.gold2'], { kind: 'damage', add: 0.1 }),
+  item('boost.reload1', 'boosts', 3, 1600, ['boost.damage2'], { kind: 'reload', mul: 0.85 }),
+  item('boost.gold2', 'boosts', 3, 2000, ['boost.reload1'], { kind: 'startGold', add: 300 }),
+  item('boost.damage3', 'boosts', 4, 3000, ['boost.gold2'], { kind: 'damage', add: 0.3 }),
+  // One for every later headquarters too: what a new act opens is mostly levels the battles have yet to pay for.
+  item('boost.gold3', 'boosts', 5, 4000, ['boost.damage3'], { kind: 'startGold', add: 250 }),
+  item('boost.damage4', 'boosts', 6, 5500, ['boost.gold3'], { kind: 'damage', add: 0.4 }),
+  item('boost.reload2', 'boosts', 7, 7000, ['boost.damage4'], { kind: 'reload', mul: 0.9 }),
+  item('boost.damage5', 'boosts', 8, 9000, ['boost.reload2'], { kind: 'damage', add: 0.25 }),
+  item('boost.lives2', 'boosts', 9, 11000, ['boost.damage5'], { kind: 'lives', add: 5 }),
+  item('boost.damage6', 'boosts', 10, 13500, ['boost.lives2'], { kind: 'damage', add: 0.5 }),
+  item('boost.reload3', 'boosts', 11, 16000, ['boost.damage6'], { kind: 'reload', mul: 0.75 }),
 
   // Effects: one per gun (the flash lamp has four), once the gun is there.
   fx('fx.crossbow', 'crossbow', 1, 300, [], { pierce: 0.25 }),

@@ -102,11 +102,12 @@ describe('research', () => {
     const all = RESEARCH.map((r) => r.id);
     const base = new Game(buildPathMap(MEADOW), { upgrades: upgrades([], TOWER_IDS) });
     const g = new Game(buildPathMap(MEADOW), { upgrades: upgrades(all, TOWER_IDS) });
-    expect(g.money).toBe(base.money + 250);
-    expect(g.lives).toBe(base.lives + 5);
-    // Three damage boosts, and the full crossbow set on top.
-    expect(g.levelStats('crossbow', 0).damage).toBeCloseTo(base.levelStats('crossbow', 0).damage * 1.3 * (1 + MASTERY_DAMAGE), 1);
-    expect(g.levelStats('railgun', 0).fireInterval).toBeCloseTo(base.levelStats('railgun', 0).fireInterval * 0.9 * 0.8, 2);
+    // Every boost: gold 100 + 300 + 250, lives 5 + 5, damage +10 +10 +30 +40 +25 +50 %, reload ×0.85 ×0.9 ×0.75.
+    expect(g.money).toBe(base.money + 650);
+    expect(g.lives).toBe(base.lives + 10);
+    // The damage boosts, and the full crossbow set on top.
+    expect(g.levelStats('crossbow', 0).damage).toBeCloseTo(base.levelStats('crossbow', 0).damage * 2.65 * (1 + MASTERY_DAMAGE), 1);
+    expect(g.levelStats('railgun', 0).fireInterval).toBeCloseTo(base.levelStats('railgun', 0).fireInterval * 0.85 * 0.9 * 0.75 * 0.8, 2);
     expect(g.levelStats('zis3', 0).range).toBe(base.levelStats('zis3', 0).range + 1);
     expect(g.defOf('crossbow').pierce).toBe(0.25);
     expect(g.defOf('scorpion').passThrough).toBe(2);

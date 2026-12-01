@@ -59,9 +59,8 @@ describe('balance', () => {
     expect(play(level, stage).phase).toBe('won');
   }, SLOW);
 
-  // Several acts (III–VI, VIII, X, XI) do not make the bot clearly stronger than the act before them on their check map, so only the others are held to it.
-  const SHARP = new Set([10, 76, 159]);
-  it.each(NEEDS.filter(([level]) => SHARP.has(level)))('map level %i is lost with only the act before stage %i', (level, stage) => {
+  // Act I's check map is held against the middle of act I, which already has what it needs, so only the later acts are.
+  it.each(NEEDS.filter(([level]) => level > ACT_MAPS[0]!))('map level %i is lost with only the act before stage %i', (level, stage) => {
     expect(play(level, stage - 1).phase).toBe('lost');
   }, SLOW);
 
