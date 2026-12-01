@@ -159,3 +159,18 @@ def horn_band(k, parent, R, y, z, w, t, mat, x=0.0, name="horn_band"):
     r = R(y)
     o = k.torus(name, r + t, w, (x, y, z), mat, rot=(math.pi / 2, 0, 0), parent=parent, segs=40, tube_segs=6)
     return o
+
+
+def remap(k, root, table):
+    """Swap materials on root and everything under it: {old name: new name} (VII costly pass)."""
+    objs = [root] + list(root.children_recursive)
+    for o in objs:
+        if o.type not in ("MESH", "CURVE"):
+            continue
+        for sl in o.material_slots:
+            m = sl.material
+            if m is None:
+                continue
+            base = m.name.split("__")[0]
+            if base in table:
+                sl.material = k.material(table[base])

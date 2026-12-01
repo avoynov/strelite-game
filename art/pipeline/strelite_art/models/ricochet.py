@@ -395,21 +395,61 @@ def _build_myth(k, root, level, s):
     turret["node"] = "turret"
     mp.set_reference(turret)
     z0 = PH + 0.1
-    if level == 6:
-        k.cylinder("turntable", 1.0, 0.1, (0, 0, PH), M.JET, segs=48, parent=turret)
-        M.scale_ring(k, turret, 1.0, PH + 0.09)
-    else:
-        M.vertebra_disc(k, turret, 1.05, PH, 0.16)
+    # VI's turntable stays at VII (user 2026-12-01), its scales gilded
+    k.cylinder("turntable", 1.0, 0.1, (0, 0, PH), M.JET, segs=48, parent=turret)
+    M.scale_ring(k, turret, 1.0, PH + 0.09, mat=M.SIL if level == 6 else "gold_trim")
     g = GSL[level]
     tn = k.empty("turtle", (0, 0, z0), parent=turret)
     tn.scale = (g, g, g)
     _turtle(k, tn, level, s)
+    if level == 7:                                   # VII shines more than VI: a gilded skeleton, platinum fittings
+        M.remap(k, tn, {"silver_satin": "gold_trim", "silver": "c_platinum", "iron_black": "obsidian"})
     if level == 7:
-        _condenser_vii(k, turret, g, z0)
+        _condenser_ground(k, root)
     m = k.empty("muzzle", (0, FUN["y1"] * g + 0.05, z0 + FUN["z"] * g), parent=turret)
     m["marker"] = "muzzle"
     set_fire_frame(0)
     return root, turret
+
+
+def _condenser_ground(k, root):
+    """7 (user 2026-12-01): the soul condenser is its own small machine standing on the ground by the
+    pedestal, joined to a gold socket at the pedestal's foot by slack cables lying in the dust."""
+    from .trebuchet import ground_spot
+    q = ground_spot(4.9, 36)
+    c = Vector((q.x, q.y, 0.0))
+    grp = k.empty("condenser_machine", c, parent=root)
+    grp.rotation_euler = (0, 0, math.atan2(c.y, c.x))       # its bellows on the far side from the gun
+    grp.scale = (1.35, 1.35, 1.35)
+    k.box("machine_slab", (1.25, 0.95, 0.14), (0, 0, 0.07), "obsidian", parent=grp, bevel=0.02)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            _ball(k, grp, (sx * 0.55, sy * 0.4, 0.15), 0.05, "gold_trim", subdiv=1)
+    M.soul_condenser(k, grp, (-0.15, 0.0, 0.14), h=1.35, r=0.26, to=None)
+    M.remap(k, grp, {"copper": "gold_trim", "iron_black": "obsidian"})
+    # the socket on the pedestal face that looks at the machine
+    d = Vector((c.x, c.y, 0))
+    ax = Vector((1, 0, 0)) if abs(d.x) >= abs(d.y) else Vector((0, 1, 0))
+    ax = ax if ax.dot(d) > 0 else -ax
+    zs = 0.35
+    face = ax * (_w(zs) / 2) + Vector((0, 0, zs))
+    n = (ax + Vector((0, 0, math.tan(SLOPE)))).normalized()
+    M.plate_on(k, root, face + n * 0.02, n, 0.2, 0.05, "gold_trim", segs=16, name="cable_socket")
+    side = Vector((-ax.y, ax.x, 0))
+    rot = Vector((math.cos(grp.rotation_euler.z), math.sin(grp.rotation_euler.z), 0))
+    rside = Vector((-rot.y, rot.x, 0))
+    for i, (off, sag) in enumerate(((-0.12, 0.0), (0.0, 0.25), (0.12, -0.2))):
+        a = face + n * 0.06 + side * off
+        cam = ground_spot(1.0, 0)
+        cam = Vector((cam.x, cam.y, 0)).normalized()
+        col = c - rot * 0.2                                         # the column's axis
+        b = col + (cam - rot).normalized() * 0.5 + rside * off + Vector((0, 0, 0.55 + 0.2 * i))  # into its coil
+        mid = (a + b) / 2 + cam * (0.35 + sag)                      # slack, lying out toward the camera
+        pts = [a, a + n * 0.25 + Vector((0, 0, -0.2)), Vector((mid.x, mid.y, 0.035)),
+               Vector(((mid.x + b.x) / 2, (mid.y + b.y) / 2, 0.04)), b - rot * 0.2 + Vector((0, 0, -0.25)), b]
+        k.hose("cable", [tuple(p) for p in pts], 0.042, "rubber_black", parent=root)
+        for p_, dn in ((a, n), (b, (col - b + Vector((0, 0, b.z - col.z))).normalized())):
+            k.tube("cable_ferrule", p_, p_ + dn * 0.1, 0.045, "gold_trim", parent=root, segs=10)
 
 
 def _condenser_vii(k, turret, g, z0):
@@ -434,13 +474,14 @@ def _pedestal_myth(k, root, level):
     _frustum(k, root, "pedestal", 0, PH, M.JET)
     for z in (0.12, PH * 0.55, PH - 0.1):
         _frustum(k, root, "silver_band", z - 0.06, z + 0.06, M.SIL if level == 6 else "gold_trim", grow=0.03, bevel=0.01)
-    if level == 6:                                   # a thorned silver boss on every face
+    if True:                                         # a thorned boss on every face (VI's stand kept at VII)
         for i in range(4):
             a = math.pi / 2 * i
             z = PH * 0.3
             d = Vector((math.cos(a), math.sin(a), 0))
             n = (d + Vector((0, 0, math.tan(SLOPE)))).normalized()
-            M.thorn_boss(k, root, d * (_w(z) / 2 + 0.02) + Vector((0, 0, z)), n, r=0.2)
+            M.thorn_boss(k, root, d * (_w(z) / 2 + 0.02) + Vector((0, 0, z)), n, r=0.2,
+                         mat=M.SIL if level == 6 else "c_platinum")
         return
     for i in range(4):                               # 7: Archelon's flipper bones down the four corners
         a = math.pi / 4 + math.pi / 2 * i

@@ -355,7 +355,7 @@ def _build_myth(k, root, level, s):
     mp.set_reference(turret)
     lift = k.empty("lift", (0, 0, dz), parent=turret)
     z0 = 0.74
-    k.cylinder("turntable", 0.95, 0.12, (0, 0, z0), M.JET if level == 6 else M.BONE, segs=40, parent=lift)
+    k.cylinder("turntable", 0.95, 0.12, (0, 0, z0), M.JET, segs=40, parent=lift)
     for sx in (-1, 1):                                   # trunnion cheeks
         k.prism("cheek", [(-0.7, z0 + 0.1), (0.5, z0 + 0.1), (0.25, AXIS_Z + 0.25), (-0.45, AXIS_Z + 0.25)], 0.12,
                 s["body"], y=-sx * 0.42, parent=lift).rotation_euler = (0, 0, math.pi / 2)
@@ -370,6 +370,8 @@ def _build_myth(k, root, level, s):
         _power(k, lift, 5, s)
     else:
         _electrocytes(k, lift)
+    if level == 7:                                   # VII shines more than VI: a platinum skeleton, obsidian iron
+        M.remap(k, lift, {"silver_satin": "c_platinum", "iron_black": "obsidian"})
     m = k.empty("muzzle", tip, parent=lift)
     m["marker"] = "muzzle"
     set_fire_frame(0)
@@ -379,13 +381,15 @@ def _build_myth(k, root, level, s):
 def _base_myth(k, root, level, dz):
     k.cylinder("plinth", 1.2, 0.35 + dz, (0, 0, 0), M.JET, segs=40, parent=root)
     k.cylinder("pedestal", 0.55, 0.38, (0, 0, 0.35 + dz), M.JET, segs=32, parent=root, radius_top=0.48)
-    k.torus("plinth_band", 1.21, 0.035, (0, 0, 0.12), M.SIL, parent=root, segs=64, tube_segs=6)
-    if level == 6:
-        M.scale_ring(k, root, 1.16, 0.33 + dz, n=24, w=0.3)
+    gild = M.SIL if level == 6 else "gold_trim"      # VI's stand kept at VII (user 2026-12-01), gilded
+    k.torus("plinth_band", 1.21, 0.035, (0, 0, 0.12), gild, parent=root, segs=64, tube_segs=6)
+    if True:
+        M.scale_ring(k, root, 1.16, 0.33 + dz, n=24, w=0.3, mat=gild)
         for i in range(6):                               # thorned bosses round the plinth
             a = 2 * math.pi * (i + 0.5) / 6
             d = Vector((math.cos(a), math.sin(a), 0))
-            M.thorn_boss(k, root, d * 1.2 + Vector((0, 0, (0.35 + dz) * 0.55)), d, r=0.14, thorns=9)
+            M.thorn_boss(k, root, d * 1.2 + Vector((0, 0, (0.35 + dz) * 0.55)), d, r=0.14, thorns=9,
+                         mat=M.SIL if level == 6 else "c_platinum")
     else:
         for i in range(20):                              # a ring of vertebrae carries the deck
             a = 2 * math.pi * i / 20
@@ -505,7 +509,7 @@ def _eel_vii(k, t, slide):
         p = pts[i]
         d = (pts[i + 1] - pts[i - 1]).normalized()
         out = Vector((p.x, 0, p.z - AXIS_Z)).normalized()
-        r = 0.035 + 0.07 * min(1.0, (i / 130) * 2.0) ** 0.7
+        r = 0.05 + 0.085 * min(1.0, (i / 130) * 2.0) ** 0.7
         objs += _vertebra(k, t, p, d, r, out)
     objs.append(k.hose("soul_thread", [tuple(p) for p in pts[::3]], 0.045, "soul_core", parent=t))
     # the horned zmey skull round the muzzle
@@ -521,7 +525,7 @@ def _eel_vii(k, t, slide):
     for sx in (-1, 1):
         objs.append(M._sweep(k, t, [Vector((sx * 0.14, 4.6, AXIS_Z + 0.8)), Vector((sx * 0.3, 4.25, AXIS_Z + 1.12)),
                                     Vector((sx * 0.36, 3.85, AXIS_Z + 1.22)), Vector((sx * 0.33, 3.55, AXIS_Z + 1.15))],
-                             [0.075, 0.055, 0.03, 0.006], M.BONE, n=10, name="horn"))
+                             [0.075, 0.055, 0.03, 0.006], "gold_trim", n=10, name="horn"))
         for j in range(6):                               # teeth on both jaws
             y = 4.9 + j * 0.11
             objs.append(k.tube("tooth", (sx * 0.15, y, AXIS_Z + 0.2), (sx * 0.15, y + 0.02, AXIS_Z + 0.02), 0.022,
