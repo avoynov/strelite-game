@@ -204,6 +204,9 @@ SPEC = {
     "rune_glow":     ("glow", dict(color=(1.0, 0.36, 0.08), strength=28.0)),     # devilish ember runes
     "rune_gold":     ("glow", dict(color=(1.0, 0.72, 0.30), strength=22.0)),
     "soul_smoke":    ("glow", dict(color=(0.72, 0.86, 0.95), strength=4.0)),        # pale captured smoke
+    "c_imp_skin":    ("plain", dict(color=(0.16, 0.045, 0.03), rough=0.42, dust=0.15, sss=0.15)),   # thread C: imps, oxblood-black
+    "c_fur_dark":    ("plain", dict(color=(0.05, 0.04, 0.035), rough=0.85, dust=0.3)),             # thread C: karakonjul's shag
+    "c_soul_figure": ("glow", dict(color=(0.62, 0.86, 1.0), strength=3.2)),                       # thread C: samodivi, souls
     "soul_core":     ("glow", dict(color=(0.42, 0.7, 0.95), strength=2.2)),          # souls seen through bone ribs
     "crystal_core":  ("glow", dict(color=(1.0, 0.62, 0.32), strength=14.0)),
     "bee_blue":      ("glow", dict(color=(0.28, 0.62, 1.0), strength=9.0)),          # steel bees L3: glowing blue

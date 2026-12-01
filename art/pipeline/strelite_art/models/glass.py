@@ -32,7 +32,7 @@ from ._glasskit import (start, lens_optic, crystal_optic, limb, rock, stele, sla
 from ._glassbase import (key_fire_animation, set_fire_frame, FIRE, FIRE_FRAMES, RELEASE_FRAME, RELOAD_FROM,  # noqa: F401
                     FIRE_FPS, LOOP, ROT_TY)
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 10.0
 TARGET_Z = 2.6
 SPRITE_FRAME_M = 12.0
@@ -40,8 +40,8 @@ SPRITE_WH_M = (20.0, 17.0)         # the optical bench stands tall; its shadow r
 ANCHOR_FROM_BOTTOM_M = 4.6
 SWEEP_M = 2.6                      # the mirror boom swings this far out (high above the stones)
 FOOTPRINT_M = 3.0
-H = {1: 3.0, 2: 3.3, 3: 3.6, 4: 3.9, 5: 4.2}          # rock height
-ROCK = {1: "stone_red", 2: "stone_red", 3: "stone_red", 4: "stone_dark", 5: "stone_white"}
+H = {1: 3.0, 2: 3.3, 3: 3.6, 4: 3.9, 5: 4.2, 6: 4.6, 7: 5.0}   # rock height (6-7: +0.4 m a level)
+ROCK = {1: "stone_red", 2: "stone_red", 3: "stone_red", 4: "stone_dark", 5: "stone_white", 6: "stone_jet", 7: "stone_jet"}
 EL = -0.65                                           # the glass looks down the road at the enemy
 
 
@@ -49,6 +49,9 @@ def build(style, level=1):
     k = Kit(style)
     start()
     root = k.empty("glass")
+    if level >= 6:
+        from ._glasshell import build_hell
+        return build_hell(k, root, level)
     rnd = rnd_for(90 + level)
     _spire(k, root, level, rnd)
     _sanctuary(k, root, level, rnd)
@@ -145,7 +148,7 @@ def _spire(k, root, level, rnd):
             e = k.empty("rune_paint", _surface(t, a, level, 0.01), parent=root)
             e.rotation_euler = (0, 0, a + math.pi / 2)
             _glyph(k, e, 0.3, "paint_red", rnd, depth=0.008)
-    if level in (3, 4):                              # glowing cracks
+    if level in (3, 4, 6):                           # glowing cracks
         for i in range(10):
             t = rnd.uniform(0.15, 0.9)
             a = rnd.uniform(0, 2 * math.pi)
@@ -153,7 +156,7 @@ def _spire(k, root, level, rnd):
             k.beam("crack", p, p + Vector((rnd.uniform(-0.08, 0.08), rnd.uniform(-0.08, 0.08), rnd.uniform(0.25, 0.5))),
                    (0.035, 0.03), "rune_glow", parent=root, bevel=False)
     if level >= 3:                                   # a band of runes round the waist
-        glow = {3: "rune_glow", 4: "rune_glow", 5: "rune_gold"}[level]
+        glow = {3: "rune_glow", 4: "rune_glow", 5: "rune_gold"}.get(level, "rune_glow")
         for i in range(12):
             a = 2 * math.pi * i / 12
             e = k.empty("rune_slot", _surface(0.55, a, level, -0.005), parent=root)
@@ -221,10 +224,13 @@ GUN = {   # barrel, carriage, wheel or None, fittings
     3: dict(barrel="iron_forged", cart="timber_oak", wheel="timber_oak", fit="iron_black"),
     4: dict(barrel="gunmetal", cart="paint_olive_worn", wheel="iron_black", fit="steel_worn"),
     5: dict(barrel="bronze_old", cart="timber_red", wheel="timber_red", fit="gold_trim"),
+    6: dict(barrel="iron_black", cart="black_gloss", wheel="iron_black", fit="silver"),
+    7: dict(barrel="silver_satin", cart="black_gloss", wheel="silver_satin", fit="silver"),
 }
 
 
 def _barrel_profile(level):
+    level = min(level, 5)
     L = {1: 0.85, 2: 0.95, 3: 1.1, 4: 1.3, 5: 1.2}[level]
     r = {1: 0.085, 2: 0.1, 3: 0.09, 4: 0.075, 5: 0.1}[level]
     if level == 4:                                   # a plain modern tube with a recoil block behind
@@ -263,14 +269,14 @@ def _mountain_gun(k, root, level, side):
     if level == 4:
         for sx in (-1, 1):
             k.tube("recoil", (sx * 0.06, -0.2, -0.1), (sx * 0.06, 0.5, -0.1), 0.035, g["fit"], parent=b, segs=10)
-    if level == 5:                                    # gold rings and a gold muzzle crown
+    if level >= 5:                                    # gold (6-7: silver) rings and muzzle crown
         for y in (0.15, L * 0.62, L - 0.05):
-            k.torus("gold_ring", 0.13, 0.018, (0, y, 0), "gold_trim", rot=(math.pi / 2, 0, 0), parent=b, segs=24,
+            k.torus("gold_ring", 0.13, 0.018, (0, y, 0), g["fit"], rot=(math.pi / 2, 0, 0), parent=b, segs=24,
                     tube_segs=6)
         for i in range(8):
             a = 2 * math.pi * i / 8
             k.tube("crown_tooth", (0.12 * math.cos(a), L, 0.12 * math.sin(a)),
-                   (0.15 * math.cos(a), L + 0.07, 0.15 * math.sin(a)), 0.018, "gold_trim", radius_end=0.003,
+                   (0.15 * math.cos(a), L + 0.07, 0.15 * math.sin(a)), 0.018, g["fit"], radius_end=0.003,
                    parent=b, segs=6, bevel=False)
     k.box("garland" if level >= 3 else "offering", (0.1, 0.1, 0.06), (0, 0.55, 0.02), "cloth_oxblood" if level >= 3
           else "clay", parent=e, bevel=0.01)
@@ -397,7 +403,8 @@ def _mirror(k, top, bench, level, R, Rm, d, t, u):
     """The heliostat: a round mirror on trunnions in a fork that turns round the lens axis. Lens levels:
     the fork's stem is carried by a boom from the lens rim, outside the light. Crystal levels: the
     mirror floats like the stones."""
-    rim = {1: "timber_raw", 2: "iron_black", 3: "bronze_old", 4: "iron_black", 5: "gold_trim"}[level]
+    rim = {1: "timber_raw", 2: "iron_black", 3: "bronze_old", 4: "iron_black", 5: "gold_trim", 6: "silver",
+           7: "silver_satin"}[level]
     face = "mirror_bronze" if level == 1 else "mirror_silver"
     mirror = k.empty("mirror", (0, 0, 0), parent=top)
     k.cylinder("mirror_back", Rm, 0.05, (0, -0.06, 0), rim, segs=40, rot=(-math.pi / 2, 0, 0), parent=mirror)
@@ -405,7 +412,7 @@ def _mirror(k, top, bench, level, R, Rm, d, t, u):
                parent=mirror, bevel=False)
     k.torus("mirror_rim", Rm, 0.035, (0, -0.01, 0), rim, rot=ROT_TY, parent=mirror, segs=40, tube_segs=8)
     _AIM["mirror"] = mirror
-    if level >= 4:                                     # floating: a few runes on its back, no fork
+    if level in (4, 5):                                # floating: a few runes on its back, no fork
         for j in range(6):
             b = 2 * math.pi * j / 6
             e = k.empty("rune_slot", (0.7 * Rm * math.cos(b), -0.09, 0.7 * Rm * math.sin(b)), parent=mirror)
@@ -417,8 +424,8 @@ def _mirror(k, top, bench, level, R, Rm, d, t, u):
     fork = k.empty("fork", (0, 0, 0), parent=top)
     _AIM["fork"] = fork
     w, back = Rm + 0.11, Rm + 0.18
-    arm = {1: "timber_raw", 2: "iron_black", 3: "bronze_old"}[level]
-    r = {1: 0.045, 2: 0.035, 3: 0.04}[level]
+    arm = {1: "timber_raw", 2: "iron_black", 3: "bronze_old", 6: "silver", 7: "silver_satin"}[level]
+    r = {1: 0.045, 2: 0.035, 3: 0.04, 6: 0.04, 7: 0.045}[level]
     k.tube("fork_base", (-w, -back, 0), (w, -back, 0), r, arm, parent=fork, segs=10)
     for sx in (-1, 1):
         k.tube("fork_arm", (sx * w, -back, 0), (sx * w, 0.0, 0), r, arm, parent=fork, segs=10)
