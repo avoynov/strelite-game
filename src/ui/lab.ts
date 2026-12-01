@@ -3,12 +3,14 @@ import type { GunPortrait } from '../render/towers/spriteTowerView';
 import { TOWERS, type TowerId } from '../sim/content';
 import {
   completeSets,
+  gunOpen,
   inTree,
   itemCost,
   RESEARCH,
   setItems,
   itemSeconds,
   labSlots,
+  levelHq,
   MASTERY_DAMAGE,
   MASTERY_GOLD,
   RESEARCH_SETS,
@@ -54,7 +56,7 @@ export interface LabCallbacks {
 const ERR: Record<StartError, MessageKey> = { busy: 'lab.busy', noGold: 'lab.noGold', locked: 'lab.lockedHint', done: 'lab.done', noLab: 'lab.noLab', hqLevel: 'lab.hqLevelHint', labLevel: 'lab.labLevelHint' };
 
 const pct = (v: number) => Math.round(v * 100);
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
 const SEEN_KEY = 'strelite.lab.seen';
 const MEDALS_KEY = 'strelite.lab.medals';
 
@@ -78,7 +80,6 @@ export function formatDuration(seconds: number): string {
 
 export function itemName(item: ResearchItem): string {
   const e = item.effect;
-  if (e.kind === 'gun') return t(`tower.${e.gun}` as MessageKey);
   if (e.kind === 'maxLevel') return t('lab.levelName', { gun: t(`tower.${e.gun}` as MessageKey), n: e.level });
   if (e.kind === 'trap') return t('lab.trapLevel', { trap: t(`trap.${e.trap}` as MessageKey), n: ROMAN[e.level]! });
   return t(`research.${item.id}` as MessageKey);
@@ -88,8 +89,6 @@ export function itemName(item: ResearchItem): string {
 export function itemEffect(item: ResearchItem): string {
   const e = item.effect;
   switch (e.kind) {
-    case 'gun':
-      return t('lab.fx.gun');
     case 'maxLevel':
       return t('lab.fx.level', { n: e.level });
     case 'damage':
@@ -192,8 +191,6 @@ function glyphOf(item: ResearchItem): string {
       return ICON.shield;
     case 'reload':
       return ICON.reload;
-    case 'gun':
-      return ICON.flask;
     case 'aim':
       return ICON.sight;
     case 'trap':
@@ -696,57 +693,52 @@ export class Lab {
         </section>`;
     }
     const gun = set.id as TowerId;
-    const unlock = set.starter ? null : researchItem(`gun.${gun}`)!;
     const lv4 = researchItem(`lvl4.${gun}`)!;
     const lv5 = researchItem(`lvl5.${gun}`)!;
-    // Levels past V (few guns): on the row below, back from under V.
+    // Levels past V: on the row below, back from under V.
     const more = set.items.map((id) => researchItem(id)!).filter((it) => it.effect.kind === 'maxLevel' && it.effect.level > 5);
-    // Effects: the first beside the levels, any more on the row below, back from the right.
+    // Effects: the first beside the levels, any more on the rows below, two to a row from the right.
     const effects = set.items.filter((id) => researchItem(id)?.effect.kind === 'gunMod');
-    // Aiming modes: a second row, under the level each grows from.
+    const fxPlace = (i: number) => (i === 0 ? 'grid-column:4' : `grid-column:${4 - ((i - 1) % 2)};grid-row:${2 + Math.floor((i - 1) / 2)}`);
+    // Aiming modes: a third row, under the levels.
     const aims = set.items
       .filter((id) => researchItem(id)?.effect.kind === 'aim')
-      .map((id, i) => this.slotHtml(researchItem(id)!, s, lab, `grid-column:${1 + i};grid-row:2`))
+      .map((id, i) => this.slotHtml(researchItem(id)!, s, lab, `grid-column:${1 + i};grid-row:3`))
       .join('');
     return `
       <section class="lt-set${complete ? ' complete' : ''}" data-set="${gun}" style="--tint:${SET_TINT[gun]}">
         <span class="lt-set-bg" aria-hidden="true"><span class="lt-pic" data-pic="${gun}" data-lv="${this.gunLevel(gun, s)}" data-w="190" data-h="150" data-z="1.3"></span></span>
-        ${this.cardHtml(gun, unlock, s, lab)}
+        ${this.cardHtml(gun, s, lab)}
         ${head}
         <div class="lt-nodes">
           ${this.slotHtml(lv4, s, lab, 'grid-column:1')}
           ${this.slotHtml(lv5, s, lab, 'grid-column:2')}
           ${more.map((it, i) => this.slotHtml(it, s, lab, `grid-column:${2 - i};grid-row:2`)).join('')}
           <span class="lt-split" aria-hidden="true"></span>
-          ${effects.map((id, i) => this.slotHtml(researchItem(id)!, s, lab, i === 0 ? 'grid-column:4' : `grid-column:${5 - i};grid-row:2`)).join('')}
+          ${effects.map((id, i) => this.slotHtml(researchItem(id)!, s, lab, fxPlace(i))).join('')}
           ${aims}
         </div>
         ${foot}
       </section>`;
   }
 
-  /** The gun's own card: its picture, and the node that unlocks it. */
-  private cardHtml(gun: TowerId, unlock: ResearchItem | null, s: ResearchState, lab: LabInfo): string {
-    const st: NodeState = unlock ? this.nodeState(s, lab, unlock.id) : 'done';
-    const known = st === 'done';
+  /** Whether the headquarters has brought the gun (every gun when its level is not known). */
+  private gunHere(gun: TowerId, lab: LabInfo): boolean {
+    return lab.hq === undefined || gunOpen(gun, lab.hq);
+  }
+
+  /** The gun's own card: its picture; locked, with the headquarters that brings it, until then. */
+  private cardHtml(gun: TowerId, s: ResearchState, lab: LabInfo): string {
+    const known = this.gunHere(gun, lab);
+    const st: NodeState = known ? 'done' : 'locked';
     const name = t(`tower.${gun}` as MessageKey);
-    const active = unlock ? s.active.find((a) => a.id === unlock.id) : undefined;
-    const total = unlock ? itemSeconds(unlock, this.cb.speed, this.cb.state()) : 1;
-    const fresh = unlock ? this.freshClass(unlock.id, st) : '';
-    let strip = '';
-    if (!unlock) strip = `<span class="lt-strip starter">${t('lab.starter')}</span>`;
-    else if (st === 'active' && active) strip = `<span class="lt-strip time" data-ends="${active.endsAt}" data-total="${total}">${formatDuration((active.endsAt - this.now(s)) / 1000)}</span>`;
-    else if (st === 'lab') strip = `<span class="lt-strip gate">${t('lab.labShort', { n: ROMAN[unlock.hq ?? 1]! })}</span>`;
-    else if (!known) strip = `<span class="lt-strip${st === 'go' ? ' go' : ''}${st === 'ready' && s.gold < itemCost(unlock, this.cb.state()) ? ' poor' : ''}"><span class="ico ico-gold"></span>${itemCost(unlock, this.cb.state())}</span>`;
-    const label = `${name}. ${t(`lab.state.${st}` as MessageKey)}`;
-    const attrs = unlock ? `data-lt="node" data-id="${unlock.id}"` : 'disabled';
+    const strip = known ? '' : `<span class="lt-strip gate">${t('lab.hqShort', { n: ROMAN[levelHq(gun, 1)]! })}</span>`;
+    const label = `${name}. ${known ? t('lab.gunHere') : t('lab.gunHq', { n: levelHq(gun, 1) })}`;
     return `
-      <button class="lt-card st-${st}${known ? '' : ' veiled'}${fresh}" ${attrs} aria-label="${esc(label)}">
-        ${shapeSvg(CARD, st === 'active', active?.endsAt, total, '0 0 74 84')}
+      <button class="lt-card st-${st}${known ? '' : ' veiled'}" disabled aria-label="${esc(label)}">
+        ${shapeSvg(CARD, false, undefined, 1, '0 0 74 84')}
         <span class="lt-pic" data-pic="${gun}" data-lv="${known ? this.gunLevel(gun, s) : 1}" data-w="66" data-h="54" data-z="1.45"></span>
         ${known ? '' : `<span class="lt-lock">${ICON.lock}</span>`}
-        ${known && unlock ? `<span class="lt-check">${ICON.check}</span>` : ''}
-        ${fresh ? `<span class="lt-new">${t('lab.new')}</span>` : ''}
         ${strip}
       </button>`;
   }
@@ -779,9 +771,6 @@ export class Lab {
 
   /** A small copy of a node, for the status cards and the sheet. */
   private miniHtml(item: ResearchItem, st: NodeState): string {
-    if (item.effect.kind === 'gun') {
-      return `<span class="lt-mini lt-mini-gun st-${st}"><span class="lt-pic" data-pic="${item.effect.gun}" data-lv="1" data-w="40" data-h="36"></span></span>`;
-    }
     const shape = shapeOf(item);
     return `<span class="lt-mini lt-node shape-${shape} st-${st}">${shapeSvg(SHAPE[shape], false)}<span class="lt-glyph">${glyphOf(item)}</span></span>`;
   }
@@ -886,7 +875,7 @@ export class Lab {
     };
     const s = this.cb.state();
     const lab = this.cb.lab();
-    const stateOf = (id: string): NodeState => (researchItem(id) ? this.nodeState(s, lab, id) : 'done');
+    const stateOf = (id: string): NodeState => (researchItem(id) ? this.nodeState(s, lab, id) : id in TOWERS && !this.gunHere(id as TowerId, lab) ? 'locked' : 'done');
     const cls = (from: string, to: string) => {
       const a = stateOf(from);
       const b = stateOf(to);
@@ -907,7 +896,7 @@ export class Lab {
       if (kind === 'lit') paths.push(`<path class="w-glow" d="${d}"/>`);
       paths.push(`<path class="w-${kind}" d="${d}"/>`);
     };
-    const gunKey = (set: ResearchSet) => (set.starter ? set.id : `gun.${set.id}`);
+    const gunKey = (set: ResearchSet) => set.id;
     const guns = RESEARCH_SETS.filter((set) => set.id !== 'fortress' && set.id !== 'traps');
     guns.forEach((set, i) => {
       const g = gunKey(set);

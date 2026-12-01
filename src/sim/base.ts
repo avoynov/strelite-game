@@ -1,6 +1,7 @@
 import { ENEMY_IDS, FENCE_LEVELS, gunHp, TOWER_IDS, TOWERS, type EnemyId, type TowerId } from './content';
 import { levelArcMap } from './levels';
 import type { ArcMapSpec } from './maps';
+import { stageBuildSeconds } from './stages';
 import { isTrapId, type TrapId } from './traps';
 
 /**
@@ -45,8 +46,6 @@ export interface HqLevel {
   hp: number;
   /** Guns and fences may stand this far from the headquarters' centre, in tiles. */
   radius: number;
-  /** Highest gun level (1-based) the base allows, on top of what research allows. */
-  maxGun: number;
   /** Traps the player may lay on one field. */
   traps: number;
   /** Gold and real seconds to raise it to this level (level 1 stands from the start). */
@@ -54,17 +53,24 @@ export interface HqLevel {
   seconds: number;
 }
 
+/**
+ * Eleven levels. Each brings guns and gun levels (GUN_LEVEL_HQ in research.ts)
+ * and a deeper research tree. Building times are the headquarters' share of
+ * each stage of the game (STAGE_DAYS, STAGE_SPLIT).
+ */
 export const HQ_LEVELS: readonly HqLevel[] = [
-  { hp: 1200, radius: 7, maxGun: 3, traps: 0, cost: 0, seconds: 0 },
-  { hp: 1800, radius: 9, maxGun: 3, traps: 1, cost: 600, seconds: 25 * MIN },
-  { hp: 2500, radius: 10, maxGun: 4, traps: 1, cost: 1500, seconds: 3 * HOUR },
-  { hp: 3200, radius: 11, maxGun: 4, traps: 2, cost: 2400, seconds: 6 * HOUR },
-  { hp: 3900, radius: 12, maxGun: 4, traps: 2, cost: 3500, seconds: 16 * HOUR },
-  { hp: 4600, radius: 13, maxGun: 5, traps: 3, cost: 4800, seconds: DAY },
-  { hp: 5300, radius: 14, maxGun: 5, traps: 3, cost: 6400, seconds: DAY + 8 * HOUR },
-  { hp: 5900, radius: 15, maxGun: 5, traps: 4, cost: 8200, seconds: 2 * DAY },
-  { hp: 6400, radius: 16, maxGun: 5, traps: 5, cost: 10500, seconds: 2 * DAY + 12 * HOUR },
-];
+  { hp: 1200, radius: 7, traps: 0, cost: 0 },
+  { hp: 1800, radius: 9, traps: 1, cost: 600 },
+  { hp: 2500, radius: 10, traps: 1, cost: 1500 },
+  { hp: 3200, radius: 11, traps: 2, cost: 2400 },
+  { hp: 3900, radius: 12, traps: 2, cost: 3500 },
+  { hp: 4600, radius: 13, traps: 3, cost: 4800 },
+  { hp: 5300, radius: 14, traps: 3, cost: 6400 },
+  { hp: 5900, radius: 15, traps: 4, cost: 8200 },
+  { hp: 6400, radius: 16, traps: 5, cost: 10500 },
+  { hp: 6900, radius: 17, traps: 6, cost: 13500 },
+  { hp: 7400, radius: 18, traps: 7, cost: 17000 },
+].map((l, i) => ({ ...l, seconds: stageBuildSeconds(i + 1, 'hq') }));
 
 export interface LabLevel {
   hp: number;
@@ -76,18 +82,20 @@ export interface LabLevel {
   seconds: number;
 }
 
-/** The laboratory is raised very slowly: the higher levels take days. */
+/** The laboratory is raised very slowly: the higher levels take days (its share of each stage). */
 export const LAB_LEVELS: readonly LabLevel[] = [
-  { hp: 600, slots: 1, builders: 1, cost: 0, seconds: 0 },
-  { hp: 850, slots: 1, builders: 1, cost: 600, seconds: 4 * HOUR },
-  { hp: 1100, slots: 1, builders: 2, cost: 1200, seconds: 12 * HOUR },
-  { hp: 1400, slots: 2, builders: 2, cost: 2000, seconds: DAY },
-  { hp: 1750, slots: 2, builders: 2, cost: 3000, seconds: 1.5 * DAY },
-  { hp: 2100, slots: 2, builders: 2, cost: 4200, seconds: 2 * DAY },
-  { hp: 2500, slots: 2, builders: 3, cost: 5600, seconds: 3 * DAY },
-  { hp: 2900, slots: 2, builders: 3, cost: 7200, seconds: 4 * DAY },
-  { hp: 3400, slots: 2, builders: 3, cost: 9000, seconds: 5 * DAY },
-];
+  { hp: 600, slots: 1, builders: 1, cost: 0 },
+  { hp: 850, slots: 1, builders: 1, cost: 600 },
+  { hp: 1100, slots: 1, builders: 2, cost: 1200 },
+  { hp: 1400, slots: 2, builders: 2, cost: 2000 },
+  { hp: 1750, slots: 2, builders: 2, cost: 3000 },
+  { hp: 2100, slots: 2, builders: 2, cost: 4200 },
+  { hp: 2500, slots: 2, builders: 3, cost: 5600 },
+  { hp: 2900, slots: 3, builders: 3, cost: 7200 },
+  { hp: 3400, slots: 3, builders: 3, cost: 9000 },
+  { hp: 3900, slots: 3, builders: 3, cost: 11000 },
+  { hp: 4400, slots: 3, builders: 4, cost: 13000 },
+].map((l, i) => ({ ...l, seconds: stageBuildSeconds(i + 1, 'lab') }));
 
 export interface TreasuryLevel {
   hp: number;
@@ -106,15 +114,15 @@ export const TREASURY_LEVELS: readonly TreasuryLevel[] = [
 ];
 
 /** The muster and the arsenal grow with the headquarters: their level is its level. Their health per level. */
-export const MUSTER_HP = [700, 950, 1200, 1500, 1800, 2100, 2400, 2700, 3000] as const;
-export const ARSENAL_HP = [800, 1100, 1400, 1700, 2050, 2400, 2750, 3100, 3500] as const;
+export const MUSTER_HP = [700, 950, 1200, 1500, 1800, 2100, 2400, 2700, 3000, 3300, 3600] as const;
+export const ARSENAL_HP = [800, 1100, 1400, 1700, 2050, 2400, 2750, 3100, 3500, 3900, 4300] as const;
 
 /** Buildings the player raises on their own; the muster and the arsenal follow the headquarters. */
 export type Raisable = 'hq' | 'lab' | 'treasury';
 export const RAISABLE: readonly Raisable[] = ['hq', 'lab', 'treasury'];
 export const isRaisable = (k: BuildingKind): k is Raisable => k === 'hq' || k === 'lab' || k === 'treasury';
 
-/** Highest level (0-based) of each building: the treasury has 5, the rest follow the headquarters' 9. */
+/** Highest level (0-based) of each building: the treasury has 5, the rest follow the headquarters' 11. */
 export function maxBuildingLevel(kind: BuildingKind): number {
   return kind === 'treasury' ? TREASURY_LEVELS.length - 1 : HQ_LEVELS.length - 1;
 }
@@ -150,7 +158,7 @@ export function buildingValue(kind: BuildingKind, level: number): number {
 }
 
 /** Real seconds to rebuild a destroyed building: longer the higher it was. */
-export const REBUILD_SECONDS = [10 * MIN, 45 * MIN, 2 * HOUR, 4 * HOUR, 6 * HOUR, 9 * HOUR, 12 * HOUR, 18 * HOUR, DAY] as const;
+export const REBUILD_SECONDS = [10 * MIN, 45 * MIN, 2 * HOUR, 4 * HOUR, 6 * HOUR, 9 * HOUR, 12 * HOUR, 18 * HOUR, DAY, 1.5 * DAY, 2 * DAY] as const;
 
 /**
  * Real seconds a builder takes to build a gun (to level 1) or raise it to each
@@ -159,7 +167,7 @@ export const REBUILD_SECONDS = [10 * MIN, 45 * MIN, 2 * HOUR, 4 * HOUR, 6 * HOUR
  * is the same price and the same time. Rebuilding a wrecked gun takes as long
  * as its level did.
  */
-export const GUN_JOB_SECONDS = [1 * MIN, 4 * MIN, 10 * MIN, 30 * MIN, 90 * MIN] as const;
+export const GUN_JOB_SECONDS = [1 * MIN, 4 * MIN, 10 * MIN, 30 * MIN, 90 * MIN, 3 * HOUR, 6 * HOUR] as const;
 
 export function gunJobSeconds(def: TowerId, level: number): number {
   return GUN_JOB_SECONDS[Math.min(level, GUN_JOB_SECONDS.length - 1)]! * (TOWERS[def].size >= 3 ? 1.5 : 1);

@@ -125,11 +125,49 @@ const MIX: Record<TowerId, number> = {
   zadnoper: 1.5, flasher: 0.4, rockets: 0.6, tarkan: 1.5, ricochet: 1.2, glass: 1, harpoon: 1, bees: 1.5,
 };
 
+/** Guns that help without damage of their own (stun): judged by MIX alone. */
+const SUPPORT: ReadonlySet<TowerId> = new Set(['flasher']);
+/** How far what a gun did in the waves so far may move its share of the money. */
+const WORTH_MIN = 0.25;
+const WORTH_MAX = 2.5;
+/** What each kind of gun had cost after the last spend: the damage it has dealt is measured against it. */
+const lastSpend = new WeakMap<Game, Map<TowerId, number>>();
+function noteSpend(g: Game): void {
+  const paid = new Map<TowerId, number>();
+  for (const t of g.towers) paid.set(t.def, (paid.get(t.def) ?? 0) + t.stats.invested);
+  lastSpend.set(g, paid);
+}
+
+/**
+ * How well each kind of gun has paid for itself so far: its damage per gold
+ * against the average of all guns (1 until it has stood through a wave). A
+ * sensible player watches which guns do the work and puts the money there.
+ */
+function worthOf(g: Game): (id: TowerId) => number {
+  const before = lastSpend.get(g) ?? new Map<TowerId, number>();
+  const dealt = new Map<TowerId, number>();
+  for (const t of g.towers) dealt.set(t.def, (dealt.get(t.def) ?? 0) + t.stats.dealt);
+  let sumDealt = 0;
+  let sumPaid = 0;
+  for (const [id, paid] of before) {
+    if (SUPPORT.has(id)) continue;
+    sumDealt += dealt.get(id) ?? 0;
+    sumPaid += paid;
+  }
+  const avg = sumPaid > 0 ? sumDealt / sumPaid : 0;
+  return (id) => {
+    const paid = before.get(id) ?? 0;
+    if (SUPPORT.has(id) || !paid || avg <= 0) return 1;
+    return Math.min(WORTH_MAX, Math.max(WORTH_MIN, (dealt.get(id) ?? 0) / paid / avg));
+  };
+}
+
 /**
  * A plain, sensible player: keeps its spending on each allowed gun close to
- * MIX, building the gun it is shortest of at the spot that sees most road, and
- * upgrading every other purchase once it has a few guns. `only` limits it to
- * some guns (to show that one gun alone does not win).
+ * MIX (weighted by how well each kind has done so far), building the gun it is
+ * shortest of at the spot that sees most road, and upgrading every other
+ * purchase once it has a few guns, the best-paying kinds first. `only` limits
+ * it to some guns (to show that one gun alone does not win).
  */
 /**
  * Traps: the bot lays what the headquarters allows along the middle of the
@@ -165,14 +203,16 @@ export function spend(g: Game, only?: readonly TowerId[]): void {
     // Worth it once the ring is a small part of the money (or it only needs repairs).
     if (missing * FENCE_LEVELS[0].cost * 3 <= g.money || g.fences.length) fortify(g, false);
   }
+  const worth = worthOf(g);
+  const share = (id: TowerId) => MIX[id] * worth(id);
   for (let guard = 0; guard < 60; guard++) {
     const invested = (id: TowerId) => g.towers.filter((t) => t.def === id).reduce((s, t) => s + t.stats.invested, 0);
-    const want = [...allowed].sort((a, b) => invested(a) / MIX[a] - invested(b) / MIX[b] || TOWERS[a].levels[0].cost - TOWERS[b].levels[0].cost)[0]!;
+    const want = [...allowed].sort((a, b) => invested(a) / share(a) - invested(b) / share(b) || TOWERS[a].levels[0].cost - TOWERS[b].levels[0].cost)[0]!;
     const cost = TOWERS[want].levels[0].cost;
     const upgradable = g.towers
       .map((t) => ({ t, cost: g.upgradeCost(t) }))
       .filter((u): u is { t: (typeof g.towers)[number]; cost: number } => u.cost !== null && g.canRaise(u.t))
-      .sort((a, b) => a.cost - b.cost)[0];
+      .sort((a, b) => a.cost / worth(a.t.def) - b.cost / worth(b.t.def))[0];
     // Alternate: every other purchase is an upgrade when one is affordable; with the good spots taken, only upgrades.
     const full = g.towers.length >= MAX_GUNS;
     if (full && !upgradable) break;
@@ -199,6 +239,7 @@ export function spend(g: Game, only?: readonly TowerId[]): void {
   }
   // Money left over that buys no gun goes into stronger walls (in the base: not while a builder is only busy).
   if (siege && g.fences.length && g.freeBuilders() > 0) fortify(g, true);
+  noteSpend(g);
 }
 
 export function run(g: Game, seconds: number): void {

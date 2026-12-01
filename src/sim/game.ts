@@ -1,5 +1,5 @@
 import { afterArmor, applyDamage } from './damage';
-import type { Upgrades } from './research';
+import { gunOpen, hqGunCap, levelHq, type Upgrades } from './research';
 import { BASE_ROLES, DAMAGE_GROWTH, ECONOMY, ENEMIES, FENCE_LEVELS, gunHp, PUSH_DPS, TOWERS, type Assault, type BaseRole, type EnemyDef, type EnemyId, type Targeting, type TowerDef, type TowerId, type TowerLevel } from './content';
 import { FlowField } from './flowField';
 import type { Cell } from './grid';
@@ -962,14 +962,21 @@ export class Game {
   }
 
   /**
-   * Highest gun level (1-based) research and, in base mode, the headquarters
-   * allow. The last headquarters sets no cap: levels past V (a few guns have
-   * them) are held back by research alone.
+   * Highest gun level (1-based) research and the headquarters allow: the
+   * headquarters opens each level of each gun (GUN_LEVEL_HQ), and from level IV
+   * research must have opened it too.
    */
   maxGunLevel(def: TowerId): number {
     const research = this.upgrades ? (this.upgrades.maxLevel[def] ?? Infinity) : Infinity;
-    const top = this.hq && this.hq.level >= HQ_LEVELS.length - 1;
-    return Math.min(research, this.hq && !top ? HQ_LEVELS[this.hq.level]!.maxGun : Infinity);
+    return Math.min(research, hqGunCap(def, this.hqLevelNow()), TOWERS[def].levels.length);
+  }
+
+  /** What holds a gun at its level: a higher headquarters, or research; null when nothing does (or at its top). */
+  levelGate(tower: Tower): { kind: 'hq'; hq: number } | { kind: 'lab' } | null {
+    const next = tower.level + 2;
+    if (next > TOWERS[tower.def].levels.length || this.canRaise(tower)) return null;
+    const hq = levelHq(tower.def, next);
+    return hq > this.hqLevelNow() + 1 ? { kind: 'hq', hq } : { kind: 'lab' };
   }
 
   /** Whether research (and the headquarters) allow raising the gun to its next level. */
@@ -1023,9 +1030,9 @@ export class Game {
     return { ok: true };
   }
 
-  /** Whether research has opened the gun (every gun is open when the game has no research). */
+  /** Whether the headquarters has brought the gun (and research, when the game has it, knows of it). */
   isUnlocked(def: TowerId): boolean {
-    return this.upgrades ? this.upgrades.guns.includes(def) : true;
+    return gunOpen(def, this.hqLevelNow()) && (this.upgrades ? this.upgrades.guns.includes(def) : true);
   }
 
   canBuildAt(def: TowerId, cx: number, cy: number): boolean {
@@ -1192,6 +1199,11 @@ export class Game {
 
   /** Headquarters level (0-based) that decides which traps there are and how many. */
   get trapHq(): number {
+    return this.hqLevelNow();
+  }
+
+  /** Headquarters level (0-based) the battle goes by: the base's own, or the one the game was given. */
+  hqLevelNow(): number {
     return this.base ? (this.hq?.level ?? 0) : this.hqOutside;
   }
 
@@ -2216,7 +2228,7 @@ export class Game {
     t.flashes++;
     const every = m?.bigEvery || BIG_FLASH_EVERY;
     const big = t.flashes % every === 0;
-    const cone = (def.cone ?? 0) + (m?.cone ?? 0);
+    const cone = (def.cone ?? 0) + (lvl.cone ?? 0) + (m?.cone ?? 0);
     const full = (lvl.stun ?? 0) * (m?.stun ?? 1) * (big ? 2 : 1);
     this.events.push({ type: 'flash', towerId: t.id, x: t.x, y: t.y, aim: t.aim, cone, range: lvl.range, big });
     let hitAny = false;
@@ -2406,7 +2418,7 @@ export class Game {
       case 'rear':
         return best((e) => e.remaining);
       case 'cone': {
-        const cone = (def.cone ?? 0) + (this.upgrades?.gun[t.def].cone ?? 0);
+        const cone = (def.cone ?? 0) + (this.levelOf(t).cone ?? 0) + (this.upgrades?.gun[t.def].cone ?? 0);
         return best((e) => {
           const a = Math.atan2(e.y - t.y, e.x - t.x);
           return list.filter((o) => Math.abs(angleDelta(a, Math.atan2(o.y - t.y, o.x - t.x))) <= cone).length;

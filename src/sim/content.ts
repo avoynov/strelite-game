@@ -32,6 +32,8 @@ export interface TowerLevel {
   pct?: number;
   /** Darts: how many one burst looses (the burst is followed by the `fireInterval` pause). */
   darts?: number;
+  /** Flash: radians this level adds to the cone's half-angle. */
+  cone?: number;
 }
 
 /**
@@ -175,25 +177,33 @@ export interface Assault {
 
 const deg = (d: number) => (d * Math.PI) / 180;
 
-/** Level 5 hits ×5.5 (not ×4.6), to answer the enemies that keep growing up to map 80. */
-export const DAMAGE_GROWTH = [1, 1.5, 2.2, 3.2, 5.5];
-const INTERVAL_GROWTH = [1, 0.95, 0.9, 0.85, 0.8];
-const COST_GROWTH = [1, 0.9, 1.6, 2.6, 4];
+/**
+ * Damage of each level against level 1. Level 5 hits ×5.5 (not ×4.6), to
+ * answer the enemies that keep growing. Level VI hits ×1.10 of V and fires
+ * ×0.90 as often (a faster feed); VII ×1.18 and ×0.95 of VI (a stronger charge).
+ */
+export const DAMAGE_GROWTH = [1, 1.5, 2.2, 3.2, 5.5, 5.5 * 1.1, 5.5 * 1.1 * 1.18];
+const INTERVAL_GROWTH = [1, 0.95, 0.9, 0.85, 0.8, 0.8 * 0.9, 0.8 * 0.9 * 0.95];
+/** Cost to build (I) or to raise a gun into each level, against level 1. */
+const COST_GROWTH = [1, 0.9, 1.6, 2.6, 4, 5.7, 7.9];
+/** Levels VI and VII reach +0.5 tile each, whatever the gun's own step. */
+const DEEP_RANGE_STEP = 0.5;
 
-/** Five levels from the level-1 numbers: more damage, a little faster and further. */
+/** Seven levels from the level-1 numbers: more damage, a little faster and further. */
 function levels(l1: TowerLevel, rangeStep = 0.5): [TowerLevel, ...TowerLevel[]] {
   const [first, ...rest] = DAMAGE_GROWTH.map((k, i): TowerLevel => ({
     ...l1,
     cost: Math.round((l1.cost * COST_GROWTH[i]!) / 5) * 5,
     damage: Math.round(l1.damage * k * 10) / 10,
-    fireInterval: Math.round(l1.fireInterval * INTERVAL_GROWTH[i]! * 100) / 100,
-    range: l1.range + rangeStep * i,
+    // Levels VI and VII to the thousandth, so the fastest guns still gain.
+    fireInterval: Math.round(l1.fireInterval * INTERVAL_GROWTH[i]! * (i > 4 ? 1000 : 100)) / (i > 4 ? 1000 : 100),
+    range: l1.range + rangeStep * Math.min(i, 4) + DEEP_RANGE_STEP * Math.max(0, i - 4),
     ...(l1.splash ? { splash: Math.round((l1.splash + 0.1 * i) * 100) / 100 } : {}),
   }));
   return [first!, ...rest];
 }
 
-/** Five levels with some numbers set per level instead of grown (`per[i]` overrides level i+1). */
+/** Seven levels with some numbers set per level instead of grown (`per[i]` overrides level i+1). */
 function levelsWith(l1: TowerLevel, per: ReadonlyArray<Partial<TowerLevel>>, rangeStep = 0.5): [TowerLevel, ...TowerLevel[]] {
   const ls = levels(l1, rangeStep);
   const [first, ...rest] = ls.map((l, i) => ({ ...l, ...(per[i] ?? {}) }));
@@ -307,7 +317,16 @@ export const TOWERS = {
     pierce: 0,
     hitsAir: true,
     cone: deg(30),
-    levels: levelsWith({ cost: 110, damage: 0, fireInterval: 4, range: 4.5, projectileSpeed: 0, stun: 0.8 }, [{}, { stun: 1, fireInterval: 3.8 }, { stun: 1.2, fireInterval: 3.6 }, { stun: 1.4, fireInterval: 3.4 }, { stun: 1.6, fireInterval: 3.2 }]),
+    // VI and VII: the stun ×1.15 and ×1.3 of V, the cone 5° and 10° wider.
+    levels: levelsWith({ cost: 110, damage: 0, fireInterval: 4, range: 4.5, projectileSpeed: 0, stun: 0.8 }, [
+      {},
+      { stun: 1, fireInterval: 3.8 },
+      { stun: 1.2, fireInterval: 3.6 },
+      { stun: 1.4, fireInterval: 3.4 },
+      { stun: 1.6, fireInterval: 3.2 },
+      { stun: 1.84, cone: deg(5) },
+      { stun: 2.08, cone: deg(10) },
+    ]),
   },
   /** Ракети: a barrel of fireworks for the air; the rockets wobble, then burst among the flyers. */
   rockets: {
@@ -343,7 +362,7 @@ export const TOWERS = {
     hitsAir: false,
     bounceReach: 3,
     bounceLoss: 0.15,
-    levels: levelsWith({ cost: 230, damage: 140, fireInterval: 3.2, range: 4.5, projectileSpeed: 12, bounces: 2 }, [{}, { bounces: 2 }, { bounces: 3 }, { bounces: 3 }, { bounces: 4 }]),
+    levels: levelsWith({ cost: 230, damage: 140, fireInterval: 3.2, range: 4.5, projectileSpeed: 12, bounces: 2 }, [{}, { bounces: 2 }, { bounces: 3 }, { bounces: 3 }, { bounces: 4 }, { bounces: 5 }, { bounces: 6 }]),
   },
   /** Дяволско стъкло: sunlight through a lens; it burns a share of the health its target has now, through any armour. */
   glass: {
@@ -357,7 +376,7 @@ export const TOWERS = {
     focus: 0.5,
     retarget: 10,
     plateau: 15,
-    levels: levelsWith({ cost: 260, damage: 0, fireInterval: 0.5, range: 5.5, projectileSpeed: 0, pct: 0.04 }, [{}, { pct: 0.05 }, { pct: 0.06 }, { pct: 0.07 }, { pct: 0.08 }]),
+    levels: levelsWith({ cost: 260, damage: 0, fireInterval: 0.5, range: 5.5, projectileSpeed: 0, pct: 0.04 }, [{}, { pct: 0.05 }, { pct: 0.06 }, { pct: 0.07 }, { pct: 0.08 }, { pct: 0.09 }, { pct: 0.1 }]),
   },
   /** Душевадица: a whaling harpoon; each hit tears a share of the target's full health, through any armour. */
   harpoon: {
@@ -368,12 +387,15 @@ export const TOWERS = {
     targeting: 'biggest',
     pierce: 1,
     hitsAir: true,
-    // Two levels past the usual five (VI and VII, after the last headquarters).
-    levels: [
-      ...levelsWith({ cost: 280, damage: 0, fireInterval: 3.5, range: 7.5, projectileSpeed: 16, pct: 0.06 }, [{}, { pct: 0.07 }, { pct: 0.08 }, { pct: 0.09 }, { pct: 0.1 }]),
-      { cost: 1600, damage: 0, fireInterval: 2.6, range: 10, projectileSpeed: 16, pct: 0.115 },
-      { cost: 2200, damage: 0, fireInterval: 2.4, range: 10.5, projectileSpeed: 17, pct: 0.13 },
-    ],
+    levels: levelsWith({ cost: 280, damage: 0, fireInterval: 3.5, range: 7.5, projectileSpeed: 16, pct: 0.06 }, [
+      {},
+      { pct: 0.07 },
+      { pct: 0.08 },
+      { pct: 0.09 },
+      { pct: 0.1 },
+      { cost: 1600, fireInterval: 2.6, pct: 0.115 },
+      { cost: 2200, fireInterval: 2.4, projectileSpeed: 17, pct: 0.13 },
+    ]),
   },
   /** Стоманени пчели: a burst of whistling darts, each on an enemy nobody else will kill first. */
   bees: {
@@ -384,7 +406,7 @@ export const TOWERS = {
     targeting: 'swarm',
     pierce: 0.25,
     hitsAir: true,
-    levels: levelsWith({ cost: 340, damage: 30, fireInterval: 3.5, range: 9.5, projectileSpeed: 13, darts: 12 }, [{}, { darts: 13 }, { darts: 14 }, { darts: 16 }, { darts: 18 }]),
+    levels: levelsWith({ cost: 340, damage: 30, fireInterval: 3.5, range: 9.5, projectileSpeed: 13, darts: 12 }, [{}, { darts: 13 }, { darts: 14 }, { darts: 16 }, { darts: 18 }, { darts: 20 }, { darts: 22 }]),
   },
 } as const satisfies Record<string, TowerDef>;
 
@@ -401,7 +423,7 @@ export const ENEMIES = {
   apc: { id: 'apc', baseHp: 300, armor: 7, speed: 1.1, leakDamage: 3, radius: 0.95, baseReward: 8, machine: true, dropsOnDeath: { enemy: 'infantry', count: 4 }, unlockLevel: 2, assault: { kind: 'ram', damage: 30, interval: 2, range: 0.4 }, detour: 4 },
   tank: { id: 'tank', baseHp: 800, armor: 14, speed: 0.6, leakDamage: 5, radius: 0.8, baseReward: 14, unlockLevel: 4, machine: true, assault: { kind: 'shoot', damage: 25, interval: 2.5, range: 3.5 }, detour: 3 },
   fortress: { id: 'fortress', baseHp: 5000, armor: 22, speed: 0.35, leakDamage: 10, radius: 1.85, baseReward: 80, unlockLevel: 5, boss: true, machine: true, assault: { kind: 'shoot', damage: 60, interval: 3, range: 4 }, detour: 1 },
-  // The new eight, one per act from II: they join the waves on these map levels (see waveOfStrength).
+  // The new eight, one per headquarters from II: they join the waves on the first map that needs it (see waveOfStrength).
   /** Repair wagon: follows the armour and mends it; never drives faster than the machine ahead. */
   wagon: { id: 'wagon', baseHp: 160, armor: 4, speed: 1.0, leakDamage: 2, radius: 0.73, baseReward: 5, unlockLevel: 10, machine: true, heal: { share: 0.02, every: 2, reach: 2 } },
   /** Riders: fast packs on horseback. */
@@ -409,14 +431,14 @@ export const ENEMIES = {
   /** Gliders: flocks of light flyers; in the base they land and let a soldier out. */
   glider: { id: 'glider', baseHp: 35, armor: 0, speed: 2.3, leakDamage: 1, radius: 0.69, baseReward: 2, air: true, unlockLevel: 23, lands: 'infantry' },
   /** Armoured car: fast, with a machine gun it fires on the move. */
-  armorcar: { id: 'armorcar', baseHp: 200, armor: 5, speed: 1.7, leakDamage: 2, radius: 0.64, baseReward: 10, unlockLevel: 31, machine: true, assault: { kind: 'shoot', damage: 4, interval: 0.5, range: 3 }, detour: 4 },
+  armorcar: { id: 'armorcar', baseHp: 200, armor: 5, speed: 1.7, leakDamage: 2, radius: 0.64, baseReward: 10, unlockLevel: 33, machine: true, assault: { kind: 'shoot', damage: 4, interval: 0.5, range: 3 }, detour: 4 },
   /** Sappers: slow soldiers who disarm traps and lay charges at fences. */
-  sapper: { id: 'sapper', baseHp: 40, armor: 3, speed: 0.8, leakDamage: 1, radius: 0.3, baseReward: 1, unlockLevel: 40, disarm: 1.5, assault: { kind: 'shoot', damage: 12, interval: 1.5, range: 0.6 }, detour: 8 },
+  sapper: { id: 'sapper', baseHp: 40, armor: 3, speed: 0.8, leakDamage: 1, radius: 0.3, baseReward: 1, unlockLevel: 50, disarm: 1.5, assault: { kind: 'shoot', damage: 12, interval: 1.5, range: 0.6 }, detour: 8 },
   /** Shield-bearer: a slow wall on wheels; what follows close behind it is armoured too and keeps behind it. */
-  shield: { id: 'shield', baseHp: 700, armor: 18, speed: 0.5, leakDamage: 4, radius: 0.8, baseReward: 18, unlockLevel: 51, machine: true, aura: { armor: 6, reach: 1.5 }, assault: { kind: 'ram', damage: 40, interval: 2.5, range: 0.4 }, detour: 3 },
+  shield: { id: 'shield', baseHp: 700, armor: 18, speed: 0.5, leakDamage: 4, radius: 0.8, baseReward: 18, unlockLevel: 76, machine: true, aura: { armor: 6, reach: 1.5 }, assault: { kind: 'ram', damage: 40, interval: 2.5, range: 0.4 }, detour: 3 },
   /** Flying boat: a slow armoured flyer that bombs what is under it. */
-  boat: { id: 'boat', baseHp: 1000, armor: 12, speed: 0.45, leakDamage: 5, radius: 1.8, baseReward: 20, air: true, unlockLevel: 64 },
-  /** Dreadnought: the last boss, from map 80; lets out an escort as it breaks up; pits and leg traps do nothing to it. */
+  boat: { id: 'boat', baseHp: 1000, armor: 12, speed: 0.45, leakDamage: 5, radius: 1.8, baseReward: 20, air: true, unlockLevel: 112 },
+  /** Dreadnought: the last boss, from map 159; lets out an escort as it breaks up; pits and leg traps do nothing to it. */
   dreadnought: {
     id: 'dreadnought',
     baseHp: 12000,
@@ -425,7 +447,7 @@ export const ENEMIES = {
     leakDamage: 20,
     radius: 2.0,
     baseReward: 150,
-    unlockLevel: 80,
+    unlockLevel: 159,
     boss: true,
     trapProof: true,
     machine: true,

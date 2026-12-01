@@ -30,7 +30,7 @@ import { waveSpec, type WaveSpec } from '../src/sim/waves';
 import { Campaign } from './helpers/baseBot';
 import { upTo } from './helpers/stages';
 import { TOWER_IDS } from '../src/sim/content';
-import { RESEARCH, upgrades } from '../src/sim/research';
+import { hqGunCap, RESEARCH, upgrades } from '../src/sim/research';
 import { baseTakings, hqThreat } from '../src/sim/base';
 import { attackStrength, defenceStrength } from '../src/sim/strength';
 
@@ -275,17 +275,18 @@ describe('the base', () => {
     // The muster and the arsenal grow with it.
     expect(b.buildings.muster.level).toBe(1);
     expect(b.buildings.arsenal.level).toBe(1);
-    // The headquarters caps gun levels on top of research.
+    // The headquarters caps gun levels on top of research: the third brings the crossbow's level IV.
     const g3 = baseGame(1e6, undefined, { ...b, buildings: { ...b.buildings, hq: { level: 2, hp: HQ_LEVELS[2]!.hp } } }).g;
-    expect(g3.maxGunLevel('crossbow')).toBe(HQ_LEVELS[2]!.maxGun);
+    expect(g3.maxGunLevel('crossbow')).toBe(4);
+    expect(g3.maxGunLevel('scorpion')).toBe(2);
     // Laboratory level 3: two builders.
     b = { ...b, buildings: { ...b.buildings, lab: { level: 2, hp: LAB_LEVELS[2]!.hp } } };
     expect(builders(b)).toBe(2);
     // The laboratory is slow: its top levels take days.
     expect(LAB_LEVELS[8]!.seconds).toBeGreaterThanOrEqual(3 * 24 * 3600);
-    // Nine levels each; the laboratory's timings are its own, not the headquarters'.
-    expect(HQ_LEVELS).toHaveLength(9);
-    expect(LAB_LEVELS).toHaveLength(9);
+    // Eleven levels each; the laboratory's timings are its own, not the headquarters'.
+    expect(HQ_LEVELS).toHaveLength(11);
+    expect(LAB_LEVELS).toHaveLength(11);
     expect(LAB_LEVELS.map((l) => l.seconds)).not.toEqual(HQ_LEVELS.map((l) => l.seconds));
     // Destroyed, it keeps its level and is rebuilt in a time that grows with it.
     b = { ...b, buildings: { ...b.buildings, lab: { level: 2, hp: 0 } } };
@@ -405,16 +406,23 @@ describe('balance at the base', () => {
   }, SLOW);
 });
 
-describe('gun levels past V', () => {
-  it('only the last headquarters lets the harpoon go past level V (research still has the last word)', () => {
+describe('gun levels by headquarters', () => {
+  it('each headquarters opens the levels its table gives (research still has the last word)', () => {
     const all = upgrades(RESEARCH.map((r) => r.id), TOWER_IDS);
     const at = (hq: number) => {
       const b = newBase();
       const state = { ...b, buildings: { ...b.buildings, hq: { level: hq, hp: HQ_LEVELS[hq]!.hp } } };
       return new Game(buildArcMap(BASE_MAP, 'siege'), { level: 1, upgrades: all, base: { state, wallet: { gold: 0 }, now: () => 0 } });
     };
-    expect(at(7).maxGunLevel('harpoon')).toBe(5);
-    expect(at(8).maxGunLevel('harpoon')).toBe(7);
-    expect(at(8).maxGunLevel('bees')).toBe(5);
+    for (let hq = 0; hq < HQ_LEVELS.length; hq++) for (const id of TOWER_IDS) expect(at(hq).maxGunLevel(id), `${id} at ${hq + 1}`).toBe(hqGunCap(id, hq));
+    expect(at(7).maxGunLevel('crossbow')).toBe(6);
+    expect(at(8).maxGunLevel('crossbow')).toBe(7);
+    expect(at(8).maxGunLevel('harpoon')).toBe(3);
+    expect(at(10).maxGunLevel('bees')).toBe(7);
+    // Without the research, only levels I–III.
+    const b = newBase();
+    const state = { ...b, buildings: { ...b.buildings, hq: { level: 10, hp: HQ_LEVELS[10]!.hp } } };
+    const bare = new Game(buildArcMap(BASE_MAP, 'siege'), { level: 1, upgrades: upgrades([], TOWER_IDS), base: { state, wallet: { gold: 0 }, now: () => 0 } });
+    expect(bare.maxGunLevel('bees')).toBe(3);
   });
 });
