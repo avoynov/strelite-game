@@ -50,12 +50,27 @@ def _target(name):
 
 # ---------------------------------------------------------------------------
 # body shape
-def morph(ancestry=None, muscle=0.5, weight=0.5, height=0.5, proportions=1.0):
+def morph(ancestry=None, muscle=0.5, weight=0.5, height=0.5, proportions=1.0, sex="male"):
     """Vertices of the morphed base mesh, in MakeHuman units (decimetres, y up, z front).
     ancestry: weights of african/asian/caucasian (sum 1); muscle, weight, height in 0..1
-    (0.5 = average)."""
+    (0.5 = average). sex "female" uses the female targets (caucasian ancestry, weight and
+    lower height only: those are the female targets we carry)."""
     b = _base()
     v = b["verts"].astype(np.float64).copy()
+    if sex == "female":
+        i, d = _target("caucasian-female-young")
+        v[i] += d
+        wt = (weight - 0.5) * 2.0
+        if wt < 0:
+            i, d = _target("universal-female-young-averagemuscle-minweight")
+            v[i] += -wt * d
+        if height < 0.5:
+            i, d = _target("female-young-averagemuscle-averageweight-minheight")
+            v[i] += (0.5 - height) * 2.0 * d
+        if proportions:
+            i, d = _target("female-young-averagemuscle-averageweight-idealproportions")
+            v[i] += proportions * d
+        return v
     anc = ancestry or {"caucasian": 1.0}
     tot = sum(anc.values())
     for a, w in anc.items():

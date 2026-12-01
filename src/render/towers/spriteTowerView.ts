@@ -198,6 +198,12 @@ export class SpriteTowerView implements TowerView {
   private readonly base = new Sprite();
   private readonly gun = new Sprite();
   private readonly flash = new Graphics();
+  /** The idle clip playing over the gun (steel bees), if any. */
+  private readonly idle = new Sprite();
+  private idleWait = 0;
+  private idleClip = -1;
+  private idleNext = -1;
+  private idleAge = 0;
   private lv: TowerArtLevel;
   private level: number;
   private frame = 0;
@@ -221,7 +227,8 @@ export class SpriteTowerView implements TowerView {
     this.base.anchor.set(0.5);
     this.gun.anchor.set(0.5);
     this.flash.visible = false;
-    this.node.addChild(this.base, this.gun, this.flash);
+    this.idle.visible = false;
+    this.node.addChild(this.base, this.gun, this.idle, this.flash);
     this.node.scale.set(spriteScale(TILE_W, metresPerTile, art.manifest.pxPerMetre['@1x']));
     this.level = spec.level;
     this.lv = art.level(spec.tower, spec.level)!;
@@ -247,6 +254,7 @@ export class SpriteTowerView implements TowerView {
     if (level === this.level) return;
     this.level = level;
     this.lv = this.art.level(this.spec.tower, level)!;
+    this.stopIdle();
     this.refresh();
   }
 
@@ -293,6 +301,7 @@ export class SpriteTowerView implements TowerView {
   }
 
   update(dt: number): void {
+    this.stepIdle(dt);
     if (this.fireAge !== Infinity) {
       this.fireAge += dt;
       this.showGun();
@@ -313,6 +322,57 @@ export class SpriteTowerView implements TowerView {
       const d = (-RECOIL_M * kick * this.art.manifest.pxPerMetre['@1x']) / Math.SQRT2;
       this.gun.position.set((Math.cos(a) - Math.sin(a)) * d, ((Math.cos(a) + Math.sin(a)) * d) / 2);
     }
+  }
+
+  private stopIdle(): void {
+    this.idleClip = -1;
+    this.idleNext = -1;
+    this.idle.visible = false;
+  }
+
+  /**
+   * Idle clips: every so often (start to start) play one clip once over the
+   * gun. The next clip's sheet starts loading as soon as it is chosen; one
+   * whose sheet is not in yet waits for it rather than playing late frames.
+   */
+  private stepIdle(dt: number): void {
+    const idle = this.lv.idle;
+    if (!idle?.clips.length || this.wreck) {
+      if (this.idle.visible) this.idle.visible = false;
+      return;
+    }
+    const frameOf = (i: number, n: number) => {
+      const clip = idle.clips[i]!;
+      return this.art.sheetTexture(clip.sheet, clip.names.replace('FF', String(n).padStart(2, '0')));
+    };
+    const wait = () => idle.everyS[0] + Math.random() * (idle.everyS[1] - idle.everyS[0]);
+    const pick = (after: number) => (idle.play === 'random' ? Math.floor(Math.random() * idle.clips.length) : (after + 1) % idle.clips.length);
+    if (this.idleNext < 0) {
+      // First time at this level: a random start, so guns built together do not play in step.
+      this.idleNext = pick(idle.clips.length - 1);
+      this.idleWait = wait();
+      frameOf(this.idleNext, 0);
+    }
+    this.idleWait -= dt;
+    if (this.idleClip >= 0) {
+      const n = Math.floor(this.idleAge * idle.fps);
+      this.idleAge += dt;
+      const tex = n < idle.clips[this.idleClip]!.frames ? frameOf(this.idleClip, n) : undefined;
+      if (tex) {
+        this.idle.texture = tex;
+        this.idle.anchor.set(tex.defaultAnchor?.x ?? 0.5, tex.defaultAnchor?.y ?? 0.5);
+        this.idle.visible = true;
+        return;
+      }
+      this.idleClip = -1;
+      this.idle.visible = false;
+    }
+    if (this.idleWait > 0 || !frameOf(this.idleNext, 0)) return;
+    this.idleClip = this.idleNext;
+    this.idleAge = 0;
+    this.idleWait = wait();
+    this.idleNext = pick(this.idleClip);
+    frameOf(this.idleNext, 0);
   }
 
   /** Barrel direction of the current aim frame, in radians (same convention as setAim). */

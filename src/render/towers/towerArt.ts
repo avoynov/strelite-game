@@ -24,6 +24,21 @@ export interface TowerArtLevel {
   fire?: TowerFireArt;
   /** Siege mode: the gun destroyed, one frame drawn alone (no aim layer), anchored like `base`. */
   states?: { wreck?: { sheet: string; frame: string } };
+  /** Little clips played now and then while the gun stands (steel bees), drawn over it. */
+  idle?: TowerIdleArt;
+}
+
+/**
+ * Idle clips: every `everyS` seconds (a random time in the range, start to
+ * start) one clip plays once at `fps`, a random one (`random`) or the next in
+ * turn (`inTurn`). Each clip is its own sheet, frames `names` with `FF` the
+ * two-digit frame; the frames hold only what moves and share the base's anchor.
+ */
+export interface TowerIdleArt {
+  fps: number;
+  everyS: [number, number];
+  play: 'random' | 'inTurn';
+  clips: { id: string; sheet: string; frames: number; names: string }[];
 }
 
 /**
@@ -225,6 +240,24 @@ export interface TowerArtManifest {
   effects?: Record<string, EffectArtDef>;
   /** Siege mode fences by material (wood, stone, steel). */
   fences?: Record<string, FenceArtDef>;
+  /** Traps by id (mine, pit, leg, tar). */
+  traps?: Record<string, TrapArtDef>;
+}
+
+/**
+ * A trap: `armed[i]` is its look at trap level i+1, `spent` after it has gone
+ * off, and (tar) `pool` the tar on the ground, without soil so it can be
+ * stretched over its patch. Static frames anchored at the trap's centre.
+ */
+export interface TrapArtDef {
+  name?: { bg: string; en: string };
+  sheet: string;
+  armed: string[];
+  spent: string;
+  pool?: string;
+  /** Metres across each frame (its `sourceSize`), drawn at the towers' `pxPerMetre`. */
+  frameM?: number;
+  footprintM?: number;
 }
 
 /**

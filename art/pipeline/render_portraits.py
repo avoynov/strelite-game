@@ -17,18 +17,19 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
 
 from strelite_art import materials, materials_photoreal, scene as stage  # noqa: E402
 
 # Metres across the square render: room for the barrel in every heading plus its shadow.
 FRAME_M = {"howitzer": 17.0, "zis3": 12.0, "ballista": 8.0, "scorpion": 9.0, "greekfire": 8.0,
-           "trebuchet": 22.0, "railgun": 11.0}
+           "trebuchet": 22.0, "railgun": 11.0, "harpoon": 8.0}
 
 
 def render(model_name, level, a):
     model = importlib.import_module(f"strelite_art.models.{model_name}")
     materials.clear_cache()
-    frame_m = a.frame or FRAME_M.get(model_name, model.SPRITE_FRAME_M)
+    frame_m = a.frame or FRAME_M.get(model_name) or getattr(model, "SPRITE_FRAME_M", None) or model.FRAME_M
     size = int(round(frame_m * a.ppm / 2)) * 2
     scene = stage.build_stage("photoreal", size, a.samples, frame_m=frame_m, ground="patch",
                               target_z=0.0, projection="ortho", catcher_hole=0.0)
@@ -42,6 +43,18 @@ def render(model_name, level, a):
         o = stack.pop()
         gun.add(o)
         stack.extend(o.children)
+    # A gun with nothing on its turret (bees: nothing turns) is shown whole.
+    if not any(o.type in {"MESH", "CURVE"} for o in gun):
+        gun = set(scene.objects)
+    # A gun on a tall tower (harpoon) is lowered so its foot sits on the ground, like the others.
+    bpy.context.view_layer.update()
+    zs = [(o.matrix_world @ Vector(c)).z for o in gun if o.type == "MESH" and not o.is_shadow_catcher
+          for c in o.bound_box]
+    if zs and min(zs) > 1.0:
+        root = turret
+        while root.parent:
+            root = root.parent
+        root.location.z -= min(zs)
     # Hide the static kit (sandbags, slab, crates, nets): only the gun stays.
     for o in scene.objects:
         if o.type in {"MESH", "CURVE"} and o not in gun and not o.is_shadow_catcher:

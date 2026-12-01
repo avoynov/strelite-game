@@ -26,7 +26,7 @@ from ..geo import Kit
 from . import building as bd
 from . import defender
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7, 8, 9)            # 6-9 in lab_hi.py
 TILES = 2
 FOOTPRINT_M = 4.0
 SPRITE_WH_M = (15.0, 19.0)
@@ -39,7 +39,11 @@ def build(style, level=1):
     root = k.empty("lab")
     mp.set_reference(root)
     rnd = bd.rnd_for(500 + level)
-    {1: _l1, 2: _l2, 3: _l3, 4: _l4, 5: _l5}[level](k, root, rnd)
+    if level >= 6:
+        from . import lab_hi
+        lab_hi.build_level(k, root, rnd, level)
+    else:
+        {1: _l1, 2: _l2, 3: _l3, 4: _l4, 5: _l5}[level](k, root, rnd)
     return root, root
 
 

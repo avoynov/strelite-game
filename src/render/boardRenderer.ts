@@ -147,6 +147,9 @@ export class BoardRenderer {
   private overlayKey = '';
   /** Traps and tar patches, on the ground under everything that stands. */
   private readonly trapLayer = new Graphics();
+  /** Rendered traps (and tar pools) over the drawn stand-ins, by trap id. */
+  private readonly trapArt = new Container();
+  private readonly trapSprites = new Map<number, { trap: Sprite; pool: Sprite | null }>();
   private groundSprite: TilingSprite | null = null;
   private groundDensity: Density = 1;
   private roadTexture: Texture | null = null;
@@ -163,7 +166,7 @@ export class BoardRenderer {
     private readonly artUrl: string,
   ) {
     this.objects.sortableChildren = true;
-    this.world.addChild(this.groundLayer, this.map, this.overlay, this.trapLayer, this.objects, this.shots, this.rounds);
+    this.world.addChild(this.groundLayer, this.map, this.overlay, this.trapLayer, this.trapArt, this.objects, this.shots, this.rounds);
     this.root.addChild(this.world, this.floats);
     this.bounds = this.mapBounds();
     this.offArt = art?.onChange(() => void this.loadGround());
@@ -865,22 +868,71 @@ export class BoardRenderer {
   }
 
   /** Traps: stand-in drawings until they have art; a spent one is faded; tar shows its patch (alight when burning). */
+  /**
+   * The rendered picture of a trap, and of its tar pool, when the art has them:
+   * the look of its research level, or the spent one. False while the art is
+   * missing or loading, so the caller draws the stand-in.
+   */
+  private drawTrapArt(tr: Game['traps'][number], seen: Set<number>): { trap: boolean; pool: boolean } {
+    const def = this.art?.manifest.traps?.[tr.kind];
+    if (!def || !this.art) return { trap: false, pool: false };
+    const level = Math.min(this.game.trapLevel(tr.kind), def.armed.length);
+    const tex = this.art.sheetTexture(def.sheet, tr.armed ? def.armed[level - 1]! : def.spent);
+    const poolTex = tr.patch > 0 && def.pool ? this.art.sheetTexture(def.sheet, def.pool) : undefined;
+    if (!tex) return { trap: false, pool: false };
+    seen.add(tr.id);
+    let views = this.trapSprites.get(tr.id);
+    if (!views) {
+      views = { trap: new Sprite(), pool: null };
+      this.trapArt.addChild(views.trap);
+      this.trapSprites.set(tr.id, views);
+    }
+    const x = isoX(tr.x, tr.y);
+    const y = isoY(tr.x, tr.y);
+    if (poolTex) {
+      if (!views.pool) {
+        views.pool = new Sprite();
+        this.trapArt.addChildAt(views.pool, 0);
+      }
+      const pool = views.pool;
+      pool.texture = poolTex;
+      pool.anchor.set(poolTex.defaultAnchor?.x ?? 0.5, poolTex.defaultAnchor?.y ?? 0.5);
+      // The frame spans frameM metres; the patch spreads to its radius (in tiles) as it grows.
+      const across = 2 * (TRAPS.tar.radius ?? 1) * Math.min(1, 0.4 + tr.patch) * METRES_PER_TILE;
+      pool.scale.set(this.artScale() * (across / (def.frameM ?? across)));
+      pool.position.set(x, y);
+      pool.tint = tr.burning > 0 ? 0xffb070 : 0xffffff;
+      pool.visible = true;
+    } else if (views.pool) views.pool.visible = false;
+    const s = views.trap;
+    s.texture = tex;
+    s.anchor.set(tex.defaultAnchor?.x ?? 0.5, tex.defaultAnchor?.y ?? 0.5);
+    s.scale.set(this.artScale());
+    s.position.set(x, y);
+    // A spent barrel has spilled: its pool stands for it.
+    s.visible = tr.armed || tr.kind !== 'tar' || tr.patch <= 0 || !poolTex;
+    return { trap: true, pool: !!poolTex };
+  }
+
   private drawTraps(): void {
     const g = this.trapLayer;
     g.clear();
+    const seen = new Set<number>();
     for (const tr of this.game.traps) {
       const x = isoX(tr.x, tr.y);
       const y = isoY(tr.x, tr.y);
       const a = tr.armed ? 1 : 0.45;
+      const art = this.drawTrapArt(tr, seen);
       if (tr.patch > 0) {
         const rx = (((TRAPS.tar.radius ?? 1) * TILE_W) / Math.SQRT2) * Math.min(1, 0.4 + tr.patch);
-        g.ellipse(x, y, rx, rx / 2).fill({ color: 0x15110c, alpha: 0.7 });
+        if (!art.pool) g.ellipse(x, y, rx, rx / 2).fill({ color: 0x15110c, alpha: 0.7 });
         if (tr.burning > 0) {
           const f = 0.8 + 0.2 * Math.sin(this.game.time * 25 + tr.id);
           g.ellipse(x, y - 2, rx * 0.85 * f, (rx / 2) * 0.85 * f).fill({ color: 0xff7a22, alpha: 0.45 });
           g.ellipse(x, y - 3, rx * 0.5 * f, (rx / 4) * f).fill({ color: 0xffd060, alpha: 0.5 });
         }
       }
+      if (art.trap) continue;
       switch (tr.kind) {
         case 'mine':
           g.ellipse(x, y, 9, 4.5).fill({ color: 0x3a3a30, alpha: a }).stroke({ width: 1, color: 0x1c1c16, alpha: a });
@@ -902,6 +954,12 @@ export class BoardRenderer {
           } else if (tr.patch <= 0) g.ellipse(x, y, 8, 4).fill({ color: 0x15110c, alpha: 0.35 });
           break;
       }
+    }
+    for (const [id, views] of this.trapSprites) {
+      if (seen.has(id)) continue;
+      views.trap.destroy();
+      views.pool?.destroy();
+      this.trapSprites.delete(id);
     }
   }
 

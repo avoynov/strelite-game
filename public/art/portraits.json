@@ -715,6 +715,663 @@
      ]
     }
    ]
+  },
+  "flasher": {
+   "levels": [
+    {
+     "level": 1,
+     "image": "portraits/flasher_L1.webp",
+     "cell": [
+      83,
+      97
+     ],
+     "cols": 4,
+     "size": [
+      332,
+      776
+     ],
+     "anchor": [
+      41.0,
+      97.0
+     ]
+    },
+    {
+     "level": 2,
+     "image": "portraits/flasher_L2.webp",
+     "cell": [
+      95,
+      104
+     ],
+     "cols": 4,
+     "size": [
+      380,
+      832
+     ],
+     "anchor": [
+      47.0,
+      110.0
+     ]
+    },
+    {
+     "level": 3,
+     "image": "portraits/flasher_L3.webp",
+     "cell": [
+      99,
+      129
+     ],
+     "cols": 4,
+     "size": [
+      396,
+      1032
+     ],
+     "anchor": [
+      50.0,
+      131.0
+     ]
+    },
+    {
+     "level": 4,
+     "image": "portraits/flasher_L4.webp",
+     "cell": [
+      104,
+      138
+     ],
+     "cols": 4,
+     "size": [
+      416,
+      1104
+     ],
+     "anchor": [
+      52.0,
+      141.0
+     ]
+    },
+    {
+     "level": 5,
+     "image": "portraits/flasher_L5.webp",
+     "cell": [
+      124,
+      140
+     ],
+     "cols": 4,
+     "size": [
+      496,
+      1120
+     ],
+     "anchor": [
+      62.0,
+      138.0
+     ]
+    }
+   ]
+  },
+  "glass": {
+   "levels": [
+    {
+     "level": 1,
+     "image": "portraits/glass_L1.webp",
+     "cell": [
+      170,
+      176
+     ],
+     "cols": 4,
+     "size": [
+      680,
+      1408
+     ],
+     "anchor": [
+      85.0,
+      264.0
+     ]
+    },
+    {
+     "level": 2,
+     "image": "portraits/glass_L2.webp",
+     "cell": [
+      212,
+      175
+     ],
+     "cols": 4,
+     "size": [
+      848,
+      1400
+     ],
+     "anchor": [
+      106.0,
+      264.0
+     ]
+    },
+    {
+     "level": 3,
+     "image": "portraits/glass_L3.webp",
+     "cell": [
+      226,
+      163
+     ],
+     "cols": 4,
+     "size": [
+      904,
+      1304
+     ],
+     "anchor": [
+      113.0,
+      264.0
+     ]
+    },
+    {
+     "level": 4,
+     "image": "portraits/glass_L4.webp",
+     "cell": [
+      137,
+      139
+     ],
+     "cols": 4,
+     "size": [
+      548,
+      1112
+     ],
+     "anchor": [
+      68.0,
+      264.0
+     ]
+    },
+    {
+     "level": 5,
+     "image": "portraits/glass_L5.webp",
+     "cell": [
+      145,
+      128
+     ],
+     "cols": 4,
+     "size": [
+      580,
+      1024
+     ],
+     "anchor": [
+      72.0,
+      264.0
+     ]
+    }
+   ]
+  },
+  "ricochet": {
+   "levels": [
+    {
+     "level": 1,
+     "image": "portraits/ricochet_L1.webp",
+     "cell": [
+      138,
+      95
+     ],
+     "cols": 4,
+     "size": [
+      552,
+      760
+     ],
+     "anchor": [
+      69.0,
+      171.0
+     ]
+    },
+    {
+     "level": 2,
+     "image": "portraits/ricochet_L2.webp",
+     "cell": [
+      116,
+      119
+     ],
+     "cols": 4,
+     "size": [
+      464,
+      952
+     ],
+     "anchor": [
+      58.0,
+      195.0
+     ]
+    },
+    {
+     "level": 3,
+     "image": "portraits/ricochet_L3.webp",
+     "cell": [
+      132,
+      95
+     ],
+     "cols": 4,
+     "size": [
+      528,
+      760
+     ],
+     "anchor": [
+      66.0,
+      170.0
+     ]
+    },
+    {
+     "level": 4,
+     "image": "portraits/ricochet_L4.webp",
+     "cell": [
+      144,
+      141
+     ],
+     "cols": 4,
+     "size": [
+      576,
+      1128
+     ],
+     "anchor": [
+      72.0,
+      211.0
+     ]
+    },
+    {
+     "level": 5,
+     "image": "portraits/ricochet_L5.webp",
+     "cell": [
+      120,
+      103
+     ],
+     "cols": 4,
+     "size": [
+      480,
+      824
+     ],
+     "anchor": [
+      60.0,
+      179.0
+     ]
+    }
+   ]
+  },
+  "rockets": {
+   "levels": [
+    {
+     "level": 1,
+     "image": "portraits/rockets_L1.webp",
+     "cell": [
+      80,
+      80
+     ],
+     "cols": 4,
+     "size": [
+      320,
+      640
+     ],
+     "anchor": [
+      40.0,
+      80.0
+     ]
+    },
+    {
+     "level": 2,
+     "image": "portraits/rockets_L2.webp",
+     "cell": [
+      106,
+      98
+     ],
+     "cols": 4,
+     "size": [
+      424,
+      784
+     ],
+     "anchor": [
+      53.0,
+      99.0
+     ]
+    },
+    {
+     "level": 3,
+     "image": "portraits/rockets_L3.webp",
+     "cell": [
+      114,
+      107
+     ],
+     "cols": 4,
+     "size": [
+      456,
+      856
+     ],
+     "anchor": [
+      57.0,
+      102.0
+     ]
+    },
+    {
+     "level": 4,
+     "image": "portraits/rockets_L4.webp",
+     "cell": [
+      114,
+      116
+     ],
+     "cols": 4,
+     "size": [
+      456,
+      928
+     ],
+     "anchor": [
+      57.0,
+      117.0
+     ]
+    },
+    {
+     "level": 5,
+     "image": "portraits/rockets_L5.webp",
+     "cell": [
+      134,
+      116
+     ],
+     "cols": 4,
+     "size": [
+      536,
+      928
+     ],
+     "anchor": [
+      67.0,
+      112.0
+     ]
+    }
+   ]
+  },
+  "tarkan": {
+   "levels": [
+    {
+     "level": 1,
+     "image": "portraits/tarkan_L1.webp",
+     "cell": [
+      136,
+      100
+     ],
+     "cols": 4,
+     "size": [
+      544,
+      800
+     ],
+     "anchor": [
+      68.0,
+      85.0
+     ]
+    },
+    {
+     "level": 2,
+     "image": "portraits/tarkan_L2.webp",
+     "cell": [
+      118,
+      92
+     ],
+     "cols": 4,
+     "size": [
+      472,
+      736
+     ],
+     "anchor": [
+      59.0,
+      69.0
+     ]
+    },
+    {
+     "level": 3,
+     "image": "portraits/tarkan_L3.webp",
+     "cell": [
+      136,
+      114
+     ],
+     "cols": 4,
+     "size": [
+      544,
+      912
+     ],
+     "anchor": [
+      68.0,
+      82.0
+     ]
+    },
+    {
+     "level": 4,
+     "image": "portraits/tarkan_L4.webp",
+     "cell": [
+      118,
+      100
+     ],
+     "cols": 4,
+     "size": [
+      472,
+      800
+     ],
+     "anchor": [
+      59.0,
+      85.0
+     ]
+    },
+    {
+     "level": 5,
+     "image": "portraits/tarkan_L5.webp",
+     "cell": [
+      118,
+      97
+     ],
+     "cols": 4,
+     "size": [
+      472,
+      776
+     ],
+     "anchor": [
+      59.0,
+      89.0
+     ]
+    }
+   ]
+  },
+  "bees": {
+   "levels": [
+    {
+     "level": 1,
+     "image": "portraits/bees_L1.webp",
+     "cell": [
+      248,
+      156
+     ],
+     "cols": 4,
+     "size": [
+      992,
+      1248
+     ],
+     "anchor": [
+      124.0,
+      98.0
+     ]
+    },
+    {
+     "level": 2,
+     "image": "portraits/bees_L2.webp",
+     "cell": [
+      255,
+      176
+     ],
+     "cols": 4,
+     "size": [
+      1020,
+      1408
+     ],
+     "anchor": [
+      128.0,
+      112.0
+     ]
+    },
+    {
+     "level": 3,
+     "image": "portraits/bees_L3.webp",
+     "cell": [
+      255,
+      176
+     ],
+     "cols": 4,
+     "size": [
+      1020,
+      1408
+     ],
+     "anchor": [
+      128.0,
+      112.0
+     ]
+    },
+    {
+     "level": 4,
+     "image": "portraits/bees_L4.webp",
+     "cell": [
+      256,
+      291
+     ],
+     "cols": 4,
+     "size": [
+      1024,
+      2328
+     ],
+     "anchor": [
+      128.0,
+      238.0
+     ]
+    },
+    {
+     "level": 5,
+     "image": "portraits/bees_L5.webp",
+     "cell": [
+      274,
+      314
+     ],
+     "cols": 4,
+     "size": [
+      1096,
+      2512
+     ],
+     "anchor": [
+      137.0,
+      251.0
+     ]
+    }
+   ]
+  },
+  "harpoon": {
+   "levels": [
+    {
+     "level": 1,
+     "image": "portraits/harpoon_L1.webp",
+     "cell": [
+      222,
+      124
+     ],
+     "cols": 4,
+     "size": [
+      888,
+      992
+     ],
+     "anchor": [
+      111.0,
+      109.0
+     ]
+    },
+    {
+     "level": 2,
+     "image": "portraits/harpoon_L2.webp",
+     "cell": [
+      222,
+      128
+     ],
+     "cols": 4,
+     "size": [
+      888,
+      1024
+     ],
+     "anchor": [
+      111.0,
+      109.0
+     ]
+    },
+    {
+     "level": 3,
+     "image": "portraits/harpoon_L3.webp",
+     "cell": [
+      222,
+      128
+     ],
+     "cols": 4,
+     "size": [
+      888,
+      1024
+     ],
+     "anchor": [
+      111.0,
+      109.0
+     ]
+    },
+    {
+     "level": 4,
+     "image": "portraits/harpoon_L4.webp",
+     "cell": [
+      224,
+      133
+     ],
+     "cols": 4,
+     "size": [
+      896,
+      1064
+     ],
+     "anchor": [
+      112.0,
+      114.0
+     ]
+    },
+    {
+     "level": 5,
+     "image": "portraits/harpoon_L5.webp",
+     "cell": [
+      224,
+      133
+     ],
+     "cols": 4,
+     "size": [
+      896,
+      1064
+     ],
+     "anchor": [
+      112.0,
+      114.0
+     ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/harpoon_L6.webp",
+     "cell": [
+      224,
+      133
+     ],
+     "cols": 4,
+     "size": [
+      896,
+      1064
+     ],
+     "anchor": [
+      112.0,
+      114.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/harpoon_L7.webp",
+     "cell": [
+      299,
+      177
+     ],
+     "cols": 4,
+     "size": [
+      1196,
+      1416
+     ],
+     "anchor": [
+      150.0,
+      155.0
+     ]
+    }
+   ]
   }
  }
 }

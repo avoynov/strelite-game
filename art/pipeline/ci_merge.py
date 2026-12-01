@@ -1,7 +1,7 @@
 """Merge the outputs of the parallel render jobs (render-art workflow) into public/art.
 
 Each job uploads a fragment directory:
-  job.json        {"kind": "tower"|"proj"|"enemy"|"portrait", "model": ..., "level": n}
+  job.json        {"kind": "tower"|"proj"|"enemy"|"portrait"|"trap"|"building", "model": ..., "level": n}
   towers.json     the manifest as that job left it
   portraits.json  the portraits manifest as that job left it (portrait jobs)
   files/...       every file under public/art the job added or changed (not the two manifests)
@@ -76,6 +76,14 @@ def main(frags, dst):
         if job["kind"] == "portrait":
             merge_portraits(os.path.join(d, "portraits.json"), os.path.join(dst, "portraits.json"),
                             job["level"], job["model"])
+            print(f"[merge] {job}")
+            continue
+        if job["kind"] in ("trap", "building"):             # one job renders and packs the whole set
+            key = "traps" if job["kind"] == "trap" else "buildings"
+            manifest.setdefault(key, {})[job["model"]] = frag[key][job["model"]]
+            note = "trapsNote" if key == "traps" else "buildingsNote"
+            if note in frag:
+                manifest[note] = frag[note]
             print(f"[merge] {job}")
             continue
         ids = constant("pack_enemies" if job["kind"] == "enemy" else "pack_atlas", "GAME_ID")
