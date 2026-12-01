@@ -47,7 +47,7 @@ def build_hell(k, root, level):
     _skulls(k, root, level)
     _imps(k, root, level)
     if level == 7:
-        for i, a in enumerate((0.35, 1.25)):
+        for i, a in enumerate((-0.05, -1.5)):
             _karakonjul(k, root, Vector((1.75 * math.cos(a), 1.75 * math.sin(a), 0)), a, seed=i)
     turret = k.empty("turret", (0, 0, 0), parent=root)
     turret["node"] = "turret"
@@ -58,7 +58,7 @@ def build_hell(k, root, level):
 
 
 # -- the gate of hell (7) -----------------------------------------------------------------------------
-GATE_A = math.radians(45)          # the gate faces the camera
+GATE_A = math.radians(-45)         # the gate faces the camera (the camera sits towards +X -Y)
 
 
 def _tower(k, root, level, rnd):
@@ -98,12 +98,12 @@ def _tower(k, root, level, rnd):
     k.box("lintel", (1.2, 0.18, 0.16), g + d * 0.06 + Vector((0, 0, 1.48)), "stone_jet",
           rot=(0, 0, GATE_A + math.pi / 2), parent=root, bevel=0.02)
     # slit windows where the damned souls glow
-    for t, a in ((0.4, 0.2), (0.4, 1.35), (0.62, 0.75), (0.8, 0.1), (0.8, 1.45), (0.3, -0.5)):
+    for t, a in ((0.4, -0.2), (0.4, -1.4), (0.62, -0.8), (0.8, 0.05), (0.8, -1.6), (0.3, 0.3)):
         rr = GL._radius(t, level) * 1.08
         dd = Vector((math.cos(a), math.sin(a), 0))
-        k.box("soul_window", (0.16, 0.05, 0.5), dd * (rr + 0.005) + Vector((0, 0, h * t)), "c_soul_figure",
+        k.box("soul_window", (0.22, 0.05, 0.7), dd * (rr + 0.005) + Vector((0, 0, h * t)), "c_soul_figure",
               rot=(0, 0, a + math.pi / 2), parent=root, bevel=False)
-        k.box("window_frame", (0.26, 0.04, 0.6), dd * (rr + 0.02) + Vector((0, 0, h * t)), M.SIL,
+        k.box("window_frame", (0.32, 0.04, 0.8), dd * (rr + 0.02) + Vector((0, 0, h * t)), M.SIL,
               rot=(0, 0, a + math.pi / 2), parent=root, bevel=False).scale = (1, 1, 1)
     # ember cracks between the courses
     for i in range(8):
@@ -128,30 +128,51 @@ def _sides(p):
 
 
 def _wings(k, p, span, mat_bone, mat_skin, droop=0.0):
-    """Bat wings from the shoulder blades: arm, forearm, four long fingers, a membrane between them,
-    spread out and low behind (person space, carried by the chest)."""
+    """Bat wings from the shoulder blades: arm, forearm, four long fingers and a scalloped membrane
+    between them, raised and spread behind (person space, carried by the chest)."""
     w = k.empty("wings", (0, 0, 0), parent=p.g)
     s = p.s
     for sd, sx in _sides(p):
         sc = p.J(("l-" if sd == "L" else "r-") + "scapula")
         root = sc + Vector((sx * 0.02 * s, -0.08 * s, 0.02 * s))
-        elbow = root + Vector((sx * 0.35 * span, -0.25 * span, 0.18 * span - droop))
-        wrist = elbow + Vector((sx * 0.45 * span, -0.1 * span, 0.1 * span - droop))
-        M._sweep(k, w, [root, elbow], [0.045 * s, 0.035 * s], mat_bone, n=10, name="wing_arm")
+        elbow = root + Vector((sx * 0.3 * span, -0.3 * span, 0.32 * span - droop))
+        wrist = elbow + Vector((sx * 0.42 * span, -0.1 * span, 0.22 * span - droop))
+        M._sweep(k, w, [root, elbow], [0.05 * s, 0.035 * s], mat_bone, n=10, name="wing_arm")
         M._sweep(k, w, [elbow, wrist], [0.035 * s, 0.025 * s], mat_bone, n=10, name="wing_forearm")
+        _ball(k, w, wrist, 0.035 * s, mat_bone, subdiv=1)
+        k.tube("wing_claw", wrist, wrist + Vector((sx * 0.02, 0.02, 0.12)) * s, 0.02 * s, mat_bone, radius_end=0.002,
+               parent=w, segs=6, bevel=False)
         tips = []
-        for f, (dx, dy, dz) in enumerate(((0.55, -0.05, 0.1), (0.5, -0.12, -0.35), (0.32, -0.15, -0.7),
-                                          (0.1, -0.12, -0.85))):
+        for f, (dx, dy, dz) in enumerate(((0.5, -0.05, 0.05), (0.48, -0.1, -0.38), (0.3, -0.14, -0.72),
+                                          (0.08, -0.12, -0.86))):
             tip = wrist + Vector((sx * dx * span, dy * span, dz * span - droop))
-            M._sweep(k, w, [wrist, (wrist + tip) / 2 + Vector((0, 0, 0.04 * span)), tip],
-                     [0.022 * s, 0.016 * s, 0.006 * s], mat_bone, n=8, name="wing_finger")
+            M._sweep(k, w, [wrist, (wrist + tip) / 2 + Vector((0, -0.02 * span, 0.05 * span)), tip],
+                     [0.022 * s, 0.015 * s, 0.005 * s], mat_bone, n=8, name="wing_finger")
             tips.append(tip)
-        body = root + Vector((0, 0.02 * s, -0.45 * s))
-        pts = [root, elbow, wrist] + tips + [body]
-        v = [tuple(q) for q in pts]
-        f = [(0, 1, 7), (1, 2, 7), (2, 3, 4), (2, 4, 5), (2, 5, 6), (2, 6, 7)]
-        # the membrane scallops a little between the fingers: an inner vertex per panel
+        body = root + Vector((0, 0.02 * s, -0.55 * s))
+        edge = [root, elbow, wrist]
+        v = [tuple(q) for q in edge]
+        f = []
+        prev = 1                                     # arm panel: root-elbow-... down to the body
+        rim = [tips[0], tips[1], tips[2], tips[3], body]
+        idx = []
+        for q in rim:
+            v.append(tuple(q))
+            idx.append(len(v) - 1)
+        for i in range(len(rim) - 1):               # a scallop between each pair of fingers
+            a, b = rim[i], rim[i + 1]
+            hub = edge[2] if i < 3 else edge[1]
+            mid = (a + b) / 2
+            mid = mid + (hub - mid) * 0.22           # the trailing edge sags in towards the wrist
+            v.append(tuple(mid))
+            m = len(v) - 1
+            h = 2 if i < 3 else 1
+            f.append((h, idx[i], m))
+            f.append((h, m, idx[i + 1]))
+        f.append((0, 1, idx[4]))
+        f.append((1, 2, idx[3]))
         M._closed(k, "wing_membrane", v, f, mat_skin, w, bevel=False)
+        del prev
     p.attach(w, "DEF-spine.003")
     return w
 
@@ -169,34 +190,36 @@ def _head_gear(k, p, horn_len, horn_r, horn_mat, ear_mat, curl=1.0):
     p.attach(hg, "DEF-spine.006")
 
 
-def _devil(k, top, level, Ro, zr):
+def _devil(k, top, level, h, Ro):
+    """The devil stands on the capital facing the camera and holds the ring over his head, arms up in
+    a V (6 silver, 7 gilded). Returns the ring height his hands set."""
     from .. import mhuman as mh
-    from .bees import _set_hand                      # noqa: F401
-    Hd = 3.5 if level == 6 else 4.1
-    skin = SILVER[level]
-    e = k.empty("devil_pos", (0, 0, 0), parent=top)
-    e.rotation_euler = (0, 0, -math.pi / 4)          # he faces the camera
-    p = mh.Person(k, e, name="devil", height=Hd, shape=dict(sex="male", muscle=0.85, weight=0.38), skin=skin)
+    Hd = 2.9 if level == 6 else 3.2
+    skin = "silver" if level == 6 else "gold_trim"
+    e = k.empty("devil_pos", (0, 0, h + 0.2), parent=top)
+    e.rotation_euler = (0, 0, -3 * math.pi / 4)      # he faces the camera (+X -Y)
+    p = mh.Person(k, e, name="devil", height=Hd, shape=dict(sex="male", muscle=0.9, weight=0.4), skin=skin)
     s = p.s
-    sh = (p.J("l-shoulder") + p.J("r-shoulder")) / 2
-    e.location.z = zr - 0.6 * s - sh.z               # his hands reach the ring over his head
-    zz = zr - e.location.z
-    _head_gear(k, p, 0.42 * s, 0.05 * s, "black_gloss" if level == 6 else "silver", skin)
-    _wings(k, p, 1.25 * s, skin, "black_gloss" if level == 6 else "leather", droop=0.25 * s)
+    sh, el, hd = p.J("l-shoulder"), p.J("l-elbow"), p.J("l-hand")
+    L = ((el - sh).length + (hd - el).length) * 0.97 + 0.09 * s
+    lat = Ro - abs(sh.x)
+    zz = sh.z + math.sqrt(max(0.04, L * L - lat * lat))
+    _head_gear(k, p, 0.46 * s, 0.06 * s, "black_gloss" if level == 6 else "obsidian", skin)
+    _wings(k, p, 0.8 * s, skin, "c_imp_skin" if level == 6 else "cloth_oxblood", droop=0.0)
     p.eyes(white="rune_glow", iris="black_gloss")
     p.hide_covered()
     p.finish_skin(1)
     _pose_ready(p)
     B = p.rig.pose.bones
-    B["head"].rotation_quaternion = mh._q_local(B["head"], Matrix.Rotation(-0.2, 3, "X"))
+    B["head"].rotation_quaternion = mh._q_local(B["head"], Matrix.Rotation(-0.12, 3, "X"))
     _upd()
     grips = {}
     for sd, sx in _sides(p):
-        pt = Vector((sx * Ro, 0.0, zz))
+        pt = Vector((sx * Ro, sh.y, zz))
         grips[sd] = (p.to_arm(pt), p.to_arm(Vector((-sx * 0.45, 0.0, 1.0))), p.to_arm(Vector((0, 1.0, 0.0))))
     mh.close_hands(p, grips)
     _upd()
-    return p
+    return e.location.z + zz
 
 
 def _imp(k, root, c, yaw, seed=0, s=1.0):
@@ -236,12 +259,12 @@ def _imps(k, root, level):
     if level == 6:                                   # on the steps cut round the rock, on the camera side
         for seed, i in enumerate((3, 7, 12, 17)):
             t = 0.05 + 0.9 * i / 22
-            a = -math.pi / 2 + 4.6 * i / 22
+            a = -math.pi / 4 + 0.21 * (i - 10)
             p = GL._surface(t, a, level, 0.14)
             _imp(k, root, p + Vector((0, 0, 0.035)), a, seed=seed)
         return
     h = GL.H[level]
-    for seed, (t, a) in enumerate(((0.18, -0.35), (0.18, 1.9), (0.62, 0.0), (0.62, 1.55), (0.97, 0.9), (0.97, -0.3))):
+    for seed, (t, a) in enumerate(((0.18, 0.1), (0.18, -1.75), (0.62, -0.2), (0.62, -1.35), (0.97, -0.8), (0.97, 0.45))):
         r = GL._radius(t, level) * 1.08 / math.cos(math.pi / 8)
         d = Vector((math.cos(a), math.sin(a), 0))
         _imp(k, root, d * (r + 0.12) + Vector((0, 0, h * t + 0.04)), a, seed=seed, s=1.05)
@@ -287,9 +310,9 @@ def _top(k, turret, level, rnd):
     h = GL.H[level]
     mat = GL.ROCK[level]
     k.cylinder("capital", 1.0, 0.24, (0, 0, h - 0.04), mat, segs=11, radius_top=1.1, parent=top, bevel=0.03)
-    R = 1.05 if level == 6 else 1.15
+    R = 0.85 if level == 6 else 0.95
     Ro = R + 0.3
-    zr = h + (1.45 if level == 6 else 1.75)
+    zr = _devil(k, top, level, h, Ro)
     zl = zr
     for _ in range(4):
         dip = GL._dip(zl)
@@ -317,7 +340,6 @@ def _top(k, turret, level, rnd):
         k.tube("yoke", (sx * (R + 0.15), 0, zb), (sx * (R + 0.15), 0, 0.0), 0.05, sv, parent=bench, segs=10)
         _ball(k, bench, (sx * (R + 0.15), 0, 0), 0.07, sv, subdiv=2)
         k.tube("tilt_pin", (sx * (R + 0.03), 0, 0), (sx * (R + 0.15), 0, 0), 0.035, sv, parent=bench, segs=10)
-    _devil(k, top, level, Ro, zr)
     tip = GL._ribbed_lens(k, head, R, "glass_clear", sv, 0.075, 6)
     _lens_wheel(k, bench, R, sv)
     if level == 7:
@@ -347,21 +369,21 @@ def _lens_wheel(k, bench, R, mat):
 def _hellfire(k, top, h, zr, Ro):
     """Hellfire condenser on the capital behind the devil: a brazier, a glass column of fire, a bronze
     pipe up into the held ring."""
-    b = Vector((-0.55, -0.55, h + 0.2))
-    k.cylinder("brazier", 0.32, 0.28, b, "iron_black", segs=16, radius_top=0.42, parent=top)
+    b = Vector((-0.62, 0.62, h + 0.2))
+    k.cylinder("brazier", 0.32, 0.28, b, "obsidian", segs=16, radius_top=0.42, parent=top)
     k.cylinder("brazier_coals", 0.38, 0.05, b + Vector((0, 0, 0.26)), "ember", segs=16, parent=top, bevel=False)
     for i in range(4):
         a = math.pi / 4 + math.pi / 2 * i
         k.tube("brazier_leg", b + Vector((0.3 * math.cos(a), 0.3 * math.sin(a), 0.05)),
-               b + Vector((0.42 * math.cos(a), 0.42 * math.sin(a), -0.15)), 0.03, "iron_black", parent=top, segs=6)
+               b + Vector((0.42 * math.cos(a), 0.42 * math.sin(a), -0.15)), 0.03, "gold_trim", parent=top, segs=6)
     c = b + Vector((0, 0, 0.32))
     k.cylinder("fire_glass", 0.2, 0.9, c, "glass_clear", segs=20, parent=top, bevel=False)
     k.cylinder("fire_core", 0.12, 0.85, c + Vector((0, 0, 0.02)), "rune_glow", segs=12, parent=top, bevel=False)
-    k.cylinder("fire_cap", 0.24, 0.08, c + Vector((0, 0, 0.9)), "bronze_old", segs=20, parent=top)
+    k.cylinder("fire_cap", 0.24, 0.08, c + Vector((0, 0, 0.9)), "gold_trim", segs=20, parent=top)
     a = math.atan2(b.y, b.x)
     end = Vector((Ro * math.cos(a), Ro * math.sin(a), zr))
     k.hose("fire_pipe", [c + Vector((0, 0, 0.98)), c + Vector((0, 0, 1.25)), end - Vector((0, 0, 0.08))], 0.05,
-           "bronze_old", parent=top)
+           "gold_trim", parent=top)
 
 
 # -- ammo and the ground -----------------------------------------------------------------------------

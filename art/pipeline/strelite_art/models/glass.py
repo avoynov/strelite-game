@@ -40,7 +40,7 @@ SPRITE_WH_M = (20.0, 17.0)         # the optical bench stands tall; its shadow r
 ANCHOR_FROM_BOTTOM_M = 4.6
 SWEEP_M = 2.6                      # the mirror boom swings this far out (high above the stones)
 FOOTPRINT_M = 3.0
-H = {1: 3.0, 2: 3.3, 3: 3.6, 4: 3.9, 5: 4.2, 6: 4.6, 7: 5.0}   # rock height (6-7: +0.4 m a level)
+H = {1: 3.0, 2: 3.3, 3: 3.6, 4: 3.9, 5: 4.2, 6: 3.4, 7: 3.6}   # rock height (6-7: lower, the devil on top adds the height)
 ROCK = {1: "stone_red", 2: "stone_red", 3: "stone_red", 4: "stone_dark", 5: "stone_white", 6: "stone_jet", 7: "stone_jet"}
 EL = -0.65                                           # the glass looks down the road at the enemy
 
