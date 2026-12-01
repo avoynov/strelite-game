@@ -30,7 +30,7 @@ from . import defender
 from .ballista import _gear
 from .howitzer import _bolts
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 STYLES = ("photoreal",)
 FRAME_M = 9.5           # photo-style preview frame
 TARGET_Z = 0.7
@@ -56,7 +56,13 @@ STYLE = {
             steel="gunmetal", trim="brass", ring="paint_red", deck=0.05),
     5: dict(g="iron_black", worn="iron_forged", barrel="iron_black", soot="iron_black",
             steel="gunmetal", trim="brass", ring="brass", deck=0.07),
+    # 6-7 (SOP 7a): the wolf of the Thracian draco, then the dire wolf in bone and soul
+    6: dict(g="iron_black", worn="iron_black", barrel="black_gloss", soot="iron_black",
+            steel="silver", trim="silver", ring="silver", deck=0.12, myth=6),
+    7: dict(g="iron_black", worn="iron_black", barrel="black_gloss", soot="iron_black",
+            steel="silver", trim="silver", ring="silver", deck=0.14, myth=7),
 }
+GUN_SCALE = {6: 1.08, 7: 1.18}          # the creature is drawn bigger (SOP 7a rule 6)
 G, WORN, BARREL, SOOT, STEEL, TRIM = "paint_4bo", "paint_4bo_worn", "paint_4bo_barrel", "paint_4bo_soot", "gunmetal", \
     "brass"
 TRUNNION = Vector((0, -0.1, 0.87))
@@ -84,7 +90,17 @@ def build(style, level=1):
     _shield(k, gun, level)
     _elevating_mass(k, gun, level)
     _traverse_ground(k, root, level)
-    _props(k, root, level)
+    if s.get("myth"):
+        from . import _zis3_myth as zm
+        zm.base(k, root, level)
+        zm.ammo(k, root, level)
+        zm.skeletons(k, root, level)
+        zm.on_gun(k, gun, level)
+        sc = GUN_SCALE[level]
+        gun.scale = (sc, sc, sc)
+        bpy.context.view_layer.update()
+    else:
+        _props(k, root, level)
     return root, turret
 
 
@@ -319,19 +335,24 @@ def _elevating_mass(k, t, level):
         y0, y1 = 2.0 - i * 0.14, 2.07 - i * 0.14
         r = (0.062 + (0.05 - 0.062) * ((y0 + y1) / 2 - 0.9) / 1.82) * BR + 0.0025
         k.lathe("ring", [(y0, 0.0), (y0, r), (y1, r), (y1, 0.0)], STYLE[level]["ring"], segs=32, parent=rec)
-    if level >= 4:      # bigger three-baffle brake
-        ys, rb, end = (2.79, 2.92, 3.05), 0.108 * BR, 3.13
+    myth = STYLE[level].get("myth")
+    if myth:   # 6-7: the muzzle is the wolf's head (6) / the dire wolf's skull (7)
+        from . import _zis3_myth as zm
+        end = zm.muzzle_head(k, rec, level, BR)
     else:
-        ys, rb, end = (2.8, 2.93), 0.086 * BR, 3.03
-    k.lathe("brake", [(2.68, 0.0), (2.68, 0.056 * BR), (2.74, rb), (end - 0.03, rb), (end, rb * 0.72),
-                      (end, 0.0)], SOOT, segs=28, parent=rec)
-    for sx in (-1, 1):
-        for y in ys:
-            k.box("brake_port", (0.012, 0.085, rb), (sx * (rb - 0.003), y, 0), "bore", parent=rec, bevel=False)
-    if level == 5:
-        for y in (2.71, end - 0.015):
-            k.lathe("brake_band", [(y - 0.012, 0.0), (y - 0.012, rb + 0.006), (y + 0.012, rb + 0.006),
-                                   (y + 0.012, 0.0)], TRIM, segs=28, parent=rec)
+        if level >= 4:      # bigger three-baffle brake
+            ys, rb, end = (2.79, 2.92, 3.05), 0.108 * BR, 3.13
+        else:
+            ys, rb, end = (2.8, 2.93), 0.086 * BR, 3.03
+        k.lathe("brake", [(2.68, 0.0), (2.68, 0.056 * BR), (2.74, rb), (end - 0.03, rb), (end, rb * 0.72),
+                          (end, 0.0)], SOOT, segs=28, parent=rec)
+        for sx in (-1, 1):
+            for y in ys:
+                k.box("brake_port", (0.012, 0.085, rb), (sx * (rb - 0.003), y, 0), "bore", parent=rec, bevel=False)
+        if level == 5:
+            for y in (2.71, end - 0.015):
+                k.lathe("brake_band", [(y - 0.012, 0.0), (y - 0.012, rb + 0.006), (y + 0.012, rb + 0.006),
+                                       (y + 0.012, 0.0)], TRIM, segs=28, parent=rec)
     k.cylinder("bore", 0.04 * BR, 0.008, (0, end + 0.001, 0), "bore", segs=20, rot=(-math.pi / 2, 0, 0),
                parent=rec, bevel=False)
     muzzle = k.empty("muzzle", (0, end + 0.02, 0), parent=rec)
@@ -349,6 +370,8 @@ def _elevating_mass(k, t, level):
         _hydraulics(k, piv, level)
     if level >= 5:
         _rammer(k, t, piv)
+    if myth:
+        zm.on_cradle(k, piv, rec, level)
 
 
 def _sights(k, t, piv, level):

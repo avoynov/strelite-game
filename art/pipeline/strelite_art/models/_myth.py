@@ -432,3 +432,68 @@ def _digits(k, root, a, b, L, mat, P, up):
         _bone(k, root, [a + o * 0.4, a + dd * 0.55 + o], L * 0.006, L * 0.005, mat, "metapodial", n=4)
         _chain(k, root, [a + dd * 0.55 + o, a + dd * 0.75 + o * 1.2, a + dd * 0.9 + o * 1.3, b + o * 1.4], L * 0.005,
                L * 0.002, mat, "phalanx", segs=5)
+
+
+# -- a canid's skull (wolf, dire wolf) ---------------------------------------------------------------
+def canid_skull(k, parent, o, hd, sc, mat=BONE, gape=0.25, up=None, teeth="ivory", eyes=None, crest=1.0):
+    """A wolf's skull from the occiput o looking along hd; sc = skull length (m). The braincase with
+    the sagittal crest and the occipital ridge, the zygomatic arches swinging wide, the orbits
+    (open behind: the postorbital bar is incomplete in canids), the long rostrum with the nasal
+    opening; upper incisors, the great canines, the carnassial (P4) blades; the mandible apart, hinged
+    at the jaw joint under the arch, opened by `gape` (rad), with its coronoid process, canines
+    and carnassial (m1). eyes: material for glowing orbits (souls) or None."""
+    o = V(o)
+    hd = V(hd).normalized()
+    up = V(up) if up is not None else Vector((0, 0, 1))
+    up = (up - hd * up.dot(hd)).normalized()
+    side = hd.cross(up).normalized()
+    P = lambda f, s, u: o + hd * sc * f + side * sc * s + up * sc * u
+    bc = _ball(k, parent, P(0.3, 0, 0.02), sc * 0.24, mat, subdiv=3)
+    bc.scale = (1.0, 1.0, 1.0)
+    bc.rotation_mode = "QUATERNION"
+    bc.rotation_quaternion = hd.to_track_quat("Y", "Z")
+    bc.scale = (0.82, 1.25, 0.78)
+    if crest:
+        _sweep(k, parent, [P(0.06, 0, 0.18), P(0.25, 0, 0.23 * crest + 0.02), P(0.5, 0, 0.17)],
+               [sc * 0.01, sc * 0.016, sc * 0.008], mat, flats=[(0.4, 4.0)] * 3, n=8, name="sagittal_crest")
+    _sweep(k, parent, [P(0.05, -0.15, 0.06), P(0.0, 0, 0.13), P(0.05, 0.15, 0.06)], [sc * 0.02] * 3, mat, n=8,
+           name="occipital_ridge")
+    for sg in (1, -1):
+        _bone(k, parent, [P(0.3, sg * 0.15, -0.06), P(0.42, sg * 0.25, -0.05), P(0.58, sg * 0.22, -0.02),
+                          P(0.68, sg * 0.14, 0.0)], sc * 0.03, sc * 0.025, mat, "zygomatic", n=6)
+        orb = P(0.6, sg * 0.15, 0.08)
+        k.torus("orbit", sc * 0.075, sc * 0.016, orb, mat, rot=(side * sg + hd * 0.6).normalized().to_track_quat("Z", "Y").to_euler(),
+                parent=parent, segs=14, tube_segs=4)
+        if eyes:
+            _ball(k, parent, orb - side * sg * sc * 0.02, sc * 0.055, eyes, subdiv=2)
+        _bone(k, parent, [P(0.5, sg * 0.15, 0.16), P(0.56, sg * 0.2, 0.12)], sc * 0.018, sc * 0.006, mat,
+              "postorbital", n=4)
+    _sweep(k, parent, [P(0.55, 0, 0.02), P(0.8, 0, 0.0), P(1.05, 0, -0.02), P(1.14, 0, -0.03)],
+           [sc * 0.17, sc * 0.13, sc * 0.09, sc * 0.065], mat, flats=[(0.95, 0.8), (0.8, 0.85), (0.7, 0.85), (0.7, 0.8)],
+           n=14, name="rostrum")
+    _ball(k, parent, P(1.17, 0, -0.01), sc * 0.04, "iron_black", subdiv=1).scale = (1.0, 0.6, 1.0)   # nasal opening
+    for sg in (1, -1):                                   # upper teeth
+        k.tube("upper_canine", P(1.04, sg * 0.07, -0.07), P(1.06, sg * 0.075, -0.24), sc * 0.026, teeth,
+               radius_end=sc * 0.004, parent=parent, segs=8, bevel=False)
+        k.tube("carnassial", P(0.8, sg * 0.13, -0.08), P(0.82, sg * 0.135, -0.16), sc * 0.03, teeth,
+               radius_end=sc * 0.006, parent=parent, segs=6, bevel=False)
+        for f in (0.9, 0.97):
+            k.tube("premolar", P(f, sg * 0.1, -0.08), P(f, sg * 0.1, -0.13), sc * 0.014, teeth, radius_end=sc * 0.004,
+                   parent=parent, segs=6, bevel=False)
+    for s_ in (-0.035, 0.0, 0.035):
+        k.tube("incisor", P(1.14, s_, -0.07), P(1.15, s_, -0.13), sc * 0.01, teeth, radius_end=sc * 0.004,
+               parent=parent, segs=6, bevel=False)
+    # mandible, opened about the jaw joint
+    jj = P(0.42, 0, -0.1)
+    g = math.cos(gape), math.sin(gape)
+    R = lambda f, s, u: jj + (hd * g[0] - up * g[1]) * sc * f + side * sc * s + (up * g[0] + hd * g[1]) * sc * u
+    for sg in (1, -1):
+        _sweep(k, parent, [R(-0.02, sg * 0.2, 0.0), R(0.2, sg * 0.16, -0.06), R(0.5, sg * 0.11, -0.07),
+                           R(0.68, sg * 0.05, -0.05)], [sc * 0.04, sc * 0.05, sc * 0.045, sc * 0.035], mat,
+               flats=[(0.45, 1.0)] * 4, n=10, name="mandible")
+        _sweep(k, parent, [R(0.02, sg * 0.19, 0.0), R(0.04, sg * 0.18, 0.14)], [sc * 0.03, sc * 0.012], mat,
+               flats=[(0.4, 1.0)] * 2, n=8, name="coronoid")
+        k.tube("lower_canine", R(0.62, sg * 0.06, -0.02), R(0.63, sg * 0.065, 0.13), sc * 0.022, teeth,
+               radius_end=sc * 0.003, parent=parent, segs=8, bevel=False)
+        k.tube("lower_carnassial", R(0.4, sg * 0.12, -0.02), R(0.41, sg * 0.12, 0.06), sc * 0.026, teeth,
+               radius_end=sc * 0.005, parent=parent, segs=6, bevel=False)
