@@ -26,6 +26,7 @@ BONE = my.BONE
 S = "silver"
 SKULL7 = 1.4             # VII: Bison latifrons' skull scaled up about the forehead
 HEAD_Y = 2.98            # forehead plane on the cradle (elevating-node space); the barrel leaves it
+SKB = "a7_platinum_bone"   # the VII skull: polished platinum, rough enough that its bones read
 SHELL = [(0.0, 0.0), (0.0, 0.068), (0.035, 0.0775), (0.44, 0.0775), (0.58, 0.066), (0.69, 0.042), (0.69, 0.0)]
 FUZE = [(0.69, 0.0), (0.69, 0.04), (0.73, 0.033), (0.79, 0.012), (0.795, 0.0)]
 
@@ -114,34 +115,100 @@ def _aurochs_head(k, piv):
 
 
 def _latifrons_skull(k, piv):
-    """Bison latifrons' skull: the barrel out of the frontal plate, the horn cores ~1.3 m each side,
-    tubular orbits with soul light, the nasal bones down to the toothless premaxilla, the mandible."""
-    y, z = HEAD_Y, 0.12
-    bc = _ball(k, piv, (0, y - 0.25, z + 0.18), 0.32, BONE, subdiv=3)          # braincase
-    bc.scale = (1.3, 0.95, 0.8)
-    fr = _ball(k, piv, (0, y - 0.02, z + 0.04), 0.33, BONE, subdiv=3)          # frontal plate
-    fr.scale = (1.15, 0.38, 1.05)
-    _ball(k, piv, (0, y - 0.48, z + 0.12), 0.2, BONE, subdiv=2).scale = (1.4, 0.6, 1.0)   # occipital
-    _sweep(k, piv, [(0, y, z - 0.22), (0, y + 0.07, z - 0.5), (0, y + 0.12, z - 0.78), (0, y + 0.14, z - 0.92)],
-           [0.2, 0.15, 0.12, 0.1], BONE, n=14, name="nasals")
-    _ball(k, piv, (0, y + 0.2, z - 0.7), 0.075, "iron_black", subdiv=2).scale = (1.1, 0.5, 1.8)   # nasal opening
+    """Bison latifrons' skull, true to the bone, lowered to charge: the barrel leaves the middle of the
+    broad flat frontals. Built in a skull frame: d runs from the poll down the face to the nose, x is
+    across, h is out of the face (+) or back toward the palate (-).
+    Bones: the frontals (broad, flat, the supraorbital foramina in grooves), the nuchal crest across
+    the poll, the occipital behind; the horn cores from the poll corners on short constricted
+    pedicles, nearly straight, out and a little up and back, grooved lengthwise; the tubular orbits
+    standing out at the sides; the long narrow nasals over the nasal aperture; the maxillae with the
+    facial tuberosity; the zygomatic arches; the toothless premaxillae (the dental pad); six high
+    cheek teeth a side; the mandible apart, its long body with eight spatulate incisors in front
+    and the ascending ramus behind."""
+    F = Vector((0, HEAD_Y, 0.12))
+    fwd = Vector((0, 0.22, -1.0)).normalized()
+    nrm = Vector((0, 1.0, 0.22)).normalized()
+    X = Vector((1, 0, 0))
+
+    def P(d, x=0.0, h=0.0):
+        return F + fwd * d + X * x + nrm * h
+
+    # cranium and face: one swept body, its front flat (the frontals), wide at the horn bases
+    st = [(-0.12, 0.26, 0.15), (0.0, 0.33, 0.2), (0.14, 0.34, 0.21), (0.3, 0.29, 0.21), (0.46, 0.21, 0.19),
+          (0.62, 0.16, 0.16), (0.78, 0.13, 0.13), (0.9, 0.12, 0.09), (0.98, 0.1, 0.06)]
+    _sweep(k, piv, [P(d, 0, 0.02 - h) for d, w, h in st], [w for d, w, h in st], SKB,
+           flats=[(1.0, h / w) for d, w, h in st], n=24, name="skull")
+    # the frontals: a broad flat shield between the horn bases and the orbits, the grooves of the
+    # supraorbital foramina running down from it
+    _sweep(k, piv, [P(-0.04, 0, 0.0), P(0.12, 0, 0.02), P(0.3, 0, 0.0)], [0.3, 0.32, 0.24], SKB,
+           flats=[(1.0, 0.18)] * 3, n=20, name="frontals")
     for sx in (-1, 1):
-        o = Vector((sx * 0.34, y - 0.06, z - 0.02))                            # tubular orbits
-        k.torus("orbit", 0.075, 0.03, o, BONE, rot=(0, math.pi / 2, sx * 0.6), parent=piv, segs=18, tube_segs=6)
-        _ball(k, piv, o - Vector((sx * 0.02, 0, 0)), 0.055, "soul_core", subdiv=2)
-        _bone(k, piv, [(sx * 0.2, y - 0.05, z - 0.25), (sx * 0.26, y - 0.1, z - 0.45), (sx * 0.12, y + 0.05, z - 0.86)],
-              0.04, 0.025, BONE, "maxilla", n=6)
-        for f in range(5):                                                       # cheek teeth
-            k.box("molar", (0.035, 0.05, 0.06), (sx * (0.2 - 0.015 * f), y - 0.05 + 0.03 * f, z - 0.5 - 0.06 * f),
-                  "ivory", parent=piv, bevel=0.006)
-        _bone(k, piv, [(sx * 0.24, y - 0.3, z - 0.15), (sx * 0.26, y - 0.2, z - 0.6), (sx * 0.12, y - 0.05, z - 0.95),
-                       (sx * 0.05, y + 0.08, z - 1.0)], 0.045, 0.03, BONE, "mandible", n=8)
-        # horn cores: nearly straight, out and a little back and up
-        _horn(k, piv, [(sx * 0.3, y - 0.24, z + 0.32), (sx * 0.65, y - 0.28, z + 0.42), (sx * 1.0, y - 0.3, z + 0.52),
-                       (sx * 1.3, y - 0.28, z + 0.64), (sx * 1.5, y - 0.22, z + 0.76)], 0.15, BONE, None,
-              name="horn_core")
-    k.torus("bore_collar", 0.16, 0.035, (0, y + 0.1, z), BONE, rot=(math.pi / 2, 0, 0), parent=piv, segs=28,
-            tube_segs=8)
+        k.cylinder("supraorbital_foramen", 0.018, 0.02, P(0.24, sx * 0.1, 0.035), "iron_black", segs=10,
+                   rot=nrm.to_track_quat("Z", "Y").to_euler(), parent=piv, bevel=False)
+        _bone(k, piv, [P(0.25, sx * 0.1, 0.035), P(0.42, sx * 0.08, 0.02)], 0.012, 0.008, "iron_black", "groove", n=4)
+    # the nuchal crest across the poll and the occipital behind it, the condyles
+    _bone(k, piv, [P(-0.13, -0.27, -0.08), P(-0.17, 0, -0.06), P(-0.13, 0.27, -0.08)], 0.05, 0.05, SKB, "nuchal_crest",
+          n=10)
+    occ = _ball(k, piv, P(-0.1, 0, -0.24), 0.2, SKB, subdiv=2)
+    occ.scale = (1.35, 0.7, 0.9)
+    for sx in (-1, 1):
+        _ball(k, piv, P(-0.06, sx * 0.07, -0.4), 0.06, SKB, subdiv=2).scale = (1.0, 1.3, 0.8)
+    k.cylinder("foramen_magnum", 0.05, 0.02, P(-0.08, 0, -0.42), "iron_black", segs=12,
+               rot=fwd.to_track_quat("Z", "Y").to_euler(), parent=piv, bevel=False)
+    for sx in (-1, 1):
+        # horn core: a constricted pedicle (the burr) at the poll corner, then a long straight cone out to
+        # the side, a little up toward the poll and back, the tip turned up; grooved along its length
+        base = P(-0.02, sx * 0.3, -0.1)
+        path = [base, base + X * sx * 0.14 - fwd * 0.01, P(-0.1, sx * 0.75, -0.2), P(-0.2, sx * 1.15, -0.26),
+                P(-0.34, sx * 1.48, -0.26)]
+        k.torus("burr", 0.14, 0.03, base + X * sx * 0.12, SKB, rot=(0, math.pi / 2, 0), parent=piv, segs=24,
+                tube_segs=6)
+        _sweep(k, piv, path, [0.13, 0.12, 0.1, 0.07, 0.035], SKB, n=18, name="horn_core")
+        for g in range(5):
+            a = 2 * math.pi * g / 5
+            off = (fwd * math.cos(a) + nrm * math.sin(a))
+            _bone(k, piv, [p + off * r for p, r in zip(path[1:4], (0.115, 0.095, 0.065))], 0.012, 0.006, SKB,
+                  "core_ridge", n=6)
+        # the tubular orbit standing out at the side, its rim and the dark socket, a soul in it
+        o = P(0.3, sx * 0.31, -0.02)
+        on = (X * sx + nrm * 0.45 - fwd * 0.1).normalized()
+        q = on.to_track_quat("Z", "Y").to_euler()
+        k.cylinder("orbit_tube", 0.1, 0.1, o - on * 0.06, SKB, segs=20, rot=q, parent=piv, radius_top=0.095)
+        k.torus("orbit_rim", 0.09, 0.025, o + on * 0.04, SKB, rot=q, parent=piv, segs=20, tube_segs=6)
+        k.cylinder("orbit_socket", 0.075, 0.02, o + on * 0.035, "iron_black", segs=16, rot=q, parent=piv, bevel=False)
+        _ball(k, piv, o + on * 0.02, 0.05, "soul_core", subdiv=2)
+        # zygomatic arch from under the orbit back to the temporal, the facial tuberosity on the maxilla
+        _bone(k, piv, [o - nrm * 0.05 + fwd * 0.06, P(0.2, sx * 0.3, -0.18), P(0.05, sx * 0.26, -0.24)], 0.03, 0.025, SKB,
+              "zygomatic", n=6)
+        _ball(k, piv, P(0.52, sx * 0.2, -0.08), 0.045, SKB, subdiv=2).scale = (1.0, 1.4, 0.8)
+        # nasal: long and narrow, down the face to its free point over the aperture
+        _bone(k, piv, [P(0.32, sx * 0.045, 0.03), P(0.55, sx * 0.05, 0.035), P(0.78, sx * 0.035, 0.02)], 0.035, 0.02,
+              SKB, "nasal", n=8)
+        # premaxilla: thin bars curving down to the flat toothless tip (the dental pad)
+        _bone(k, piv, [P(0.66, sx * 0.13, -0.04), P(0.86, sx * 0.1, -0.02), P(0.99, sx * 0.07, -0.05)], 0.025, 0.02,
+              SKB, "premaxilla", n=8)
+        # six high-crowned cheek teeth a side on the palate
+        for f in range(6):
+            k.box("cheek_tooth", (0.045, 0.06, 0.06), P(0.4 + 0.055 * f, sx * (0.15 - 0.006 * f), -0.24), "ivory",
+                  rot=fwd.to_track_quat("Y", "Z").to_euler(), parent=piv, bevel=0.008)
+        # the mandible: long body under the tooth row, the ascending ramus up to the condyle behind
+        cond, ang = P(0.08, sx * 0.24, -0.36), P(0.34, sx * 0.2, -0.46)
+        _bone(k, piv, [cond, P(0.2, sx * 0.23, -0.44), ang], 0.04, 0.05, SKB, "ramus", n=6)
+        _sweep(k, piv, [ang, P(0.6, sx * 0.15, -0.38), P(0.86, sx * 0.08, -0.26), P(1.0, sx * 0.04, -0.17)],
+               [0.06, 0.05, 0.035, 0.025], SKB, flats=[(0.45, 1.0)] * 4, n=12, name="mandible_body")
+        _ball(k, piv, cond, 0.04, SKB, subdiv=1)
+        for f in range(6):
+            k.box("low_tooth", (0.04, 0.055, 0.05), P(0.42 + 0.05 * f, sx * (0.155 - 0.008 * f), -0.31), "ivory",
+                  rot=fwd.to_track_quat("Y", "Z").to_euler(), parent=piv, bevel=0.007)
+        for f in range(4):                                       # incisors and incisiform canines, spatulate
+            k.box("incisor", (0.03, 0.055, 0.014), P(1.02, sx * (0.012 + 0.022 * f), -0.13 + 0.004 * f), "ivory",
+                  rot=(fwd + nrm * 0.6).to_track_quat("Y", "Z").to_euler(), parent=piv, bevel=0.004)
+    # the nasal aperture between the nasals' points and the premaxillae
+    ap = _ball(k, piv, P(0.86, 0, 0.0), 0.07, "iron_black", subdiv=2)
+    ap.scale = (1.0, 1.6, 0.4)
+    ap.rotation_euler = nrm.to_track_quat("Z", "Y").to_euler()
+    k.torus("bore_collar", 0.16, 0.035, P(0.0, 0, 0.06) + Vector((0, 0.04, 0)), SKB, rot=(math.pi / 2, 0, 0),
+            parent=piv, segs=28, tube_segs=8)
 
 
 def _hump(k, piv):
