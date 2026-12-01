@@ -165,12 +165,12 @@ def tier_ground(k, scene, tier, S, seed=5):
     rnd = random.Random(seed * 7 + tier)
     h = S / 2
     if tier == 1:
-        f = _field_soil(scene, S, 0.6, 31)
+        f = _field_soil(scene, S, 0.6, 31, keep=lambda x, y: not _in_road((x, y), 0.3))
         f.build(scene)
         _road_patch(scene, S, 47)
         return
     if tier == 2:
-        f = _field_soil(scene, S, 0.28, 31, stones=2.2)
+        f = _field_soil(scene, S, 0.28, 31, stones=2.2, keep=lambda x, y: not _in_road((x, y), 0.3))
         f.build(scene)
         _road_patch(scene, S, 47, stones=1.8)
         # old stones scattered in the camp ground
@@ -222,40 +222,36 @@ def tier_ground(k, scene, tier, S, seed=5):
         return
     if tier == 4:
         joint = 0.012
-        M, n = 4.8, 4                                             # module of 4 x 4 slabs
-        s = M / n
-        polys, insets, strips = [], [], []
+        s = 1.2                                                   # big slabs, two marbles in a checker
+        M = 2 * s                                                 # module framed by gilt bronze strips
+        light, dark = [], []
         for i in range(int(-h / s) - 1, int(h / s) + 2):
             for j in range(int(-h / s) - 1, int(h / s) + 2):
                 cx, cy = (i + 0.5) * s, (j + 0.5) * s
-                if _in_road((cx, cy), 0.1):
+                if _in_road((cx, cy), -0.1):
                     continue
-                polys.append(rect(cx, cy, s - joint - 0.05 * ((i % n in (0, n - 1)) or (j % n in (0, n - 1))) * 0,
-                                  s - joint))
-                if (i % n, j % n) in ((1, 1), (2, 2), (1, 2), (2, 1)):
-                    pass
-        for i in range(int(-h / M) - 1, int(h / M) + 2):              # lapis diamond at each module centre
-            for j in range(int(-h / M) - 1, int(h / M) + 2):
-                cx, cy = (i + 0.5) * M, (j + 0.5) * M
-                if _in_road((cx, cy), 0.8):
-                    continue
-                d = 0.75
-                insets.append([(cx - d, cy), (cx, cy - d), (cx + d, cy), (cx, cy + d)])
-                insets.append([(cx - d * 0.45, cy), (cx, cy - d * 0.45), (cx + d * 0.45, cy), (cx, cy + d * 0.45)])
-        for i in range(int(-h / M) - 1, int(h / M) + 2):              # gilt bronze strips round the modules
+                ((light if (i + j) % 2 == 0 else dark)).append(rect(cx, cy, s - joint, s - joint))
+        studs, strips = [], []
+        for i in range(int(-h / M) - 1, int(h / M) + 2):
             x = i * M
-            for y0_, y1_ in ((-h, ROAD_Y - ROAD_W / 2 - 0.1), (ROAD_Y + ROAD_W / 2 + 0.1, h)):
-                strips.append(rect(x, (y0_ + y1_) / 2, 0.06, y1_ - y0_))
+            for y0_, y1_ in ((-h, ROAD_Y - ROAD_W / 2), (ROAD_Y + ROAD_W / 2, h)):
+                strips.append(rect(x, (y0_ + y1_) / 2, 0.09, y1_ - y0_))
             y = i * M
             if not _in_road((0, y), 0.1):
-                strips.append(rect(0, y, S, 0.06))
-        _add(k, scene, "marble", polys, "gt_marble_grey", rnd, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
-        _add(k, scene, "marble_lapis", insets[0::2], "lapis", rnd, h=0.072, dh=0.0, tilt=0.0, bevel=0.004)
-        _add(k, scene, "marble_inner", insets[1::2], "stone_white", rnd, h=0.074, dh=0.0, tilt=0.0, bevel=0.004)
-        _add(k, scene, "marble_gold", strips, "gold_trim", rnd, h=0.075, dh=0.0, tilt=0.0, bevel=0.002)
+                strips.append(rect(0, y, S, 0.09))
+            for j in range(int(-h / M) - 1, int(h / M) + 2):      # lapis lozenge where the strips cross
+                cx, cy = i * M, j * M
+                if _in_road((cx, cy), 0.3):
+                    continue
+                d = 0.3
+                studs.append([(cx - d, cy), (cx, cy - d), (cx + d, cy), (cx, cy + d)])
+        _add(k, scene, "marble", light, "gt_marble_grey", rnd, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
+        _add(k, scene, "marble_green", dark, "gt_marble_green", rnd, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
+        _add(k, scene, "marble_gold", strips, "gold_trim", rnd, h=0.074, dh=0.0, tilt=0.0, bevel=0.003)
+        _add(k, scene, "marble_lapis", studs, "lapis", rnd, h=0.078, dh=0.0, tilt=0.0, bevel=0.005)
         k.box("joint_bed", (S, S, 0.04), (0, 0, 0.0), "iron_black", bevel=False)
-        flags = [c for c in voronoi_cells(-h, h, ROAD_Y - ROAD_W / 2, ROAD_Y + ROAD_W / 2, 0.85, 0.3, 11, 0.02)
-                 if _in_road(_centre(c), -0.05)]
+        flags = [c for c in voronoi_cells(-h, h, ROAD_Y - ROAD_W / 2 - 0.6, ROAD_Y + ROAD_W / 2 + 0.6, 0.85, 0.3, 11,
+                                          0.02) if _in_road(_centre(c), 0.3)]
         _add(k, scene, "road_marble", flags, "gt_marble_polished", rnd, h=0.075, dh=0.006, tilt=0.004, bevel=0.01)
         return
     if tier == 5:
@@ -301,7 +297,7 @@ def _road_patch(scene, S, seed, stones=1.0):
     Y = np.meshgrid(r.ax, r.ax)[1]
     edge = np.abs(Y - ROAD_Y) - ROAD_W / 2
     r.alpha = np.clip(1.0 - edge / 0.5, 0.0, 1.0).astype(np.float32)
-    r.h = (r.h + 0.01).astype(np.float32)
+    r.h = (r.h + 0.07).astype(np.float32)
     r._keep = lambda j, i: r.alpha[j, i] > 0.4
     r.build(scene)
 
