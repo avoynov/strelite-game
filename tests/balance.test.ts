@@ -26,6 +26,8 @@ const play = (level: number, stage: number, only?: (typeof TOWER_IDS)[number][],
  */
 export const ACT_MAPS = [5, 10, 16, 23, 33, 50, 76, 112, 159, 218, 289];
 const LAST_MAP = ACT_MAPS[ACT_MAPS.length - 1]!;
+/** The late maps run 30–50 waves: seconds each on a slow runner. */
+const SLOW = 120_000;
 const NEEDS: [level: number, stage: number][] = [[1, 1], ...ACT_MAPS.map((m, i): [number, number] => [m, actStage(i + 1)])];
 
 /**
@@ -55,17 +57,17 @@ describe('balance', () => {
 
   it.each(NEEDS)('map level %i is won with research stage %i', (level, stage) => {
     expect(play(level, stage).phase).toBe('won');
-  });
+  }, SLOW);
 
   // Several acts (III–VI, VIII, X, XI) do not make the bot clearly stronger than the act before them on their check map, so only the others are held to it.
   const SHARP = new Set([10, 76, 159]);
   it.each(NEEDS.filter(([level]) => SHARP.has(level)))('map level %i is lost with only the act before stage %i', (level, stage) => {
     expect(play(level, stage - 1).phase).toBe('lost');
-  });
+  }, SLOW);
 
   it('no single gun wins the last check map alone, even fully researched', () => {
     for (const id of TOWER_IDS) expect(play(LAST_MAP, FULL, [id]).phase, `${id} alone`).toBe('lost');
-  });
+  }, SLOW);
 });
 
 /** Arc mode: the same ladder; the widening arc asks for a little more of the tree. */
