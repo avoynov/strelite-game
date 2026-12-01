@@ -470,6 +470,33 @@ def _vertebra(k, t, p, d, r, out):
     return objs
 
 
+def _orbit(k, t, skull, c, n, r=0.1):
+    """A real empty eye socket: a boolean hollow in the skull, dark inside, ringed by the orbital rim."""
+    cut = _ball(k, skull, c - n * r * 0.2, r, "stone_black", subdiv=3)
+    cut.name = "orbit_cut"
+    cut.rotation_euler = n.to_track_quat("Z", "Y").to_euler()
+    cut.scale = (1.3, 1.0, 0.95)
+    cut.hide_render = True
+    cut.display_type = "WIRE"
+    m = skull.modifiers.new("orbit", "BOOLEAN")
+    m.operation = "DIFFERENCE"
+    m.object = cut
+    m.solver = "EXACT"
+    try:
+        m.material_mode = "TRANSFER"
+    except AttributeError:
+        pass
+    e = k.empty("orbit_rim", c + n * 0.01, parent=skull)
+    e.rotation_euler = n.to_track_quat("Z", "Y").to_euler()
+    # the supraorbital ridge: heavy over the socket, thinning to a fine rim below (not a ring)
+    up = [(r * 1.3 * math.cos(a), r * 1.02 * math.sin(a), 0.012 * math.sin(a))
+          for a in [math.radians(-25 + 230 * i / 16) for i in range(17)]]
+    k.hose("brow_ridge", up, 0.03, M.BONE, parent=e)
+    lo = [(r * 1.25 * math.cos(a), r * 0.95 * math.sin(a), -0.01) for a in [math.radians(200 + 145 * i / 10)
+                                                                           for i in range(11)]]
+    k.hose("orbit_floor", lo, 0.014, M.BONE, parent=e)
+
+
 def _eel_vii(k, t, slide):
     y0, y1, R = -0.5, 4.35, 0.76
     pts = _helix(y0, y1, R, 3.0, 130)
@@ -484,22 +511,23 @@ def _eel_vii(k, t, slide):
     # the horned zmey skull round the muzzle
     sk = [Vector((0, 4.45, AXIS_Z + 0.62)), Vector((0, 4.75, AXIS_Z + 0.6)), Vector((0, 5.05, AXIS_Z + 0.46)),
           Vector((0, 5.35, AXIS_Z + 0.34)), Vector((0, 5.6, AXIS_Z + 0.27))]
-    objs.append(M._sweep(k, t, sk, [0.26, 0.27, 0.2, 0.14, 0.06], M.BONE, flats=[(1.2, 0.85)] * 5, n=14,
-                         name="skull"))
+    skull = M._sweep(k, t, sk, [0.26, 0.27, 0.2, 0.14, 0.06], M.BONE, flats=[(1.2, 0.85)] * 5, n=14, name="skull")
+    objs.append(skull)
+    for sx in (-1, 1):                                   # empty orbits cut into the skull, a bony rim round each
+        _orbit(k, t, skull, Vector((sx * 0.25, 4.82, AXIS_Z + 0.66)), Vector((sx * 0.85, 0.3, 0.45)).normalized())
     objs.append(M._sweep(k, t, [Vector((0, 4.6, AXIS_Z - 0.3)), Vector((0, 5.05, AXIS_Z - 0.34)),
                                 Vector((0, 5.55, AXIS_Z - 0.28))], [0.11, 0.1, 0.04], M.BONE, flats=[(1.4, 0.5)] * 3,
                          n=12, name="lower_jaw"))
     for sx in (-1, 1):
-        objs.append(_ball(k, t, (sx * 0.2, 4.78, AXIS_Z + 0.68), 0.085, "black_gloss", subdiv=2))   # orbits
         objs.append(M._sweep(k, t, [Vector((sx * 0.14, 4.6, AXIS_Z + 0.8)), Vector((sx * 0.3, 4.25, AXIS_Z + 1.12)),
                                     Vector((sx * 0.36, 3.85, AXIS_Z + 1.22)), Vector((sx * 0.33, 3.55, AXIS_Z + 1.15))],
                              [0.075, 0.055, 0.03, 0.006], M.BONE, n=10, name="horn"))
         for j in range(6):                               # teeth on both jaws
             y = 4.9 + j * 0.11
             objs.append(k.tube("tooth", (sx * 0.15, y, AXIS_Z + 0.2), (sx * 0.15, y + 0.02, AXIS_Z + 0.02), 0.022,
-                               "silver_satin", radius_end=0.003, parent=t, segs=5, bevel=False))
+                               "c_platinum", radius_end=0.003, parent=t, segs=5, bevel=False))
             objs.append(k.tube("tooth", (sx * 0.15, y, AXIS_Z - 0.22), (sx * 0.15, y + 0.02, AXIS_Z - 0.06), 0.02,
-                               "silver_satin", radius_end=0.003, parent=t, segs=5, bevel=False))
+                               "c_platinum", radius_end=0.003, parent=t, segs=5, bevel=False))
         b = Vector((sx * 0.2, 4.35, AXIS_Z + 0.45))      # pectoral girdle and the fin rays, spread like wings
         for f in range(6):
             q = b + Vector((sx * (0.75 + 0.08 * f), -0.25 - 0.17 * f, 0.55 - 0.16 * f))
@@ -532,17 +560,17 @@ def _electrocytes(k, t):
     """Condenser of eel-like electric cells: glass columns of stacked electrocytes glowing with souls."""
     for x in (-0.55, 0.0, 0.55):
         c = Vector((x, -2.35 - 0.12 * (x != 0), 0.86))
-        k.cylinder("cell_foot", 0.3, 0.12, c, "iron_black", segs=20, parent=t)
+        k.cylinder("cell_foot", 0.3, 0.12, c, "obsidian", segs=20, parent=t)
         k.cylinder("cell_glass", 0.24, 1.55, c + Vector((0, 0, 0.12)), "glass_clear", segs=20, parent=t, bevel=False)
         for j in range(12):
             z = 0.2 + j * 0.115
             k.cylinder("electrocyte", 0.18, 0.05, c + Vector((0, 0, z)), "soul_core" if j % 2 == 0 else "copper",
                        segs=18, parent=t, bevel=False)
-        k.cylinder("cell_cap", 0.28, 0.1, c + Vector((0, 0, 1.67)), "copper", segs=20, parent=t)
+        k.cylinder("cell_cap", 0.28, 0.1, c + Vector((0, 0, 1.67)), "gold_trim", segs=20, parent=t)
         top = c + Vector((0, 0, 1.77))
         k.hose("cell_pipe", [top, top + Vector((0, 0.4, 0.3)), Vector((x * 0.35, -1.85, AXIS_Z + 0.32))], 0.035,
                "copper", parent=t)
-    k.box("cell_bench", (1.75, 0.75, 0.14), (0, -2.42, 0.8), "iron_black", parent=t, bevel=0.02)
+    k.box("cell_bench", (1.75, 0.75, 0.14), (0, -2.42, 0.8), "obsidian", parent=t, bevel=0.02)
 
 
 # -- ammo and the ground ---------------------------------------------------------------------------------

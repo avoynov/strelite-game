@@ -384,7 +384,7 @@ def set_fire_frame(f, scene=None):
 from . import _mythc as M                                     # noqa: E402
 
 SH = dict(c=(0.0, -0.15, 0.15), rx=1.0, ry=1.25, rz=0.72)    # carapace, local to the turtle node
-FUN = dict(y0=0.55, y1=2.6, z=0.2, a0=0.66, a1=1.0)          # the square funnel (inner sides)
+FUN = dict(y0=0.55, y1=2.6, z=0.2, r0=0.36, r1=0.66, t=0.04)   # the horn barrel: an old camp tannoy
 
 
 def _build_myth(k, root, level, s):
@@ -405,18 +405,35 @@ def _build_myth(k, root, level, s):
     tn.scale = (g, g, g)
     _turtle(k, tn, level, s)
     if level == 7:
-        M.soul_condenser(k, turret, (1.0, -1.25, PH + 0.12), h=1.5, r=0.26,
-                         to=(0.32 * g, -0.75 * g, z0 + 0.75 * g))
+        _condenser_vii(k, turret, g, z0)
     m = k.empty("muzzle", (0, FUN["y1"] * g + 0.05, z0 + FUN["z"] * g), parent=turret)
     m["marker"] = "muzzle"
     set_fire_frame(0)
     return root, turret
 
 
+def _condenser_vii(k, turret, g, z0):
+    """7: the soul condenser on its own outrigger behind the shell, clear of it; the pipe enters the
+    carapace through a gold flange."""
+    c = Vector((1.3, -1.95, PH + 0.12))
+    a = Vector((0.55, -0.6, PH + 0.06))                       # the outrigger from the turntable rim
+    k.beam("outrigger", a, Vector((c.x, c.y, c.z - 0.06)), (0.22, 0.1), "obsidian", parent=turret)
+    k.cylinder("outrigger_pad", 0.42, 0.06, c - Vector((0, 0, 0.12)), "obsidian", segs=24, parent=turret)
+    k.torus("outrigger_trim", 0.42, 0.025, c - Vector((0, 0, 0.06)), "gold_trim", parent=turret, segs=32, tube_segs=6)
+    p, n = M.dome_point(SH["c"], SH["rx"], SH["ry"], SH["rz"], 0.6, -0.66)
+    to = p * g + Vector((0, 0, z0))
+    nt = n.copy()
+    M.plate_on(k, turret, to, nt, 0.12, 0.04, "gold_trim", segs=12, name="pipe_flange")
+    top = c + Vector((0, 0, 1.5 + 0.26))
+    mid = Vector(((top.x + to.x) / 2 + 0.15, (top.y + to.y) / 2 - 0.1, max(top.z, to.z) + 0.3))
+    M.soul_condenser(k, turret, c, h=1.5, r=0.26, to=None)
+    k.hose("condenser_pipe", [top, mid, to + nt * 0.25, to], 0.045, "copper", parent=turret)
+
+
 def _pedestal_myth(k, root, level):
     _frustum(k, root, "pedestal", 0, PH, M.JET)
     for z in (0.12, PH * 0.55, PH - 0.1):
-        _frustum(k, root, "silver_band", z - 0.06, z + 0.06, M.SIL, grow=0.03, bevel=0.01)
+        _frustum(k, root, "silver_band", z - 0.06, z + 0.06, M.SIL if level == 6 else "gold_trim", grow=0.03, bevel=0.01)
     if level == 6:                                   # a thorned silver boss on every face
         for i in range(4):
             a = math.pi / 2 * i
@@ -460,10 +477,19 @@ def _turtle(k, t, level, s):
         _archelon_shell(k, t)
         head = M.BONE
     _head(k, t, level, head)
-    M.sq_funnel(k, t, FUN["y0"], FUN["y1"], FUN["z"], FUN["a0"], FUN["a1"], 0.06, "iron_black")
-    for y in (1.2, 2.0, 2.71):
-        a = FUN["a0"] + (FUN["a1"] - FUN["a0"]) * (y - FUN["y0"]) / (FUN["y1"] - FUN["y0"]) + 0.12
-        M.sq_band(k, t, y, FUN["z"], a, 0.09, 0.04, M.SIL)
+    # the barrel is an old horn loudspeaker, as on a railway station or an army camp: narrow throat, fast
+    # flare, a rolled lip, clamp bands, and a bracket under it down to the plastron
+    body, band, lip = ("silver_satin", "black_gloss", M.SIL) if level == 6 else ("c_platinum", "obsidian", "gold_trim")
+    R = M.round_horn(k, t, FUN["y0"], FUN["y1"], FUN["z"], FUN["r0"], FUN["r1"], FUN["t"], body)
+    k.torus("horn_lip", R(FUN["y1"]) + FUN["t"] * 0.5, 0.055, (0, FUN["y1"], FUN["z"]), lip,
+            rot=(math.pi / 2, 0, 0), parent=t, segs=48, tube_segs=8)
+    for y in (1.25, 1.75, 2.15):
+        M.horn_band(k, t, R, y, FUN["z"], 0.035, FUN["t"] + 0.02, band)
+    for sx in (-1, 1):
+        a = math.radians(-90 + sx * 35)
+        r = R(1.75) + FUN["t"] + 0.03
+        k.tube("horn_bracket", (sx * 0.34, 0.92, 0.06), (r * math.cos(a), 1.75, FUN["z"] + r * math.sin(a)), 0.03,
+               band, parent=t, segs=8)
     d = _phalera(k, t, (0, 0.95, FUN["z"]), 0.3, s["disc"])          # the disc at the funnel's root
     _RIG["disc"] = d
     _RIG["disc_y"] = d.location.y

@@ -125,3 +125,37 @@ def soul_condenser(k, parent, c, h=1.6, r=0.3, to=None, name="condenser"):
 
 def bone_limb(k, parent, pts, r0, r1, n=8, name="bone"):
     return _bone(k, parent, pts, r0, r1, mat=BONE, name=name, n=n)
+
+
+def horn_profile(y0, y1, r0, r1, p=2.6):
+    """Old horn loudspeaker flare: a narrow throat that opens fast near the mouth."""
+    L = y1 - y0
+    return lambda y: r0 + (r1 - r0) * ((y - y0) / L) ** p
+
+
+def round_horn(k, parent, y0, y1, z, r0, r1, t, mat, p=2.6, x=0.0, rings=16, segs=40, name="horn"):
+    """A hollow horn loudspeaker along +Y (throat r0 at y0, mouth r1 at y1, wall t), as on old station
+    and army-camp tannoys. Returns the radius function so bands and the rolled lip can follow it."""
+    R = horn_profile(y0, y1, r0, r1, p)
+    prof = [(y0 + (y1 - y0) * i / rings, R(y0 + (y1 - y0) * i / rings) + t) for i in range(rings + 1)]
+    prof += [(y1 - (y1 - y0) * i / rings, R(y1 - (y1 - y0) * i / rings)) for i in range(rings + 1)]
+    v, f = [], []
+    for (y, r) in prof:
+        for i in range(segs):
+            a = 2 * math.pi * i / segs
+            v.append((x + r * math.cos(a), y, z + r * math.sin(a)))
+    n = len(prof)
+    for kk in range(n):
+        kn = (kk + 1) % n
+        for i in range(segs):
+            j = (i + 1) % segs
+            f.append((kk * segs + i, kk * segs + j, kn * segs + j, kn * segs + i))
+    _closed(k, name, v, f, mat, parent, bevel=0.0)
+    return R
+
+
+def horn_band(k, parent, R, y, z, w, t, mat, x=0.0, name="horn_band"):
+    """A clamp band round the horn at y (follows its flare)."""
+    r = R(y)
+    o = k.torus(name, r + t, w, (x, y, z), mat, rot=(math.pi / 2, 0, 0), parent=parent, segs=40, tube_segs=6)
+    return o

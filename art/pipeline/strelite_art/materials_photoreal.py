@@ -223,6 +223,8 @@ SPEC = {
     "granite_dark":  ("granite", dict(light=(0.44, 0.44, 0.43), dark=(0.3, 0.3, 0.3), grain=110)),
     "flint_white":   ("flint", dict(color=(0.8, 0.79, 0.75), alt=(0.6, 0.61, 0.6), rough=0.32, sss=0.12)),
     "basalt_black":  ("flint", dict(color=(0.035, 0.035, 0.037), alt=(0.07, 0.07, 0.07), rough=0.38, speck=True)),
+    "c_platinum":    ("metal", dict(color=(0.70, 0.70, 0.68), rough=0.1, dust=0.06)),      # thread C VII: platinum
+    "c_bone_polished": ("plain", dict(color=(0.84, 0.78, 0.64), rough=0.12, dust=0.04, sss=0.12)),  # VII lacquered bone
     "obsidian":      ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.03, coat=1.0)),
     "steel_polished": ("metal", dict(color=(0.56, 0.57, 0.59), rough=0.2, dust=0.25)),
     "linen_white":   ("cloth", dict(color=(0.8, 0.77, 0.7), alt=(0.74, 0.71, 0.64), dust=0.1, wrinkle=6.0)),
