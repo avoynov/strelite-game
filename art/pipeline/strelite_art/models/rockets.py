@@ -60,7 +60,7 @@ STYLE = {
     7: dict(fork="silver_satin", fit="gold_trim", body="b67_platinum", cap="soul_smoke"),
 }
 # 7 is richer (user 2026-12-01): lacquered bone, obsidian for the black stone, platinum for silver
-RICH = {"silver_satin": "b67_bone_gloss", "stone_jet": "obsidian", "silver": "b67_platinum"}
+RICH = {"silver_satin": "b67_bone_pearl", "stone_jet": "obsidian", "silver": "gold_trim"}
 BUNDLE = {1: (0.075, 0.85, 7), 2: (0.115, 1.15, 10), 3: (0.12, 1.25, 13)}   # rocket radius, length, count
 PAPER = ["paper_red", "paper_ochre", "paper_cream", "paper_blue", "paper_red", "paper_green", "paper_ochre",
          "paper_cream", "paper_red", "paper_blue", "paper_green", "paper_ochre", "paper_red"]
@@ -786,12 +786,12 @@ def _mount(k, t, level, zb, zc):
     """6: a black stone column with silver bands; 7: a column of stacked vertebrae. A silver
     clevis at the top holds the pin the bat turns on."""
     from .giant import vertebra
-    k.box("yoke", (0.6, 0.6, 0.08), (0, 0, zb + 0.04), "iron_black" if level == 6 else "silver_satin", parent=t,
+    k.box("yoke", (0.6, 0.6, 0.08), (0, 0, zb + 0.04), "iron_black", parent=t,
           bevel=0.015)
-    if level == 6:
+    if level >= 6:
         k.cylinder("column", 0.2, zc - zb - 0.22, (0, 0, zb + 0.08), "stone_jet", segs=28, radius_top=0.14, parent=t)
         for z in (zb + 0.2, zc - 0.32):
-            k.torus("column_band", 0.2 - (z - zb) * 0.05, 0.02, (0, 0, z), "silver", parent=t, segs=28, tube_segs=5)
+            k.torus("column_band", 0.2 - (z - zb) * 0.05, 0.02, (0, 0, z), "silver" if level == 6 else "gold_trim", parent=t, segs=28, tube_segs=5)
     else:
         n = 5
         for i in range(n):
@@ -860,9 +860,9 @@ def _base_myth(k, root, level, z):
     from .giant import ellipsoid
     k.cylinder("plinth", 1.12, z - 0.12, (0, 0, 0), "stone_jet", segs=48, parent=root, radius_top=1.02)
     for zz in (0.08, z - 0.2):
-        k.torus("plinth_band", 1.12 - zz * 0.16 + 0.01, 0.025, (0, 0, zz), "silver", parent=root, segs=48,
+        k.torus("plinth_band", 1.12 - zz * 0.16 + 0.01, 0.025, (0, 0, zz), "silver" if level == 6 else "gold_trim", parent=root, segs=48,
                 tube_segs=6)
-    if level == 6:
+    if level >= 6:
         k.cylinder("turntable", 0.8, 0.12, (0, 0, z - 0.12), "iron_black", segs=40, parent=root)
         for row, zz in enumerate((z - 0.09, z - 0.03)):
             for j in range(30):

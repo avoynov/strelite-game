@@ -58,7 +58,7 @@ STYLE = {
             star="gold_trim"),
 }
 # 7 is richer (user 2026-12-01): lacquered bone, obsidian for the black stone, platinum for silver
-RICH = {"silver_satin": "b67_bone_gloss", "stone_jet": "obsidian", "silver": "b67_platinum"}
+RICH = {"silver_satin": "b67_bone_pearl", "stone_jet": "obsidian", "silver": "gold_trim"}
 # metals per level (user 2026-11-22 14:25): gun, fittings, rosette (stone on level 1, user 14:53)
 METAL = {1: ("iron_worn", "iron_worn", "stone"), 2: ("iron_forged", "iron_black", "bronze_old"),
          3: ("iron_forged", "iron_black", "bronze_old"), 4: ("iron_clean", "iron_clean", "iron_black"),
@@ -565,9 +565,9 @@ def _base_myth(k, root, level):
     z = 0.55
     k.cylinder("plinth", 1.12, z - 0.12, (0, 0, 0), "stone_jet", segs=48, parent=root, radius_top=1.02)
     for zz in (0.08, z - 0.2):
-        k.torus("plinth_band", 1.12 - zz * 0.16 + 0.01, 0.025, (0, 0, zz), "silver", parent=root, segs=48,
+        k.torus("plinth_band", 1.12 - zz * 0.16 + 0.01, 0.025, (0, 0, zz), "silver" if level == 6 else "gold_trim", parent=root, segs=48,
                 tube_segs=6)
-    if level == 6:
+    if level >= 6:
         k.cylinder("turntable", 0.9, 0.12, (0, 0, z - 0.12), "iron_black", segs=40, parent=root)
         for row, zz in enumerate((z - 0.09, z - 0.03)):
             for j in range(32):

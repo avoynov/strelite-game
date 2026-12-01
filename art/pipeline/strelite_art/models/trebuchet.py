@@ -94,7 +94,7 @@ STYLE = {
             plat="stone_jet", rim="gold_trim", bolt="gold_trim", band_w=0.12),
 }
 # 7 is richer (user 2026-12-01): lacquered bone, obsidian for the black stone, platinum for silver
-RICH = {"silver_satin": "b67_bone_gloss", "stone_jet": "obsidian", "silver": "b67_platinum"}
+RICH = {"silver_satin": "b67_bone_pearl", "stone_jet": "obsidian", "silver": "gold_trim"}
 
 
 def build(style, level=1):
@@ -747,11 +747,11 @@ def _platform_myth(k, root, level, s):
     7: a giant's vertebra: the bone face of the centrum, its raised rim of knuckles."""
     from . import giant
     R = 2.35
-    if level == 6:
+    if level >= 6:
         for i in range(12):
             a0 = 2 * math.pi * i / 12
             _wedge(k, root, 0.28, R, a0 + 0.006, a0 + 2 * math.pi / 12 - 0.006, 0.0, PLATFORM_Z, "stone_jet")
-        k.torus("rim", R, 0.05, (0, 0, PLATFORM_Z), "silver", parent=root, segs=96, tube_segs=8)
+        k.torus("rim", R, 0.05, (0, 0, PLATFORM_Z), "silver" if level == 6 else "gold_trim", parent=root, segs=96, tube_segs=8)
         for row, z in enumerate((0.06, 0.14)):
             for j in range(56):
                 a = 2 * math.pi * (j + 0.5 * row) / 56

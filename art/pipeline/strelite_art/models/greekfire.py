@@ -60,7 +60,7 @@ STYLE = {
             rope="steel_cable", plat="stone_jet"),
 }
 # 7 is richer (user 2026-12-01): lacquered bone, obsidian for the black stone, platinum for silver
-RICH = {"silver_satin": "b67_bone_gloss", "stone_jet": "obsidian", "silver": "b67_platinum"}
+RICH = {"silver_satin": "b67_bone_pearl", "stone_jet": "b67_obsidian_slab", "silver": "gold_trim"}
 
 FIRE = [24 * math.sin(2 * math.pi * i / 8) for i in range(1, 9)]     # lever angle (deg) per frame
 FIRE_FRAMES = len(FIRE)

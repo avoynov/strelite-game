@@ -211,6 +211,8 @@ SPEC = {
     "b67_soul_veil": ("veil", dict(color=(0.42, 0.7, 0.95), strength=1.6, alpha=0.28)),     # ghost wing skin (7)
     "b67_bone_gloss": ("bonegloss", dict(color=(0.86, 0.81, 0.70), vein=(0.62, 0.55, 0.45), rough=0.16)),  # lacquered bone (7)
     "b67_platinum":  ("metal", dict(color=(0.80, 0.81, 0.83), rough=0.1, dust=0.05)),
+    "b67_bone_pearl": ("bonegloss", dict(color=(0.93, 0.89, 0.80), vein=(0.78, 0.70, 0.58), rough=0.1,
+                                         metallic=0.75)),   # 7: polished pearl bone, shinier than 6's silver
     "b67_lamia_skin": ("scales", dict(color=(0.016, 0.016, 0.02), belly=(0.55, 0.56, 0.58), rough=0.22, size=42.0)),
     "crystal_core":  ("glow", dict(color=(1.0, 0.62, 0.32), strength=14.0)),
     "bee_blue":      ("glow", dict(color=(0.28, 0.62, 1.0), strength=9.0)),          # steel bees L3: glowing blue
@@ -228,6 +230,7 @@ SPEC = {
     "flint_white":   ("flint", dict(color=(0.8, 0.79, 0.75), alt=(0.6, 0.61, 0.6), rough=0.32, sss=0.12)),
     "basalt_black":  ("flint", dict(color=(0.035, 0.035, 0.037), alt=(0.07, 0.07, 0.07), rough=0.38, speck=True)),
     "obsidian":      ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.03, coat=1.0)),
+    "b67_obsidian_slab": ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.22, coat=0.35)),  # 7: obsidian for big flat floors (a mirror floor shows the sky)
     "steel_polished": ("metal", dict(color=(0.56, 0.57, 0.59), rough=0.2, dust=0.25)),
     "linen_white":   ("cloth", dict(color=(0.8, 0.77, 0.7), alt=(0.74, 0.71, 0.64), dust=0.1, wrinkle=6.0)),
     "hair_brown":    ("plain", dict(color=(0.09, 0.05, 0.025), rough=0.45, dust=0.1)),
@@ -1059,14 +1062,14 @@ def _veil(name, color, strength, alpha):
     return mat
 
 
-def _bonegloss(name, color, vein, rough):
+def _bonegloss(name, color, vein, rough, metallic=0.0):
     """Lacquered bone (level VII): warm ivory under a clear coat, faint marble-like veins."""
     mat = bpy.data.materials.new(f"{name}__photoreal")
     g = Graph(mat)
     P = g.coords()
     v = g.ramp(g.noise(P, 4, detail=6, rough=0.65, distortion=2.2), 0.47, 0.53)
     col = g.mix(g.math("MULTIPLY", v, 0.55), rgb(color), rgb(vein))
-    g.finish(col, rough, 0.0, height=g.noise(P, 90, detail=3), bump=0.08, bump_dist=0.001, coat=1.0)
+    g.finish(col, rough, metallic, height=g.noise(P, 90, detail=3), bump=0.08, bump_dist=0.001, coat=1.0)
     return mat
 
 

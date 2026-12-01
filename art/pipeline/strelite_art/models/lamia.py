@@ -246,9 +246,14 @@ def platform_myth(k, root, level):
     """6: a square floor of black stone with a silver edge, the carriage's track a ring of silver
     scales. 7: the same floor, the track a ring of great vertebrae. Lamia bones in the soil round it."""
     k.box("floor", (2.8, 2.6, 0.2), (0, 0, 0.1), "stone_jet", parent=root, bevel=0.02)
-    k.box("floor_edge", (2.84, 2.64, 0.03), (0, 0, 0.2), "silver", parent=root, bevel=0.006)
+    k.box("floor_edge", (2.84, 2.64, 0.03), (0, 0, 0.2), "silver" if level == 6 else "b67_platinum", parent=root,
+          bevel=0.006)
+    if level == 7:  # 7: a platinum plate framed in gold
+        for sx in (-1, 1):
+            k.box("floor_rim", (0.08, 2.68, 0.05), (sx * 1.38, 0, 0.22), "gold_trim", parent=root, bevel=0.008)
+            k.box("floor_rim", (2.68, 0.08, 0.05), (0, sx * 1.28, 0.22), "gold_trim", parent=root, bevel=0.008)
     k.cylinder("swivel_post", 0.16, 0.2, (0, 0, 0.2), "silver", segs=16, parent=root)
-    if level == 6:
+    if level >= 6:
         k.torus("track", 1.05, 0.04, (0, 0, 0.23), "silver", parent=root, segs=56, tube_segs=6)
         for j in range(36):
             a = 2 * math.pi * j / 36
