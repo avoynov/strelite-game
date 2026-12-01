@@ -152,5 +152,11 @@ describe('levels VI and VII', () => {
       expect(vi.range, id).toBeGreaterThan(v.range);
       expect(vii.range, id).toBeGreaterThan(vi.range);
     }
+    // The steel bees stay the strongest gun at VII: most damage a second of every gun that deals damage.
+    const dps = (id: (typeof TOWER_IDS)[number]) => {
+      const l = TOWERS[id].levels[6]!;
+      return ((l.damage * (l.darts ?? 1)) / l.fireInterval) * (1 + (l.splash ?? 0));
+    };
+    for (const id of TOWER_IDS) if (id !== 'bees') expect(dps('bees'), id).toBeGreaterThan(dps(id));
   });
 });

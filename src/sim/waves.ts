@@ -31,13 +31,34 @@ const SWARM = new Set<EnemyId>(['infantry', 'moto', 'drone', 'rider', 'glider', 
  * up to `maxFirstStrength`.
  */
 export const TUNING = { hpScale: 1.7, firstStrength: 4, strengthStep: 0.125, maxFirstStrength: 10 };
-/** …and by this fraction of the base for each map level above the first… */
-export const LEVEL_HP_GROWTH = 0.04;
-/** …up to this map level… */
-export const LEVEL_HP_CAP = 20;
-/** …then by this fraction ("Средно") for each map level up to LATE_HP_CAP; past it only the number of waves keeps growing. */
-export const LATE_HP_GROWTH = 0.03;
-export const LATE_HP_CAP = 80;
+/**
+ * …and by a share of the base that grows with the map level: (map level,
+ * share added) points, straight between them, held past the last. +4% a map
+ * to map 20 and +3% ("Средно") to map 32, as before; then the old climb to
+ * map 80 is spread over the maps of headquarters 6–9 (to map 159, the first
+ * that needs headquarters 9), and goes on as steeply to map 289 (the first
+ * that needs headquarters 11). Past it only the number of waves keeps growing.
+ */
+export const HP_PLAN: ReadonlyArray<readonly [level: number, add: number]> = [
+  [1, 0],
+  [20, 0.76],
+  [32, 1.12],
+  [159, 2.56],
+  [289, 2.56 + (1.44 / 127) * 130],
+];
+export const LATE_HP_CAP = HP_PLAN[HP_PLAN.length - 1]![0];
+
+/** The share of the base an enemy's health gains on a map level (HP_PLAN). */
+export function hpPlanAt(level: number): number {
+  const p = HP_PLAN;
+  if (level <= p[0]![0]) return p[0]![1];
+  for (let i = 1; i < p.length; i++) {
+    const [l1, v1] = p[i]!;
+    const [l0, v0] = p[i - 1]!;
+    if (level <= l1) return v0 + ((v1 - v0) * (level - l0)) / (l1 - l0);
+  }
+  return p[p.length - 1]![1];
+}
 
 /**
  * The bot's fit: a correction to enemy health on each act's check map (map
@@ -48,15 +69,17 @@ export const LATE_HP_CAP = 80;
 export const DIFFICULTY = {
   fit: [
     [1, 1],
-    [5, 0.96],
-    [10, 0.92],
-    [16, 0.84],
-    [23, 0.81],
-    [31, 0.565],
-    [40, 0.48],
-    [51, 0.9],
-    [64, 0.58],
-    [80, 0.78],
+    [5, 0.88],
+    [10, 0.94],
+    [16, 0.75],
+    [23, 0.72],
+    [33, 0.55],
+    [50, 0.44],
+    [76, 0.755],
+    [112, 0.23],
+    [159, 0.4],
+    [218, 0.43],
+    [289, 0.35],
   ] as Array<[level: number, factor: number]>,
   probe: 1,
 };
@@ -74,7 +97,7 @@ function fitAt(level: number): number {
 
 /** Every enemy's health on a map level, relative to its base (before the wave's own growth). */
 export function levelHpScale(level: number): number {
-  const plan = TUNING.hpScale * (1 + LEVEL_HP_GROWTH * (Math.min(level, LEVEL_HP_CAP) - 1) + LATE_HP_GROWTH * Math.max(0, Math.min(level, LATE_HP_CAP) - LEVEL_HP_CAP));
+  const plan = TUNING.hpScale * (1 + hpPlanAt(level));
   return plan * fitAt(level) * DIFFICULTY.probe;
 }
 /** Gold per kill grows by this fraction of the base each step of strength. */
@@ -100,7 +123,7 @@ export function waveStrength(n: number, level = 1): number {
  * 5, each once its map level lets it attack. The eight newer units join one
  * per act from map 10 (see NEWER), and the older seven thin out evenly so the
  * wave weighs the same. From map 5 the last wave brings the boss: the
- * fortress, from map 80 the dreadnought (with the fortress then a regular on
+ * fortress, from map 159 the dreadnought (with the fortress then a regular on
  * every second strong wave). Health grows faster than gun damage so upgrades
  * matter, and a little with each map level.
  */

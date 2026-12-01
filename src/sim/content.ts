@@ -423,7 +423,7 @@ export const ENEMIES = {
   apc: { id: 'apc', baseHp: 300, armor: 7, speed: 1.1, leakDamage: 3, radius: 0.95, baseReward: 8, machine: true, dropsOnDeath: { enemy: 'infantry', count: 4 }, unlockLevel: 2, assault: { kind: 'ram', damage: 30, interval: 2, range: 0.4 }, detour: 4 },
   tank: { id: 'tank', baseHp: 800, armor: 14, speed: 0.6, leakDamage: 5, radius: 0.8, baseReward: 14, unlockLevel: 4, machine: true, assault: { kind: 'shoot', damage: 25, interval: 2.5, range: 3.5 }, detour: 3 },
   fortress: { id: 'fortress', baseHp: 5000, armor: 22, speed: 0.35, leakDamage: 10, radius: 1.85, baseReward: 80, unlockLevel: 5, boss: true, machine: true, assault: { kind: 'shoot', damage: 60, interval: 3, range: 4 }, detour: 1 },
-  // The new eight, one per act from II: they join the waves on these map levels (see waveOfStrength).
+  // The new eight, one per headquarters from II: they join the waves on the first map that needs it (see waveOfStrength).
   /** Repair wagon: follows the armour and mends it; never drives faster than the machine ahead. */
   wagon: { id: 'wagon', baseHp: 160, armor: 4, speed: 1.0, leakDamage: 2, radius: 0.73, baseReward: 5, unlockLevel: 10, machine: true, heal: { share: 0.02, every: 2, reach: 2 } },
   /** Riders: fast packs on horseback. */
@@ -431,14 +431,14 @@ export const ENEMIES = {
   /** Gliders: flocks of light flyers; in the base they land and let a soldier out. */
   glider: { id: 'glider', baseHp: 35, armor: 0, speed: 2.3, leakDamage: 1, radius: 0.69, baseReward: 2, air: true, unlockLevel: 23, lands: 'infantry' },
   /** Armoured car: fast, with a machine gun it fires on the move. */
-  armorcar: { id: 'armorcar', baseHp: 200, armor: 5, speed: 1.7, leakDamage: 2, radius: 0.64, baseReward: 10, unlockLevel: 31, machine: true, assault: { kind: 'shoot', damage: 4, interval: 0.5, range: 3 }, detour: 4 },
+  armorcar: { id: 'armorcar', baseHp: 200, armor: 5, speed: 1.7, leakDamage: 2, radius: 0.64, baseReward: 10, unlockLevel: 33, machine: true, assault: { kind: 'shoot', damage: 4, interval: 0.5, range: 3 }, detour: 4 },
   /** Sappers: slow soldiers who disarm traps and lay charges at fences. */
-  sapper: { id: 'sapper', baseHp: 40, armor: 3, speed: 0.8, leakDamage: 1, radius: 0.3, baseReward: 1, unlockLevel: 40, disarm: 1.5, assault: { kind: 'shoot', damage: 12, interval: 1.5, range: 0.6 }, detour: 8 },
+  sapper: { id: 'sapper', baseHp: 40, armor: 3, speed: 0.8, leakDamage: 1, radius: 0.3, baseReward: 1, unlockLevel: 50, disarm: 1.5, assault: { kind: 'shoot', damage: 12, interval: 1.5, range: 0.6 }, detour: 8 },
   /** Shield-bearer: a slow wall on wheels; what follows close behind it is armoured too and keeps behind it. */
-  shield: { id: 'shield', baseHp: 700, armor: 18, speed: 0.5, leakDamage: 4, radius: 0.8, baseReward: 18, unlockLevel: 51, machine: true, aura: { armor: 6, reach: 1.5 }, assault: { kind: 'ram', damage: 40, interval: 2.5, range: 0.4 }, detour: 3 },
+  shield: { id: 'shield', baseHp: 700, armor: 18, speed: 0.5, leakDamage: 4, radius: 0.8, baseReward: 18, unlockLevel: 76, machine: true, aura: { armor: 6, reach: 1.5 }, assault: { kind: 'ram', damage: 40, interval: 2.5, range: 0.4 }, detour: 3 },
   /** Flying boat: a slow armoured flyer that bombs what is under it. */
-  boat: { id: 'boat', baseHp: 1000, armor: 12, speed: 0.45, leakDamage: 5, radius: 1.8, baseReward: 20, air: true, unlockLevel: 64 },
-  /** Dreadnought: the last boss, from map 80; lets out an escort as it breaks up; pits and leg traps do nothing to it. */
+  boat: { id: 'boat', baseHp: 1000, armor: 12, speed: 0.45, leakDamage: 5, radius: 1.8, baseReward: 20, air: true, unlockLevel: 112 },
+  /** Dreadnought: the last boss, from map 159; lets out an escort as it breaks up; pits and leg traps do nothing to it. */
   dreadnought: {
     id: 'dreadnought',
     baseHp: 12000,
@@ -447,7 +447,7 @@ export const ENEMIES = {
     leakDamage: 20,
     radius: 2.0,
     baseReward: 150,
-    unlockLevel: 80,
+    unlockLevel: 159,
     boss: true,
     trapProof: true,
     machine: true,

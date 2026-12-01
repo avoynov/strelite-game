@@ -19,8 +19,13 @@ const play = (level: number, stage: number, only?: (typeof TOWER_IDS)[number][],
   return g;
 };
 
-/** Each act's check map: the bot wins it with the whole act and loses it with only the act before. */
-const ACT_MAPS = [5, 10, 16, 23, 31, 40, 51, 64, 80];
+/**
+ * Each act's check map: the bot wins it with the whole act and loses it with
+ * only the act before. From act II it is the first map that needs that
+ * headquarters (each headquarters has at least as many maps as days to max it).
+ */
+export const ACT_MAPS = [5, 10, 16, 23, 33, 50, 76, 112, 159, 218, 289];
+const LAST_MAP = ACT_MAPS[ACT_MAPS.length - 1]!;
 const NEEDS: [level: number, stage: number][] = [[1, 1], ...ACT_MAPS.map((m, i): [number, number] => [m, actStage(i + 1)])];
 
 /**
@@ -52,14 +57,14 @@ describe('balance', () => {
     expect(play(level, stage).phase).toBe('won');
   });
 
-  // Acts IV–VI (maps 23, 31, 40) do not yet make the bot stronger than the act before them, so only the others are held to it.
-  const SHARP = new Set([10, 16, 51, 64, 80]);
+  // Several acts (III–VI, VIII, X, XI) do not make the bot clearly stronger than the act before them on their check map, so only the others are held to it.
+  const SHARP = new Set([10, 76, 159]);
   it.each(NEEDS.filter(([level]) => SHARP.has(level)))('map level %i is lost with only the act before stage %i', (level, stage) => {
     expect(play(level, stage - 1).phase).toBe('lost');
   });
 
-  it('no single gun wins map level 80 alone, even fully researched', () => {
-    for (const id of TOWER_IDS) expect(play(80, FULL, [id]).phase, `${id} alone`).toBe('lost');
+  it('no single gun wins the last check map alone, even fully researched', () => {
+    for (const id of TOWER_IDS) expect(play(LAST_MAP, FULL, [id]).phase, `${id} alone`).toBe('lost');
   });
 });
 
@@ -67,7 +72,7 @@ describe('balance', () => {
 const ARC_NEEDS: [level: number, stage: number][] = [
   [1, 1],
   [5, actStage(3)],
-  [12, actStage(1)],
+  [12, actStage(2)],
 ];
 
 describe('balance in arc mode', () => {

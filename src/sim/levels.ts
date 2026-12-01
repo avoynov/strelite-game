@@ -8,8 +8,14 @@ import type { ArcMapSpec, PathMapSpec } from './maps';
  */
 
 export const FIRST_LEVEL_WAVES = 3;
-/** Chance that a level has one wave more than the one before. */
+/** Chance that a level has one wave more than the one before… */
 export const MORE_WAVES_CHANCE = 0.3;
+/**
+ * …up to this map level; after it, this chance, so the waves stretch over the
+ * longer climb to headquarters 11 as they did to the old last map (80).
+ */
+export const LATE_WAVES_FROM = 33;
+export const LATE_WAVES_CHANCE = 0.15;
 export const MAX_WAVES = 50;
 /** How far the road swings to either side of the band's middle on level 1, in tiles. */
 export const FIRST_SWING = 7;
@@ -45,7 +51,9 @@ function steps(level: number, chance: number, salt: number, cap: number): number
 }
 
 export function levelWaves(level: number): number {
-  return FIRST_LEVEL_WAVES + steps(level, MORE_WAVES_CHANCE, 1, MAX_WAVES - FIRST_LEVEL_WAVES);
+  let n = 0;
+  for (let l = 2; l <= level && n < MAX_WAVES - FIRST_LEVEL_WAVES; l++) if (rand(l, 1) < (l < LATE_WAVES_FROM ? MORE_WAVES_CHANCE : LATE_WAVES_CHANCE)) n++;
+  return FIRST_LEVEL_WAVES + n;
 }
 
 /** Widest swing of the road to either side, in tiles. */

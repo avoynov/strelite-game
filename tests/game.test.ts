@@ -178,16 +178,16 @@ describe('balance', () => {
     expect(kinds(5, 2)).toEqual(['infantry', 'moto', 'truck', 'apc']);
     expect(kinds(5, 3)).toContain('drone');
     expect(kinds(5, 4)).toContain('tank');
-    // The boss comes on a map's last wave only, from map 5: the fortress, from map 80 the dreadnought.
+    // The boss comes on a map's last wave only, from map 5: the fortress, from map 159 the dreadnought.
     expect(kinds(10, 5)).not.toContain('fortress');
     const last = (level: number) => waveSpec(levelWaves(level), level).groups.map((g) => g.enemy);
     expect(last(4)).not.toContain('fortress');
     expect(last(5)).toContain('fortress');
-    expect(last(79)).toContain('fortress');
-    expect(last(80)).toContain('dreadnought');
-    expect(last(80)).not.toContain('fortress');
-    // One newcomer per act from map 10.
-    const open: Array<[EnemyId, number, number]> = [['wagon', 10, 6], ['rider', 16, 6], ['glider', 23, 6], ['armorcar', 31, 8], ['sapper', 40, 8], ['shield', 51, 10], ['boat', 64, 10]];
+    expect(last(158)).toContain('fortress');
+    expect(last(159)).toContain('dreadnought');
+    expect(last(159)).not.toContain('fortress');
+    // One newcomer per headquarters from map 10, on the first map that needs it.
+    const open: Array<[EnemyId, number, number]> = [['wagon', 10, 6], ['rider', 16, 6], ['glider', 23, 6], ['armorcar', 33, 8], ['sapper', 50, 8], ['shield', 76, 10], ['boat', 112, 10]];
     for (const [e, level, k] of open) {
       expect(kinds(k, level), `${e} on ${level}`).toContain(e);
       expect(kinds(k, level - 1), `${e} before ${level}`).not.toContain(e);
@@ -197,7 +197,7 @@ describe('balance', () => {
 
   it('keeps a wave\'s weight as the newcomers and the boss join: the older seven thin out', () => {
     const weight = (groups: WaveGroup[]) => groups.reduce((s, g) => s + groupWeight(g), 0);
-    for (const level of [10, 16, 23, 31, 40, 51, 64, 80]) {
+    for (const level of [10, 16, 23, 33, 50, 76, 112, 159]) {
       for (const k of [10, 14, 18]) {
         const target = weight(olderGroups(k, level));
         for (const opts of [{}, { boss: true, even: true }]) {
