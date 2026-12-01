@@ -4,14 +4,15 @@ The legend (user 2026-12-01): the bee loves harmony and concord; the phiale's be
 No hornets anywhere, no skeletons. 6-7 keep level 5's white-violet harmony and its magic: the dancers'
 violet magic lifts the phiale and holds it in the air (user 16:50).
 6  the horo: a bigger phiale, its swell rounder and higher (no point), white porcelain with violet bees
-   and silver fittings, floats over a white stone dance floor on a column of violet light. Round it
+   in black sockets, a black rim, silver bands; it floats over a black dance floor (white and violet
+   inlays) on a column of violet light, inside level 5's armillary rings of bees. Round it
    eleven silver dancers (real women, MakeHuman + Rigify) dance a whole horo, joined by silver
    kerchiefs (horo s karpi); a ribbon of violet magic rises from every pair of joined hands to the
    phiale's belly. New: a big tapan; each beat lifts the next bees (faster feed): a silver rod runs
    from its stand to the light column's stone. Herb wreaths with silver flowers.
 7  the horo of twelve real maidens in violet linen with gold girdles and white kerchiefs, dancing the
-   pravo horo (idle clip: set_horo); the phiale's fittings are gold and platinum, a gold ring of
-   violet bees floats above it, a ring of violet flowers grows round the floor. New: a gaida of white
+   pravo horo (idle clip: set_horo); gold bands and rings, and as at 5 a small upturned phiale floats
+   on top with a helix of bees; a ring of violet flowers grows round the floor. New: a gaida of white
    goatskin, its bag full of violet magic that streams into the phiale (stronger charge).
 Nothing turns (as at 1-5).
 """
@@ -52,7 +53,7 @@ def build_horo(k, level, s):
         _tapan(k, root, sc)
     else:
         _gaida(k, root, sc, lift)
-        _crown(k, root, s, top)
+    _rings(k, root, level, s, lift, sc, top)
     _fliers(k, root, level, s, sc, lift)
     for o in list(k.collection.objects):          # loose parts (tubes, boxes) ride on the root
         if o.parent is None and o is not root:
@@ -63,15 +64,18 @@ def build_horo(k, level, s):
 
 
 def _floor(k, root, level):
-    """The round white dance floor, the horo's steps inlaid; at 7 a ring of violet flowers round it."""
+    """The round black dance floor, white and violet rings and the horo's steps inlaid; at 7 a ring of
+    violet flowers round it."""
     edge = "silver" if level == 6 else "gold_trim"
-    k.cylinder("dance_floor", 4.45, 0.12, (0, 0, 0), "stone_white", segs=96, radius_top=4.4, parent=root, bevel=0.02)
+    k.cylinder("dance_floor", 4.45, 0.12, (0, 0, 0), "stone_jet", segs=96, radius_top=4.4, parent=root, bevel=0.02)
+    k.torus("floor_ring_white", 2.2, 0.05, (0, 0, 0.115), "porcelain", parent=root, segs=96, tube_segs=6)
+    k.torus("floor_ring_violet", 2.38, 0.02, (0, 0, 0.12), "bee_violet", parent=root, segs=96, tube_segs=5)
     k.torus("floor_edge", 4.42, 0.035, (0, 0, 0.115), edge, parent=root, segs=128, tube_segs=6)
     k.torus("step_ring", R_HORO[level], 0.02, (0, 0, 0.122), edge, parent=root, segs=128, tube_segs=5)
     for i in range(N_HORO[level] * 2):            # the steps of the horo inlaid in the floor: a pair per dancer
         a = 2 * math.pi * (i + 0.5) / (N_HORO[level] * 2)
         p = Vector((math.cos(a), math.sin(a), 0)) * R_HORO[level] + Vector((0, 0, 0.122))
-        o = _ball(k, root, p, 0.09, edge, subdiv=1)
+        o = _ball(k, root, p, 0.09, "porcelain" if i % 2 else "bee_violet", subdiv=1)
         o.scale = (1.0, 0.45, 0.12)
         o.rotation_euler = (0, 0, a)
     if level == 7:
@@ -85,9 +89,9 @@ def _floor(k, root, level):
 
 
 def _column(k, root, level, s, lift, sc):
-    """The white stone on the floor's centre and the column of violet light the phiale floats on."""
+    """The black stone on the floor's centre and the column of violet light the phiale floats on."""
     trim = "silver" if level == 6 else "gold_trim"
-    k.cylinder("stump", 0.55, 0.32, (0, 0, 0.12), "stone_white", segs=32, radius_top=0.44, parent=root, bevel=0.03)
+    k.cylinder("stump", 0.55, 0.32, (0, 0, 0.12), "obsidian", segs=32, radius_top=0.44, parent=root, bevel=0.03)
     k.cylinder("stump_cap", 0.46, 0.06, (0, 0, 0.44), trim, segs=32, parent=root)
     low = B._under_z(0, lift, sc)
     k.tube("light", (0, 0, 0.5), (0, 0, low), 0.06, "bee_violet", parent=root, segs=12, bevel=False)
@@ -96,11 +100,46 @@ def _column(k, root, level, s, lift, sc):
         k.torus("light_ring", 0.16 + 0.04 * i, 0.012, (0, 0, z), "magic_violet", parent=root, segs=24, tube_segs=4)
 
 
-def _crown(k, root, s, top):
-    """7: a gold sun-ring of violet bees floating round the phiale's dome, a platinum one crossing it."""
-    c = Vector((0, 0, top - 0.35))
-    B._orbit(k, root, c, 2.05, (0.0, 0, 0.0), "gold_trim", "bee_violet", s["tip"], 22, rays=36)
-    B._orbit(k, root, c + Vector((0, 0, 0.25)), 1.75, (0.12, 0, 0.6), "c_platinum", "bee_violet", s["tip"], 16, seed=3)
+def _rings(k, root, level, s, lift, sc, top):
+    """Level 5's round magic over the phiale, kept (user 17:22): a flat sun ring of bees and two tilted
+    rings crossing it like an armillary sphere; 7 also the small upturned phiale floating on top, a
+    gold sun on its back and a helix of bees rising between the two."""
+    mat = "silver" if level == 6 else "gold_trim"
+    tip = s["tip"]
+    c = Vector((0, 0, lift + sc * 1.3))
+    R = 1.32 * B.RB * sc
+    B._orbit(k, root, c, R, (0, 0, 0), mat, "bee_violet", tip, 40, rays=44)
+    B._orbit(k, root, c, R * 0.93, (1.05, 0, 0.8), mat, "bee_violet", tip, 24, seed=1)
+    B._orbit(k, root, c, R * 0.93, (-1.05, 0, 0.8), mat, "bee_violet", tip, 24, seed=2)
+    if level == 6:
+        return
+    s2 = 0.45
+    g2z = top + 0.6 + s2 * (B.surf(0) + 0.31)
+    g2 = k.empty("phiale_up", (0, 0, g2z), parent=root)
+    g2.scale = (s2, s2, s2)
+    g2.rotation_euler = (math.pi, 0, 0)
+    B._bowl(k, g2, level, s, under=True)
+    B._omphalos(k, g2, level, s)
+    B._bosses(k, g2, level, s)
+    k.tube("light_mid", (0, 0, top), (0, 0, g2z - s2 * (B.surf(0) + 0.31)), 0.06, "bee_violet", parent=root,
+           segs=12, bevel=False)
+
+    def back(r):                                  # world height of the upper bowl's back
+        return g2z - s2 * B._under_z(r / s2, 0, 1.0) + 0.015
+    for i in range(24):                           # a gold sun of rays on its back
+        a = 2 * math.pi * i / 24
+        u = Vector((math.cos(a), math.sin(a), 0))
+        r1 = 1.25 if i % 2 else 1.0
+        k.beam("sun_ray", u * 0.3 + Vector((0, 0, back(0.3))), u * r1 + Vector((0, 0, back(r1))),
+               (0.07, 0.035), "gold_trim", section_end=(0.015, 0.02), parent=root)
+    b = _ball(k, root, (0, 0, back(0) + 0.02), 0.26, "gold_trim", subdiv=3)
+    b.scale = (1, 1, 0.45)
+    for j in range(30):                           # the bee helix between the two bowls
+        f = j / 29
+        a = j * 0.62
+        r = 0.6 + 0.55 * math.sin(f * math.pi)
+        B._flier(k, root, Vector((r * math.cos(a), r * math.sin(a), top + 0.1 + (g2z - top - 0.9) * f)),
+                 Vector((-math.sin(a), math.cos(a), 0.3)), "bee_violet", tip, 0.08)
 
 
 # -- the horo ----------------------------------------------------------------------------------------------

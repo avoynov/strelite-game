@@ -35,7 +35,7 @@ from ._glasskit import limb
 LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 12.0
 TARGET_Z = 1.2
-SPRITE_FRAME_M = 13.0
+SPRITE_FRAME_M = 16.0     # 6-7 float high in their rings (levels 1-5 were baked at 13 m; each level is trimmed and anchored)
 FOOTPRINT_M = 5.6        # 3x3 tiles of 4 m
 
 RB = 2.55                # radius at the rim
@@ -75,12 +75,12 @@ STYLE_DIR = {
                    omph="gold_trim", band="gold_trim", beads=True, petal="gold_trim"),
     ("B", 5): dict(bowl="gold_trim", boss="bee_violet", tip="silver", foot="stone_white", rim="silver",
                    omph="gold_trim", band="silver", beads=True, petal="bee_violet"),
-    # 6-7 keep L5's white-violet harmony (user 2026-12-01 16:50): a white porcelain phiale with violet bees,
-    # silver (6) or gold and platinum (7) fittings
-    ("B", 6): dict(bowl="porcelain", boss="bee_violet", tip="silver", foot="stone_white", rim="silver",
-                   omph="silver", band="silver", beads=True, petal="bee_violet"),
-    ("B", 7): dict(bowl="porcelain", boss="bee_violet", tip="gold_trim", foot="stone_white", rim="gold_trim",
-                   omph="gold_trim", band="c_platinum", beads=True, petal="bee_violet"),
+    # 6-7 keep L5's white-violet harmony on a dark ground (user 2026-12-01 16:50, 17:22): a white porcelain
+    # dome with violet bees in black obsidian sockets, black rim; silver (6) or gold (7) bands
+    ("B", 6): dict(bowl="porcelain", boss="bee_violet", tip="silver", foot="stone_jet", rim="obsidian",
+                   omph="obsidian", band="silver", beads=True, petal="bee_violet"),
+    ("B", 7): dict(bowl="porcelain", boss="bee_violet", tip="gold_trim", foot="stone_jet", rim="obsidian",
+                   omph="obsidian", band="gold_trim", beads=True, petal="bee_violet"),
 }
 for _l in (6, 7):
     STYLE_DIR[("A", _l)] = STYLE_DIR[("B", _l)]
