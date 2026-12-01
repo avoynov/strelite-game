@@ -137,8 +137,10 @@ def posed_arm(k, height=13.5, muscle=1.0, weight=0.35):
             if ge.weight > bw:
                 best, bw = names[ge.group], ge.weight
         arm = best.startswith(ARM_SET) and best.endswith(f".{sd}") or (best.startswith(ARM_SET) and f".{sd}." in best)
-        if (arm or best.startswith(f"DEF-shoulder.{sd}")) and Vector(V[v.index]).__sub__(cut).dot(ax) > 0:
-            keep[v.index] = True
+        q = Vector(V[v.index]) - cut
+        u = q.dot(ax)
+        if (arm or best.startswith(f"DEF-shoulder.{sd}")) and u > 0 and (q - ax * u).length < 0.06 * height:
+            keep[v.index] = True                          # on the arm, not a flap of chest or back
     F = [f for f in F if all(keep[i] for i in f)]
     used = sorted({i for f in F for i in f})
     remap = {o: n for n, o in enumerate(used)}
