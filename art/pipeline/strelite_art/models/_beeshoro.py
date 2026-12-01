@@ -1,21 +1,23 @@
 """Стоманени пчели, levels 6-7 (SOP 7a, the mythic tier): harmony, the horo, folk magic.
 
 The legend (user 2026-12-01): the bee loves harmony and concord; the phiale's bees answer the dance.
-No hornets anywhere, no skeletons: the legend is harmony.
-6  the horo: the phiale, bigger and with a rounder, higher swell (no point), black obsidian with silver
-   bees on a forged base, stands on a round dance floor. Round it eleven silver dancers (real women,
-   MakeHuman + Rigify) dance a whole horo, joined by silver kerchiefs (horo s karpi), every other one on
-   the up-step. New: a big tapan (double-headed drum) by the horo; each beat lifts the next bees
-   (faster feed): a silver rod runs from its stand to the phiale's foot. Silver wreaths of herbs lie
-   on the ground (folk magic).
-7  the samodivi horo: twelve samodivi of glowing souls, bigger, floating over the floor, joined by
-   threads of light; their dance ring is burnt into the grass and glows. The bees glow like the souls,
-   gold rim and platinum bands. New: a gaida whose bag is full of souls; a glowing glass pipe feeds
-   them into the phiale (stronger charge). Glowing herb wreaths.
+No hornets anywhere, no skeletons. 6-7 keep level 5's white-violet harmony and its magic: the dancers'
+violet magic lifts the phiale and holds it in the air (user 16:50).
+6  the horo: a bigger phiale, its swell rounder and higher (no point), white porcelain with violet bees
+   and silver fittings, floats over a white stone dance floor on a column of violet light. Round it
+   eleven silver dancers (real women, MakeHuman + Rigify) dance a whole horo, joined by silver
+   kerchiefs (horo s karpi); a ribbon of violet magic rises from every pair of joined hands to the
+   phiale's belly. New: a big tapan; each beat lifts the next bees (faster feed): a silver rod runs
+   from its stand to the light column's stone. Herb wreaths with silver flowers.
+7  the horo of twelve real maidens in violet linen with gold girdles and white kerchiefs, dancing the
+   pravo horo (idle clip: set_horo); the phiale's fittings are gold and platinum, a gold ring of
+   violet bees floats above it, a ring of violet flowers grows round the floor. New: a gaida of white
+   goatskin, its bag full of violet magic that streams into the phiale (stronger charge).
 Nothing turns (as at 1-5).
 """
 import math
 
+import bpy
 from mathutils import Vector
 
 from .. import materials_photoreal as mp
@@ -25,6 +27,8 @@ from .trebuchet import _ball
 R_HORO = {6: 3.75, 7: 4.0}
 N_HORO = {6: 11, 7: 12}
 SC = {6: 1.1, 7: 1.18}
+LIFT = {6: 2.2, 7: 2.4}
+HORO = {}                 # the live horo (people, links) for set_horo
 
 
 def build_horo(k, level, s):
@@ -32,23 +36,24 @@ def build_horo(k, level, s):
     mp.set_reference(root)
     turret = k.empty("turret", (0, 0, 0), parent=root)
     turret["node"] = "turret"
-    sc = SC[level]
+    sc, lift = SC[level], LIFT[level]
     _floor(k, root, level)
-    g = k.empty("phiale", (0, 0, 0.12), parent=root)
+    g = k.empty("phiale", (0, 0, lift), parent=root)
     g.scale = (sc, sc, sc)
-    B._foot(k, g, level, s)
-    B._bowl(k, g, level, s)
+    B._bowl(k, g, level, s, under=True)
     B._omphalos(k, g, level, s)
     B.BEES.clear()
     B._bosses(k, g, level, s, reg=B.BEES)
-    top = 0.12 + sc * (B.surf(0) + 0.2)
-    _horo(k, root, level)
+    top = lift + sc * (B.surf(0) + 0.2)
+    _column(k, root, level, s, lift, sc)
+    _horo(k, root, level, s, lift, sc)
     _wreaths(k, root, level)
     if level == 6:
         _tapan(k, root, sc)
     else:
-        _gaida(k, root, sc)
-    _fliers(k, root, level, s, sc)
+        _gaida(k, root, sc, lift)
+        _crown(k, root, s, top)
+    _fliers(k, root, level, s, sc, lift)
     for o in list(k.collection.objects):          # loose parts (tubes, boxes) ride on the root
         if o.parent is None and o is not root:
             o.parent = root
@@ -58,9 +63,9 @@ def build_horo(k, level, s):
 
 
 def _floor(k, root, level):
-    """The round dance floor (the horo's ring of steps), and at 7 the samodivi ring burnt in the grass."""
+    """The round white dance floor, the horo's steps inlaid; at 7 a ring of violet flowers round it."""
     edge = "silver" if level == 6 else "gold_trim"
-    k.cylinder("dance_floor", 4.45, 0.12, (0, 0, 0), "stone_jet", segs=96, radius_top=4.4, parent=root, bevel=0.02)
+    k.cylinder("dance_floor", 4.45, 0.12, (0, 0, 0), "stone_white", segs=96, radius_top=4.4, parent=root, bevel=0.02)
     k.torus("floor_edge", 4.42, 0.035, (0, 0, 0.115), edge, parent=root, segs=128, tube_segs=6)
     k.torus("step_ring", R_HORO[level], 0.02, (0, 0, 0.122), edge, parent=root, segs=128, tube_segs=5)
     for i in range(N_HORO[level] * 2):            # the steps of the horo inlaid in the floor: a pair per dancer
@@ -70,45 +75,209 @@ def _floor(k, root, level):
         o.scale = (1.0, 0.45, 0.12)
         o.rotation_euler = (0, 0, a)
     if level == 7:
-        k.torus("samodivi_burn", 4.85, 0.3, (0, 0, -0.26), "ash", parent=root, segs=128, tube_segs=8)
-        k.torus("samodivi_ring", 4.85, 0.07, (0, 0, 0.0), "c_samodiva", parent=root, segs=128, tube_segs=6)
+        for i in range(90):                       # violet flowers in the grass round the floor
+            a = 2 * math.pi * (i + 0.3 * math.sin(i * 7.1)) / 90
+            r = 4.75 + 0.12 * math.sin(i * 3.7)
+            p = Vector((r * math.cos(a), r * math.sin(a), 0.06))
+            o = _ball(k, root, p, 0.06, "bee_violet" if i % 3 == 0 else "c_linen_violet", subdiv=1)
+            o.scale = (1.0, 1.0, 0.55)
+            k.tube("stalk", p, p - Vector((0, 0, 0.12)), 0.012, "c_herb", parent=root, segs=4, bevel=False)
 
 
-def _horo(k, root, level):
-    """The dancers in a ring facing in, each turned a little along the ring (the horo moves to the
-    right), every other one on the up-step; linked by silver kerchiefs (6) or threads of light (7)."""
+def _column(k, root, level, s, lift, sc):
+    """The white stone on the floor's centre and the column of violet light the phiale floats on."""
+    trim = "silver" if level == 6 else "gold_trim"
+    k.cylinder("stump", 0.55, 0.32, (0, 0, 0.12), "stone_white", segs=32, radius_top=0.44, parent=root, bevel=0.03)
+    k.cylinder("stump_cap", 0.46, 0.06, (0, 0, 0.44), trim, segs=32, parent=root)
+    low = B._under_z(0, lift, sc)
+    k.tube("light", (0, 0, 0.5), (0, 0, low), 0.06, "bee_violet", parent=root, segs=12, bevel=False)
+    for i in range(5):                            # rings of light rising up the column
+        z = 0.7 + (low - 0.8) * i / 4
+        k.torus("light_ring", 0.16 + 0.04 * i, 0.012, (0, 0, z), "magic_violet", parent=root, segs=24, tube_segs=4)
+
+
+def _crown(k, root, s, top):
+    """7: a gold sun-ring of violet bees floating round the phiale's dome, a platinum one crossing it."""
+    c = Vector((0, 0, top - 0.35))
+    B._orbit(k, root, c, 2.05, (0.0, 0, 0.0), "gold_trim", "bee_violet", s["tip"], 22, rays=36)
+    B._orbit(k, root, c + Vector((0, 0, 0.25)), 1.75, (0.12, 0, 0.6), "c_platinum", "bee_violet", s["tip"], 16, seed=3)
+
+
+# -- the horo ----------------------------------------------------------------------------------------------
+def _horo(k, root, level, s, lift, sc):
+    """The dancers in a ring facing in, turned a little along the ring (the horo moves to the right),
+    holding kerchiefs between them; a ribbon of violet magic rises from each kerchief to the phiale."""
     n, R = N_HORO[level], R_HORO[level]
     if level == 6:
         mats = dict(skin="silver", linen="silver_satin", gold="gold_trim", hair="silver", eye="silver")
-        h, z = 1.72, 0.12
     else:
-        mats = dict(skin="c_samodiva", linen="c_samodiva", gold="gold_trim", hair="c_samodiva", eye="c_samodiva")
-        h, z = 1.95, 0.55
+        mats = dict(skin="skin_fair", linen="c_linen_violet", gold="gold_trim", hair="hair_brown")
+    h = 1.72 if level == 6 else 1.74
     people = []
     for i in range(n):
         a = 2 * math.pi * i / n - math.pi / 4
-        c = Vector((math.cos(a), math.sin(a), 0)) * R + Vector((0, 0, z + (0.0 if i % 2 else 0.06)))
-        yaw = a + math.pi + 0.25
-        p = B._maiden(k, root, c, yaw, "shoulder", seed=i, mats=mats, h=h + 0.03 * ((i * 5) % 3 - 1))
+        c = Vector((math.cos(a), math.sin(a), 0)) * R + Vector((0, 0, 0.12))
+        if level == 6:                            # (6 is still: every other one on the up-step)
+            c.z += 0.0 if i % 2 else 0.06
+        hh = h + (0.03 * ((i * 5) % 3 - 1) if level == 6 else 0.0)   # 7 all alike: the loop hands one to the next
+        p = B._maiden(k, root, c, a + math.pi + 0.25, "shoulder", seed=i, mats=mats, h=hh,
+                      fold_seed=(None if level == 6 else 1))
+        p.a0 = a
         people.append(p)
-    link = "silver_satin" if level == 6 else "c_samodiva"
+    HORO.clear()
+    HORO.update(k=k, root=root, level=level, people=people, lift=lift, sc=sc, links=[])
+    HORO["links"] = _links(k, root, level, people, lift, sc)
+
+
+def _links(k, root, level, people, lift, sc):
+    """Kerchiefs between the dancers' hands and the magic ribbons; returns the new objects."""
+    before = set(bpy.data.objects)
+    n = len(people)
+    cloth = "silver_satin" if level == 6 else "linen_white"
     for i in range(n):                            # each dancer's left hand to the next one's right
         a = people[i].hands[0]
         b = people[(i + 1) % n].hands[1]
-        if (a - b).length > 2.2:
+        if (a - b).length > 2.4:
             a, b = people[i].hands[1], people[(i + 1) % n].hands[0]
-        sag = 0.28 if level == 6 else 0.12
-        mid = (a + b) / 2 - Vector((0, 0, sag))
-        if level == 6:                            # a kerchief: a hanging band of silver cloth
-            pts = [a + (mid - a) * t * 2 if t <= 0.5 else mid + (b - mid) * (t - 0.5) * 2 for t in
-                   [j / 10 for j in range(11)]]
-            pts = [q - Vector((0, 0, 0.08 * math.sin(math.pi * j / 10))) for j, q in enumerate(pts)]
-            k.hose("kerchief", [tuple(q) for q in pts], 0.03, link, parent=root)
-            for q in (a, b):                      # the kerchief's corners hanging from the hands
-                k.tube("kerchief_end", q, q + Vector((0, 0, -0.22)), 0.045, link, radius_end=0.004, parent=root,
-                       segs=4, bevel=False)
-        else:
-            k.hose("light_thread", [tuple(a), tuple(mid), tuple(b)], 0.018, link, parent=root)
+        mid = (a + b) / 2 - Vector((0, 0, 0.28))
+        pts = [a + (mid - a) * t * 2 if t <= 0.5 else mid + (b - mid) * (t - 0.5) * 2 for t in
+               [j / 10 for j in range(11)]]
+        pts = [q - Vector((0, 0, 0.08 * math.sin(math.pi * j / 10))) for j, q in enumerate(pts)]
+        k.hose("kerchief", [tuple(q) for q in pts], 0.03, cloth, parent=root)
+        for q in (a, b):                          # the kerchief's corners hanging from the hands
+            k.tube("kerchief_end", q, q + Vector((0, 0, -0.22)), 0.045, cloth, radius_end=0.004, parent=root,
+                   segs=4, bevel=False)
+        lo = pts[5]                               # magic rises from the kerchief's low point to the belly
+        r_end = 2.1
+        d = Vector((lo.x, lo.y, 0)).normalized()
+        end = d * r_end + Vector((0, 0, B._under_z(r_end, lift, sc) - 0.03))
+        B._magic(k, root, lo, end, "magic_violet", seed=7 * i + level, turns=1.4)
+    new = [o for o in bpy.data.objects if o not in before]
+    for o in new:
+        if o.parent is None:
+            o.parent = root
+        o.name = "horolink_" + o.name                # found again by name (stamp swaps curves for meshes)
+    return new
+
+
+# pravo horo, the counts of one figure (6 counts, it travels to the right): R steps right, L crosses in
+# front, R steps right, L lifts, L steps back left, R lifts. Positions along the ring in units of one
+# figure's travel, at the end of each count: (left foot, right foot, body, left foot in front).
+PRAVO = [(-0.21, 0.64, 0.21, 0.0), (0.5, 0.64, 0.57, 0.14), (0.5, 1.21, 0.86, 0.14), (0.5, 1.21, 0.89, 0.14),
+         (0.79, 1.21, 0.97, 0.0), (0.79, 1.21, 1.0, 0.0)]
+PRAVO0 = (-0.21, 0.21, 0.0, 0.0)
+LIFTS = {3: "L", 5: "R"}                          # counts where a foot only lifts
+FIGURES = 3                                       # figures per loop: 3 figures carry each dancer to the next
+HORO_FPS = 10
+HORO_S = 6.0                                      # 3 figures of 2 s
+
+
+def _ease(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def _pravo(u):
+    """(left, right, body, front, lift L, lift R, bob) at phase u of one figure, in figure units."""
+    c = min(5, int(u * 6))
+    w = u * 6 - c
+    prev = PRAVO0 if c == 0 else PRAVO[c - 1]
+    cur = PRAVO[c]
+    e = _ease(w)
+    L = prev[0] + (cur[0] - prev[0]) * e
+    R = prev[1] + (cur[1] - prev[1]) * e
+    body = prev[2] + (cur[2] - prev[2]) * _ease(w * 0.8 + 0.1)
+    front = prev[3] + (cur[3] - prev[3]) * e
+    arc = math.sin(math.pi * min(1.0, w * 1.15))
+    lL = lR = 0.0
+    if cur[0] != prev[0] or LIFTS.get(c) == "L":
+        lL = (0.09 if LIFTS.get(c) != "L" else 0.16) * arc
+    if cur[1] != prev[1] or LIFTS.get(c) == "R":
+        lR = (0.09 if LIFTS.get(c) != "R" else 0.16) * arc
+    bob = -0.025 * math.sin(math.pi * w)
+    return L, R, body, front, lL, lR, bob
+
+
+def set_horo(t):
+    """Pose the level-7 horo at loop phase t (0..1): three pravo figures that carry each dancer exactly to
+    the next one's place, so the loop closes on the still. Kerchiefs and magic are rebuilt."""
+    from .. import mhuman as mh
+    H = HORO
+    if not H or H["level"] != 7:
+        return
+    people, n, R = H["people"], N_HORO[7], R_HORO[7]
+    span = 2 * math.pi * R / n                    # one dancer's place to the next, metres along the ring
+    unit = span / FIGURES
+    t = t % 1.0
+    fig = min(FIGURES - 1, int(t * FIGURES))
+    u = t * FIGURES - fig
+    Lf, Rf, body, front, lL, lR, bob = _pravo(u)
+    base = fig * unit
+    for p in people:
+        a = p.a0 + (base + body * unit) / R
+        p.e.location = Vector((R * math.cos(a), R * math.sin(a), 0.12 + bob))
+        p.e.rotation_euler = (0, 0, a + math.pi + 0.25 - math.pi / 2)
+        Bn = p.rig.pose.bones
+        for sd, x, y, z in (("L", (Lf - body - PRAVO0[0]) * unit, front, lL),
+                            ("R", (Rf - body - PRAVO0[1]) * unit, 0.0, lR)):
+            pb = Bn[f"foot_ik.{sd}"]
+            Mr = pb.bone.matrix_local.to_3x3()
+            b0 = Vector(B.HORO["shoulder"]["feet"].get(sd, (0.0, 0.0, 0.0)))   # the still's stance
+            pb.location = Mr.inverted() @ p.to_arm(b0 + Vector((x, y, z)))
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = mh._q_local(pb, mh.Matrix.Rotation(2.5 * z, 3, "X")) if z > 0.02 else \
+                mh._q_local(pb, mh.Matrix.Identity(3))
+    bpy.context.view_layer.update()
+    for p in people:
+        hands = []
+        for sd in ("L", "R"):
+            pb = p.rig.pose.bones[f"DEF-hand.{sd}"]
+            hands.append(p.rig.matrix_world @ ((pb.head + pb.tail) * 0.5))
+        p.hands = hands
+    for o in [o for o in bpy.data.objects if o.name.startswith("horolink_")]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    H["links"] = _links(H["k"], H["root"], 7, people, H["lift"], H["sc"])
+    _stamp(H["links"])
+
+
+def _stamp(objs):
+    """Pattern attributes for parts made after materials_photoreal.stamp (curves become meshes)."""
+    import numpy as np
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    out = []
+    for o in objs:
+        if o.type == "CURVE":
+            me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+            new = bpy.data.objects.new(o.name, me)
+            for coll in o.users_collection:
+                coll.objects.link(new)
+            new.parent = o.parent
+            new.matrix_parent_inverse = o.matrix_parent_inverse.copy()
+            new.matrix_basis = o.matrix_basis.copy()
+            for poly in me.polygons:
+                poly.use_smooth = True
+            bpy.data.objects.remove(o)
+            o = new
+        out.append(o)
+    bpy.context.view_layer.update()
+    for i, o in enumerate(out):
+        if o.type != "MESH":
+            continue
+        me = o.data
+        nv = len(me.vertices)
+        co = np.empty(nv * 3, np.float32)
+        me.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3)
+        m = np.array(o.matrix_world, np.float32)
+        pc = co @ m[:3, :3].T + m[:3, 3]
+        for name, kind, key, vals in (("pcoord", "FLOAT_VECTOR", "vector", pc.ravel()),
+                                      ("ocoord", "FLOAT_VECTOR", "vector", co.ravel()),
+                                      ("rnd", "FLOAT", "value", np.full(nv, (i * 0.618) % 1.0, np.float32))):
+            at = me.attributes.get(name) or me.attributes.new(name, kind, "POINT")
+            at.data.foreach_set(key, vals)
+    HORO["links"] = out
+    return out
 
 
 def _tapan(k, root, sc):
@@ -139,32 +308,32 @@ def _tapan(k, root, sc):
     k.tube("kukuda", c + d * 0.45 + Vector((0, 0, zc + 0.15)), c + d * 0.2 + ax * 0.2 + Vector((0, 0, zc + 0.55)),
            0.03, "timber_varnish", segs=8)
     _ball(k, root, c + d * 0.47 + Vector((0, 0, zc + 0.12)), 0.06, "timber_varnish", subdiv=2)
-    foot = d * (B.RB + 0.25) * sc + Vector((0, 0, 0.2))
+    foot = d * 0.6 + Vector((0, 0, 0.2))                 # to the white stone under the light column
     k.tube("beat_rod", c - d * 0.2 + Vector((0, 0, 0.2)), foot, 0.035, "silver", segs=10)
     for t in (0.3, 0.6):
         q = c - d * 0.2 + (foot - c + d * 0.2) * t + Vector((0, 0, 0.2 - 0.2 * t))
         _ball(k, root, q, 0.06, "silver", subdiv=2)
 
 
-def _gaida(k, root, sc):
-    """The gaida on a gold stand: a goatskin bag full of souls (they glow through its gold-laced
-    seams and the open neck), the long drone, the chanter, the blowpipe; a glass pipe of souls feeds
-    the phiale (stronger charge)."""
+def _gaida(k, root, sc, lift):
+    """The gaida on a gold stand: a white goatskin bag full of violet magic (it glows through the
+    gold-laced seams and the open neck), the long drone, the chanter, the blowpipe; the magic streams
+    from the drone's bell into the phiale (stronger charge)."""
     a = 0.55
     d = Vector((math.cos(a), math.sin(a), 0))
     ax = Vector((-d.y, d.x, 0))
     c = d * 5.25 + Vector((0, 0, 1.25))
-    bag = _ball(k, root, c, 1.0, "leather", subdiv=3)
+    bag = _ball(k, root, c, 1.0, "leather_pale", subdiv=3)
     bag.scale = (0.62, 0.42, 0.45)
     bag.rotation_euler = (0, 0, a)
     for t in (-0.25, 0.0, 0.25):                  # glowing seams: the souls inside show through
-        k.torus("bag_seam", 0.42 * math.cos(t * 2), 0.03, c + d * t * 1.2, "c_soul_figure",
+        k.torus("bag_seam", 0.42 * math.cos(t * 2), 0.03, c + d * t * 1.2, "bee_violet",
                 rot=(0, math.pi / 2, a), parent=root, segs=32, tube_segs=5).scale = (1.0, 1.05, 1.0)
     for sg in (-1, 1):
         k.torus("bag_lace", 0.43, 0.012, c + d * sg * 0.15, "gold_trim", rot=(0, math.pi / 2, a), parent=root,
                 segs=32, tube_segs=4)
     neck = c + d * 0.55 + Vector((0, 0, 0.1))
-    _ball(k, root, neck, 0.12, "c_soul_figure", subdiv=2)
+    _ball(k, root, neck, 0.12, "bee_violet", subdiv=2)
     drone0 = c + ax * 0.15 + Vector((0, 0, 0.35))
     drone1 = drone0 + Vector((0, 0, 1.55)) - d * 0.35
     k.tube("ruchilo", drone0, drone1, 0.045, "timber_varnish", radius_end=0.035, segs=10)
@@ -182,19 +351,17 @@ def _gaida(k, root, sc):
         for g in (0, 1):
             dd = (d * f * 0.4 + ax * (0.35 if g else -0.35))
             k.tube("gaida_leg", c + Vector((0, 0, -0.35)), c + dd + Vector((0, 0, -1.25)), 0.03, "gold_trim", segs=8)
-    # the pipe of souls to the phiale: glass round a glowing core, gold collars
-    foot = d * (B.RB + 0.25) * sc + Vector((0, 0, 0.45))
-    pts = [c - d * 0.55 + Vector((0, 0, -0.1)), c - d * 1.2 + Vector((0, 0, -0.45)), foot + d * 0.4, foot]
-    k.hose("soul_pipe_glass", [tuple(q) for q in pts], 0.07, "glass_clear", parent=root)
-    k.hose("soul_pipe_core", [tuple(q) for q in pts], 0.035, "soul_core", parent=root)
-    for q in (pts[1], foot + d * 0.4):
-        k.tube("pipe_collar", q - d * 0.05, q + d * 0.05, 0.09, "gold_trim", segs=12)
+    # the magic streams out of the drone's bell up into the phiale's belly
+    bell = drone1 + (drone1 - drone0).normalized() * 0.2
+    r_end = 2.3
+    end = -d * 0 + d * r_end + Vector((0, 0, B._under_z(r_end, lift, sc) - 0.03))
+    B._magic(k, root, bell, end, "magic_violet", seed=91, turns=2.0)
 
 
 def _wreaths(k, root, level):
-    """Wreaths of herbs on the ground (folk magic): green twigs, small flowers; 7 they glow."""
-    herb = "c_herb" if level == 6 else "c_soul_figure"
-    flower = "silver" if level == 6 else "gold_trim"
+    """Wreaths of herbs on the ground (folk magic): green twigs, silver (6) or violet (7) flowers."""
+    herb = "c_herb"
+    flower = "silver" if level == 6 else "bee_violet"
     for x, y in ((3.6, -3.4), (-4.4, -2.1), (1.2, -5.0)):
         c = Vector((x, y, 0.04))
         k.torus("wreath", 0.4, 0.045, c, herb, parent=root, segs=40, tube_segs=6)
@@ -211,7 +378,7 @@ def _wreaths(k, root, level):
                 o.rotation_euler = (0, 0.3, a + 0.8 * (i % 2) - 0.4)
 
 
-def _fliers(k, root, level, s, sc):
+def _fliers(k, root, level, s, sc, lift):
     """Bees flying out of the phiale to the dancers' steps, in time with the horo."""
     tip = s["tip"]
     for i in range(7):
@@ -220,7 +387,7 @@ def _fliers(k, root, level, s, sc):
             t = (j + 1) / 5
             r = 1.0 * sc + t * (R_HORO[level] - 0.6 - 1.0 * sc)
             a = a0 + 0.5 * t
-            z = 0.12 + sc * B.surf(min(B.RB, r / sc)) + 0.4 + 0.8 * math.sin(math.pi * t)
+            z = lift + 0.3 + 0.9 * math.sin(math.pi * t) - 0.9 * t
             p = Vector((r * math.cos(a), r * math.sin(a), z))
             B._flier(k, root, p, Vector((-math.sin(a) * 0.5 + math.cos(a), math.cos(a) * 0.5 + math.sin(a), 0.2)),
                      s["boss"], tip, 0.09)

@@ -75,12 +75,12 @@ STYLE_DIR = {
                    omph="gold_trim", band="gold_trim", beads=True, petal="gold_trim"),
     ("B", 5): dict(bowl="gold_trim", boss="bee_violet", tip="silver", foot="stone_white", rim="silver",
                    omph="gold_trim", band="silver", beads=True, petal="bee_violet"),
-    # 6 the horo: a black obsidian phiale with silver rim and silver bees; 7 the samodivi horo: the bees
-    # glow like souls, gold rim, platinum bands (VII costly, user 2026-12-01)
-    ("B", 6): dict(bowl="obsidian", boss="silver", tip="chrome", foot="stone_jet", rim="silver",
-                   omph="silver", band="silver", beads=True, petal="silver"),
-    ("B", 7): dict(bowl="obsidian", boss="c_soul_bee", tip="gold_trim", foot="stone_jet", rim="gold_trim",
-                   omph="gold_trim", band="c_platinum", beads=True, petal="c_soul_bee"),
+    # 6-7 keep L5's white-violet harmony (user 2026-12-01 16:50): a white porcelain phiale with violet bees,
+    # silver (6) or gold and platinum (7) fittings
+    ("B", 6): dict(bowl="porcelain", boss="bee_violet", tip="silver", foot="stone_white", rim="silver",
+                   omph="silver", band="silver", beads=True, petal="bee_violet"),
+    ("B", 7): dict(bowl="porcelain", boss="bee_violet", tip="gold_trim", foot="stone_white", rim="gold_trim",
+                   omph="gold_trim", band="c_platinum", beads=True, petal="bee_violet"),
 }
 for _l in (6, 7):
     STYLE_DIR[("A", _l)] = STYLE_DIR[("B", _l)]
@@ -604,7 +604,7 @@ def _set_hand(p, sd, pt, fy, fz, curl=0.25):
             fb.rotation_quaternion = mh._q_local(fb, Matrix.Rotation(curl * (1 + 0.3 * j), 3, fb.bone.x_axis))
 
 
-def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None):
+def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None, fold_seed=None):
     """A young woman in a long white linen chiton with a gold girdle, hair up in a knot, dancing
     the horo at c (her front turned to `yaw`), in one of the HORO holds and steps. She does not
     touch the phiale: her magic holds it up (see _magic)."""
@@ -651,7 +651,8 @@ def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None):
         fold = 0.003 + 0.022 * t ** 1.3
         for i in range(nseg):
             a = 2 * math.pi * i / nseg
-            f = fold * (0.6 * math.sin(9 * a + seed) + 0.4 * math.sin(14 * a + 2 * seed))
+            fs = seed if fold_seed is None else fold_seed
+            f = fold * (0.6 * math.sin(9 * a + fs) + 0.4 * math.sin(14 * a + 2 * fs))
             verts.append(((sx + f) * math.cos(a), yc + (sy + f) * math.sin(a), max(zz, 0.0)))
     for j in range(rows):
         for i in range(nseg):
@@ -708,6 +709,7 @@ def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None):
         pb = B[f"DEF-hand.{sd}"]
         hands.append(rig.matrix_world @ ((pb.head + pb.tail) * 0.5))
     p.hands = hands
+    p.e = e
     return p
 
 

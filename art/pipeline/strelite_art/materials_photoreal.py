@@ -226,6 +226,7 @@ SPEC = {
     "c_platinum":    ("metal", dict(color=(0.84, 0.84, 0.82), rough=0.07, dust=0.04)),      # thread C VII: platinum
     "c_samodiva":    ("glow", dict(color=(0.3, 0.68, 1.0), strength=5.0, alpha=0.58)),                        # bees VII: samodivi
     "c_soul_bee":    ("glow", dict(color=(0.22, 0.62, 1.0), strength=6.0)),                       # bees VII: soul bees
+    "c_linen_violet": ("cloth", dict(color=(0.30, 0.1, 0.46), alt=(0.24, 0.07, 0.38), dust=0.08, wrinkle=6.0)),  # bees VII
     "c_herb":        ("plain", dict(color=(0.11, 0.2, 0.05), rough=0.6, dust=0.1)),                 # bees VI wreaths
     "c_bone_polished": ("plain", dict(color=(0.84, 0.78, 0.64), rough=0.12, dust=0.04, sss=0.12)),  # VII lacquered bone
     "obsidian":      ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.03, coat=1.0)),
