@@ -11,6 +11,13 @@ Look per level (sketch v5 approved 2026-11-22; looks of 2 and 3 swapped the same
      (the rosette itself is the wheel); a log platform with an iron turntable
   5  gilded bronze: a ball hopper over the breech; golden rosette wheels; a white stone
      octagon with a gilded rosette; five white tails and a gilded spear finial
+  6  (SOP 7a, legend: the Madara rider's horse, given wings) a polished silver winged horse,
+     charging (neck reached forward, ears pinned, left foreleg raised), carries the black barrel
+     on a saddle mount over its back, the rosette on its chest, glossy black wings with silver
+     quills rising on both sides. New (faster): panniers of balls with a ball chute to the breech.
+  7  the winged horse's skeleton (real horse anatomy, the wings' bones with ghost feathers) in
+     lacquered bone, an obsidian barrel with gold, a soul in the ribs. New (stronger): a soul
+     condenser beside it, piped to the breech.
 Barrel thicker from level 3; the standard grows with the level.
 Ammo: a leather sack of balls, a wicker basket of iron balls, spare breech chambers on a rack,
 ornamented cartridge crates, a lacquered chest of gilded balls.
@@ -27,7 +34,7 @@ from .. import materials_photoreal as mp
 from ..geo import Kit
 from .trebuchet import _ball
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 8.0
 TARGET_Z = 1.2
 SPRITE_FRAME_M = 9.0
@@ -46,12 +53,18 @@ STYLE = {
             star="bronze_old"),
     5: dict(gun="gold_trim", wood="stone_pale", iron="gold_trim", tail="horsehair_white", pole="gold_trim",
             star="gold_trim"),
+    6: dict(gun="iron_black", wood="stone_jet", iron="silver", tail="hair", pole="silver", star="silver"),
+    7: dict(gun="obsidian", wood="stone_jet", iron="gold_trim", tail="horsehair_white", pole="gold_trim",
+            star="gold_trim"),
 }
+# 7 is richer (user 2026-12-01): lacquered bone, obsidian for the black stone, platinum for silver
+RICH = {"silver_satin": "b67_bone_gloss", "stone_jet": "obsidian", "silver": "b67_platinum"}
 # metals per level (user 2026-11-22 14:25): gun, fittings, rosette (stone on level 1, user 14:53)
 METAL = {1: ("iron_worn", "iron_worn", "stone"), 2: ("iron_forged", "iron_black", "bronze_old"),
          3: ("iron_forged", "iron_black", "bronze_old"), 4: ("iron_clean", "iron_clean", "iron_black"),
-         5: ("gold_trim", "gold_trim", "gold_trim")}
-LOOK = {1: 1, 2: 3, 3: 2, 4: 4, 5: 5}   # looks of 2 and 3 swapped (user 2026-11-22); thickness and standard follow level
+         5: ("gold_trim", "gold_trim", "gold_trim"), 6: ("iron_black", "silver", "silver"),
+         7: ("obsidian", "gold_trim", "gold_trim")}
+LOOK = {1: 1, 2: 3, 3: 2, 4: 4, 5: 5, 6: 6, 7: 7}   # looks of 2 and 3 swapped (user 2026-11-22); thickness and standard follow level
 FIRE = [-0.16, -0.11, -0.06, -0.03, -0.01, 0.0]       # barrel recoil (m) per frame
 FIRE_FRAMES = len(FIRE)
 RELEASE_FRAME = 1
@@ -66,6 +79,8 @@ ROT_TY = (math.pi / 2, 0, 0)         # Kit torus (around Z) turned to ring the +
 
 def build(style, level=1):
     k = Kit(style)
+    if level == 7:
+        k.remap = dict(RICH)
     lk = LOOK[level]
     s = dict(STYLE[lk])
     s["gun"], s["iron"], s["star"] = METAL[level]
@@ -73,12 +88,12 @@ def build(style, level=1):
     _RIG.clear()
     root = k.empty("tarkan")
     zb = _base(k, root, lk, s)
-    _bunchuk(k, root, level, s, Vector((-1.0, -0.85, 0)))
+    _bunchuk(k, root, level, s, Vector((-1.0, -0.85, 0)) if level < 6 else Vector((-1.35, -1.1, 0)))
     _ammo(k, root, lk, s)
     turret = k.empty("turret", (0, 0, 0), parent=root)
     turret["node"] = "turret"
     mp.set_reference(turret)
-    t = 1.4 if level >= 3 else 1.0
+    t = 1.4 if 3 <= level <= 5 else (1.0 if level < 3 else 1.12)
     zc = _carriage(k, turret, lk, s, zb, t)
     elev = k.empty("elevating", (0, 0, zc), parent=turret)
     elev["node"] = "elevating"
@@ -89,7 +104,7 @@ def build(style, level=1):
     tip = _barrel(k, slide, lk, s, t)
     m = k.empty("muzzle", (0, tip, 0), parent=slide)
     m["marker"] = "muzzle"
-    if level >= 4:
+    if 4 <= level <= 5:
         for sx in (-1, 1):                       # the rosette handwheels on both sides of the cradle
             k.tube("wheel_shaft", (sx * 0.22, -0.25, -0.18), (sx * 0.62, -0.25, -0.18), 0.035, s["iron"], parent=elev,
                    segs=10, bevel=False)
@@ -219,6 +234,8 @@ def pliska(k, parent, c, side, R, mat, wheel=False, t=None):
 
 # -- static base ------------------------------------------------------------------------------
 def _base(k, root, level, s):
+    if level >= 6:
+        return _base_myth(k, root, level)
     if level == 1:                               # ring of stones round a swivel post, felt wrap
         import random
         rnd = random.Random(3)
@@ -263,7 +280,7 @@ def _bunchuk(k, root, level, s, at):
     k.tube("bunchuk_pole", at, top, 0.035, s["pole"], parent=root, segs=10)
     k.cylinder("bunchuk_cap", 0.07, 0.1, top - Vector((0, 0, 0.22)), s["pole"] if level > 1 else "leather", segs=14,
                parent=root)
-    tails = {1: 1, 2: 1, 3: 3, 4: 3, 5: 5}[level]
+    tails = {1: 1, 2: 1, 3: 3, 4: 3, 5: 5, 6: 5, 7: 7}[level]
     for i in range(tails):
         a = 2 * math.pi * i / max(tails, 1)
         off = Vector((math.cos(a), math.sin(a), 0)) * (0.045 if tails > 1 else 0.0)
@@ -281,6 +298,8 @@ def _bunchuk(k, root, level, s, at):
 
 # -- carriage (turns) -------------------------------------------------------------------------
 def _carriage(k, t, level, s, zb, thick=1.0):
+    if level >= 6:
+        return _horse_mount(k, t, level, s, zb)
     if level == 1:                               # iron swivel fork on the post
         zc = zb + 0.18
         k.cylinder("swivel_pin", 0.06, 0.08, (0, 0, zb), s["iron"], segs=12, parent=t)
@@ -436,6 +455,12 @@ def _barrel(k, p, level, s, t):
                   "iron_black", rot=(0, -(a + 0.52), 0), parent=drum, bevel=False)
         k.beam("index_lever", (0.3, y0 - 0.3, -0.12), (0.55, y0 - 0.5, -0.4), (0.04, 0.04), "iron_black", parent=p,
                bevel=False)
+    if level >= 6:                               # hoops and a muzzle ring in silver (6) / gold (7)
+        for y in (y0 + 0.08, y0 + 0.82, y1 - 0.15):
+            r = next(p0[1] + (p1[1] - p0[1]) * (y - p0[0]) / (p1[0] - p0[0])
+                     for p0, p1 in zip(prof, prof[1:]) if p0[0] <= y <= p1[0])
+            k.torus("hoop", r + 0.01, 0.026, (0, y, 0), s["iron"], rot=ROT_TY, parent=p, segs=32, tube_segs=6)
+        k.cylinder("breech_plate", rb * 0.7, 0.04, (0, y0 - 0.04, 0), s["iron"], segs=24, rot=ROT_Y, parent=p)
     if level == 5:                               # ball hopper over the breech, a crank
         hz = rb + 0.05
         prof = [(0.0, 0.07), (0.25, 0.08), (0.45, 0.22), (0.5, 0.23), (0.5, 0.2)]
@@ -451,6 +476,8 @@ def _barrel(k, p, level, s, t):
 # -- ammo pile --------------------------------------------------------------------------------
 def _ammo(k, root, level, s):
     g = Vector((1.4, 1.05, 0))
+    if level >= 6:
+        return _ammo_myth(k, root, level, g)
     if level == 1:                               # leather sack of balls, a few spilled
         b = _ball(k, root, g + Vector((0, 0, 0.18)), 0.24, "leather", subdiv=3)
         b.scale = (1.0, 0.9, 0.8)
@@ -497,7 +524,8 @@ def set_aim(yaw):
 # -- round and animation ---------------------------------------------------------------------------
 def build_round(k, parent, level):
     """The small ball of this level, centred on `parent`."""
-    mat = {1: "stone", 2: "iron_forged", 3: "iron_forged", 4: "iron_black", 5: "gold_trim"}[level]
+    mat = {1: "stone", 2: "iron_forged", 3: "iron_forged", 4: "iron_black", 5: "gold_trim", 6: "iron_black",
+           7: "gold_trim"}[level]
     _ball(k, parent, (0, 0, 0), 0.07, mat, subdiv=3)
 
 
@@ -523,3 +551,169 @@ def set_fire_frame(f, scene=None):
             turn = 0.0 if f <= RELEASE_FRAME else min(1.0, (f - RELEASE_FRAME) / (RELOAD_FROM - RELEASE_FRAME + 1))
             _RIG["drum"].rotation_euler = (0, math.radians(60) * turn, 0)
     bpy.context.view_layer.update()
+
+
+# -- levels 6-7 (SOP 7a): the winged horse ---------------------------------------------------------
+HORSE_ZC = 1.98            # trunnions over the horse's back, above the deck (horse units)
+HORSE_S = 1.3              # the horse is drawn bigger than life so it reads under the gun
+
+
+def _base_myth(k, root, level):
+    """6: a black stone plinth with silver bands, a turntable of overlapping silver scales.
+    7: the same plinth, the turntable a great vertebra with knuckles round its rim."""
+    from .giant import ellipsoid
+    z = 0.55
+    k.cylinder("plinth", 1.12, z - 0.12, (0, 0, 0), "stone_jet", segs=48, parent=root, radius_top=1.02)
+    for zz in (0.08, z - 0.2):
+        k.torus("plinth_band", 1.12 - zz * 0.16 + 0.01, 0.025, (0, 0, zz), "silver", parent=root, segs=48,
+                tube_segs=6)
+    if level == 6:
+        k.cylinder("turntable", 0.9, 0.12, (0, 0, z - 0.12), "iron_black", segs=40, parent=root)
+        for row, zz in enumerate((z - 0.09, z - 0.03)):
+            for j in range(32):
+                a = 2 * math.pi * (j + 0.5 * row) / 32
+                n = Vector((math.cos(a), math.sin(a), 0))
+                ellipsoid(k, root, n * 0.9 + Vector((0, 0, zz)), (n, Vector((-n.y, n.x, 0)), Vector((0, 0, 1))),
+                          (0.02, 0.1, 0.05), "silver", "scale", subdiv=2)
+    else:
+        k.cylinder("centrum", 0.94, 0.12, (0, 0, z - 0.12), "silver_satin", segs=48, parent=root, bevel=0.02)
+        k.torus("epiphyseal_ring", 0.85, 0.035, (0, 0, z - 0.005), "silver_satin", parent=root, segs=48, tube_segs=8)
+        for j in range(24):
+            a = 2 * math.pi * j / 24
+            n = Vector((math.cos(a), math.sin(a), 0))
+            ellipsoid(k, root, n * 0.94 + Vector((0, 0, z - 0.06)), (n, Vector((-n.y, n.x, 0)), Vector((0, 0, 1))),
+                      (0.05, 0.08, 0.06), "silver_satin", "knuckle", subdiv=2)
+    _horse_bones(k, root, level)
+    return z
+
+
+def _horse_mount(k, t, level, s, zb):
+    """The horse on the turret, the saddle mount for the gun on its back, the rosette on its chest;
+    6: ball panniers and a chute to the breech; 7: the soul condenser. Built in horse units in a
+    scaled empty."""
+    from . import pegasus
+    e = k.empty("horse", (0, 0, zb), parent=t)
+    e.scale = (HORSE_S,) * 3
+    zc_l = HORSE_ZC
+    if level == 6:
+        pegasus.horse_flesh(k, e)
+        sad, rim = "black_gloss", "silver"
+    else:
+        pegasus.horse_skeleton(k, e, "silver_satin", eye="soul_smoke", soul="soul_core", veil="b67_soul_veil")
+        sad, rim = "obsidian", "gold_trim"
+    k.box("saddle", (0.5, 0.6, 0.08), (0, -0.05, 1.43), sad, parent=e, bevel=0.02)
+    k.box("saddle_rim", (0.54, 0.64, 0.025), (0, -0.05, 1.475), rim, parent=e, bevel=0.006)
+    for sx in (-1, 1):
+        h = zc_l - 1.45
+        k.box("mount_cheek", (0.05, 0.26, h + 0.08), (sx * 0.27, -0.05, 1.45 + h / 2), s["iron"], parent=e,
+              bevel=0.008)
+        k.cylinder("trunnion_cap", 0.06, 0.05, (sx * 0.3, 0, zc_l), s["iron"], segs=16, rot=(0, math.pi / 2, 0),
+                   parent=e)
+        if level == 6:
+            k.beam("girth", (sx * 0.27, -0.05, 1.4), (sx * 0.29, -0.05, 0.78), (0.06, 0.02), "silver", parent=e,
+                   bevel=False)
+    star = k.empty("chest_rosette", (0, 0.9, 0.98), parent=e)
+    star.rotation_euler = (0, 0, math.pi / 2)
+    pliska(k, star, Vector((0, 0, 0)), 1, 0.17, s["star"], t=0.02)
+    if level == 6:
+        _panniers(k, e, 0.0, zc_l)
+    else:
+        _condenser(k, e, 0.0, zc_l)
+    return zb + zc_l * HORSE_S
+
+
+def _panniers(k, t, zb, zc):
+    """6 (faster): lacquered black panniers of balls on both flanks; a silver chute carries the
+    balls up from the right one to the breech in a running line."""
+    from .harpoon import _rope
+    for sx in (-1, 1):
+        c = Vector((sx * 0.36, -0.32, zb + 1.02))
+        k.box("pannier", (0.12, 0.42, 0.36), c, "black_gloss", parent=t, bevel=0.02)
+        k.box("pannier_trim", (0.13, 0.44, 0.03), c + Vector((0, 0, 0.17)), "silver", parent=t, bevel=0.005)
+        for i in range(3):
+            _ball(k, t, c + Vector((sx * 0.0, -0.12 + 0.12 * i, 0.22)), 0.055, "iron_black", subdiv=2)
+    pts = _curve_pts([Vector((0.42, -0.4, zb + 1.22)), Vector((0.5, -0.55, zb + 1.5)), Vector((0.4, -0.66, zc - 0.25)),
+                      Vector((0.18, -0.56, zc - 0.03))], 14)
+    _rope(k, t, [p - Vector((0, 0, 0.05)) for p in pts], 0.03, "silver", "ball_chute")
+    for p in pts[1:-1:1]:
+        _ball(k, t, p + Vector((0, 0, 0.02)), 0.05, "iron_black", subdiv=2)
+
+
+def _curve_pts(pts, n):
+    from .harpoon import _curve3
+    return [Vector(q) for q in _curve3([tuple(p) for p in pts], n)]
+
+
+def _condenser(k, t, zb, zc):
+    """7 (stronger): the soul condenser beside the horse: a glass column of souls in a copper
+    coil, bellows at its foot, a copper pipe up to the breech."""
+    from .harpoon import _rope
+    b = Vector((0.6, 0.12, zb))
+    hgt = 1.0
+    k.cylinder("cond_foot", 0.2, 0.1, b, "silver", segs=24, radius_top=0.16, parent=t)
+    k.cylinder("cond_glass", 0.13, hgt, b + Vector((0, 0, 0.1)), "glass_clear", segs=24, parent=t)
+    k.cylinder("cond_souls", 0.08, hgt - 0.05, b + Vector((0, 0, 0.12)), "soul_core", segs=16, parent=t)
+    coil = [b + Vector((0.155 * math.cos(u), 0.155 * math.sin(u), 0.2 + (hgt - 0.25) * u / (2 * math.pi * 6)))
+            for u in [2 * math.pi * 6 * i / 120 for i in range(121)]]
+    _rope(k, t, coil, 0.011, "copper", "coil")
+    for z in (0.12, 0.55, hgt + 0.1):
+        k.torus("cond_hoop", 0.14, 0.016, b + Vector((0, 0, z)), "gold_trim", parent=t, segs=24, tube_segs=5)
+    k.cylinder("cond_crown", 0.17, 0.12, b + Vector((0, 0, hgt + 0.1)), "silver", segs=24, radius_top=0.05, parent=t)
+    _ball(k, t, b + Vector((0, 0, hgt + 0.25)), 0.05, "soul_smoke", subdiv=2)
+    bel = b + Vector((0.0, -0.34, 0.0))
+    k.box("bellows", (0.2, 0.26, 0.12), bel + Vector((0, 0, 0.06)), "leather", parent=t, bevel=0.02)
+    k.box("bellows_board", (0.22, 0.28, 0.025), bel + Vector((0, 0, 0.13)), "timber_varnish", parent=t,
+          rot=(0.15, 0, 0), bevel=0.005)
+    top = b + Vector((0, 0, hgt + 0.22))
+    _rope(k, t, [top, top + Vector((0.02, -0.15, 0.15)), Vector((0.45, -0.5, zc - 0.1)), Vector((0.18, -0.56, zc))],
+          0.02, "copper", "pipe")
+
+
+def _ammo_myth(k, root, level, g):
+    """6: balls in a silver-edged black stone tray. 7: gold balls before a horse's skull on an
+    obsidian slab."""
+    from . import pegasus
+    if level == 6:
+        k.box("ball_tray", (0.8, 0.55, 0.16), g + Vector((0, 0, 0.08)), "stone_jet", parent=root, bevel=0.015)
+        k.box("tray_trim", (0.84, 0.59, 0.025), g + Vector((0, 0, 0.17)), "silver", parent=root, bevel=0.005)
+        for i, (x, y, z) in enumerate(((-0.2, -0.1, 0), (0, -0.1, 0), (0.2, -0.1, 0), (-0.1, 0.08, 0), (0.1, 0.08, 0),
+                                       (0.0, -0.01, 0.1))):
+            _ball(k, root, g + Vector((x, y, 0.24 + z)), 0.07, "iron_black", subdiv=2)
+        return
+    k.box("ball_slab", (0.9, 0.6, 0.12), g + Vector((0, 0, 0.06)), "stone_jet", parent=root, bevel=0.015)
+    pegasus.horse_skull(k, root, g + Vector((-0.05, -0.2, 0.3)), Vector((0.2, 1, -0.35)), Vector((0, 0.3, 1)),
+                        Vector((1, -0.2, 0)), 0.75, "silver_satin")
+    for i, (x, y) in enumerate(((0.28, 0.12), (0.28, -0.05), (0.28, -0.22), (0.15, 0.2))):
+        _ball(k, root, g + Vector((x, y, 0.19)), 0.065, "gold_trim", subdiv=2)
+
+
+def _horse_bones(k, root, level):
+    """Bones of winged horses half in the soil: small at 6, bigger at 7 (SOP 7a)."""
+    from . import pegasus
+    from .trebuchet import ground_spot
+    from .harpoon import _sweep
+    from .giant import shaft
+
+    def at(r, turn):
+        q = ground_spot(r, turn)
+        return Vector((q.x, q.y, 0))
+    big = level == 7
+    s = 1.1 if big else 0.75
+    q = at(2.05 if big else 1.9, -100)
+    rad = q.normalized()
+    side = Vector((-rad.y, rad.x, 0))
+    a = (rad * 0.3 + side).normalized()
+    pegasus.horse_skull(k, root, q - a * 0.25 * s + Vector((0, 0, 0.08 * s)), a, Vector((0, 0, 1)) * 0.8 + rad * 0.4,
+                        Vector((0, 0, 1)).cross(a), s, "silver_satin", eye="soul_smoke" if big else None)
+    c = at(2.1 if big else 1.95, 75)
+    t = Vector((-c.y, c.x, 0)).normalized()
+    for i in range(5 if big else 3):                     # rib arcs out of the soil
+        b = c + t * (i - 2) * (0.16 if big else 0.13)
+        L = (0.75 if big else 0.5) * (1 - 0.06 * abs(i - 2))
+        pts = [b + c.normalized() * (-L * 0.5 + L * u) + Vector((0, 0, L * 0.6 * math.sin(math.pi * u) - 0.04))
+               for u in [j / 10 for j in range(11)]]
+        _sweep(k, root, pts, [0.03 if big else 0.022] * 11, "silver_satin", [(0.6, 1.4)] * 11, None, n=8, name="rib")
+    w = at(2.15, 165 if big else 150)                     # a wing bone (humerus) lying in the grass
+    d = Vector((-w.y, w.x, 0)).normalized()
+    shaft(k, root, w - d * 0.35 * s, w + d * 0.35 * s, [0.04 * s, 0.03 * s, 0.028 * s, 0.032 * s, 0.04 * s],
+          "silver_satin", "wing_bone")
