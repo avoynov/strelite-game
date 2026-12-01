@@ -57,7 +57,7 @@ STYLE = {
     5: dict(fork="iron_black", fit="gold_trim", cask="iron_black", hoop="gold_trim", tube="gold_trim",
             body="iron_black", cap="gold_trim"),
     6: dict(fork="stone_jet", fit="silver", body="iron_black", cap="silver"),
-    7: dict(fork="silver_satin", fit="gold_trim", body="b67_platinum", cap="soul_smoke"),
+    7: dict(fork="silver_satin", fit="gold_trim", body="b67_platinum", cap="b67_red_lacquer"),
 }
 # 7 is richer (user 2026-12-01): lacquered bone, obsidian for the black stone, platinum for silver
 RICH = {"silver_satin": "b67_bone_pearl", "stone_jet": "obsidian", "silver": "gold_trim"}
@@ -765,7 +765,7 @@ def _pods(k, e, level):
                 k.beam("rail_strap", Vector((x, yb, 0.22)), Vector((x, yb, 0.13)), (0.045, 0.03), "silver_satin",
                        parent=e, bevel=False)
                 for dx in (-0.06, 0.06):
-                    parts = _rocket(k, e, (x + dx, -0.3, 0.32), (0, 1, 0), 0.82, 0.05, "b67_platinum", "soul_smoke")
+                    parts = _rocket(k, e, (x + dx, -0.3, 0.32), (0, 1, 0), 0.82, 0.05, "b67_platinum", "b67_red_lacquer")
                     if first:
                         _RIG["next"] += parts
                         first = False
@@ -932,4 +932,4 @@ def _ammo_myth(k, root, level, g):
                bevel=False)
     for i in range(3):
         _rocket(k, root, g + Vector((-0.2 + 0.2 * i, -0.05, 0.2)), (0.0, 1, 0.12), 0.5, 0.05, "b67_platinum",
-                "soul_smoke")
+                "b67_red_lacquer")

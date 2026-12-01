@@ -230,6 +230,8 @@ SPEC = {
     "flint_white":   ("flint", dict(color=(0.8, 0.79, 0.75), alt=(0.6, 0.61, 0.6), rough=0.32, sss=0.12)),
     "basalt_black":  ("flint", dict(color=(0.035, 0.035, 0.037), alt=(0.07, 0.07, 0.07), rough=0.38, speck=True)),
     "obsidian":      ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.03, coat=1.0)),
+    "b67_gold_mirror": ("metal", dict(color=(1.0, 0.77, 0.40), rough=0.1, dust=0.03)),   # tarkan 7: polished gold horse
+    "b67_red_lacquer": ("plain", dict(color=(0.42, 0.012, 0.016), rough=0.12, dust=0.05)),   # rockets 7: red-lacquered warheads (user 2026-12-01)
     "b67_obsidian_slab": ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.22, coat=0.35)),  # 7: obsidian for big flat floors (a mirror floor shows the sky)
     "steel_polished": ("metal", dict(color=(0.56, 0.57, 0.59), rough=0.2, dust=0.25)),
     "linen_white":   ("cloth", dict(color=(0.8, 0.77, 0.7), alt=(0.74, 0.71, 0.64), dust=0.1, wrinkle=6.0)),

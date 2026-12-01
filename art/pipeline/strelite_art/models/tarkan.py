@@ -599,7 +599,9 @@ def _horse_mount(k, t, level, s, zb):
         pegasus.horse_flesh(k, e)
         sad, rim = "black_gloss", "silver"
     else:
-        pegasus.horse_skeleton(k, e, "silver_satin", eye="soul_smoke", soul="soul_core", veil="b67_soul_veil")
+        # 7: a golden winged horse (user 2026-12-01: not of bones, golden), platinum wings
+        pegasus.horse_flesh(k, e, body="b67_gold_mirror", hair="horsehair_white", hoof="obsidian",
+                            wing="b67_platinum", quill="b67_gold_mirror")
         sad, rim = "obsidian", "gold_trim"
     k.box("saddle", (0.5, 0.6, 0.08), (0, -0.05, 1.43), sad, parent=e, bevel=0.02)
     k.box("saddle_rim", (0.54, 0.64, 0.025), (0, -0.05, 1.475), rim, parent=e, bevel=0.006)

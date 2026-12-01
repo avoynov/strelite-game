@@ -211,19 +211,80 @@ def lamia(k, t, level, z0):
     tips = []
     for npts, hd in necks:
         m = len(npts)
-        _snake_column(k, t, npts, [0.075 - 0.02 * i / (m - 1) for i in range(m)], [DOWN] * m, rib_from=0, rib_to=0,
-                      mat=B)
+        _cervical_column(k, t, npts, 0.05, 0.036, B)
         o = npts[-1] + hd * 0.02
         tip = gharial(k, t, o, hd, 0.95, B, "soul_smoke")
         sd, up = _frame(hd)
         k.tube("nozzle", o + hd * 0.1 - up * 0.02, tip + hd * 0.02, 0.012, "gold_trim", parent=t, segs=8,
                bevel=False)
         tips.append(tip + hd * 0.02)
-    _collar(k, t, "gold_trim")
+    _collar(k, t, "gold_trim", ring_r=0.115)
     return tips[1]
 
 
-def _collar(k, t, mat):
+def _arc_samples(pts, n):
+    """n points spaced evenly by arc length along the polyline pts, with unit tangents."""
+    pts = [Vector(p) for p in pts]
+    seg = [(pts[i + 1] - pts[i]).length for i in range(len(pts) - 1)]
+    total = sum(seg)
+    out = []
+    for j in range(n):
+        d, i = total * j / (n - 1), 0
+        while i < len(seg) - 1 and d > seg[i]:
+            d -= seg[i]
+            i += 1
+        f = min(1.0, d / max(seg[i], 1e-9))
+        out.append((pts[i].lerp(pts[i + 1], f), (pts[i + 1] - pts[i]).normalized()))
+    return out, total
+
+
+def _cervical_column(k, t, pts, r0, r1, mat, count=11):
+    """A thick neck of real cervical vertebrae (a crocodilian's: user 2026-12-01, thicker necks of
+    vertebrae, anatomically right), chest end first. Each vertebra: a waisted procoelous centrum
+    (cup in front, ball behind), the neural arch with a tall blade-like spine raked back, paired
+    pre- and postzygapophyses overlapping the next vertebra, and paired cervical ribs (two heads
+    off the centrum, a shaft running back along the neck under the next vertebra). The atlas
+    nearest the skull is a short ring without ribs."""
+    st, total = _arc_samples(pts, count + 1)
+    L = total / count
+    for i in range(count):
+        a, ta = st[i]
+        b, tb = st[i + 1]
+        T = (b - a).normalized()
+        U = Vector((0, 0, 1))
+        U = (U - T * U.dot(T)).normalized()
+        S = T.cross(U).normalized()
+        r = r0 + (r1 - r0) * i / (count - 1)
+        c = a.lerp(b, 0.5)
+        atlas = i == count - 1
+        h = L * (0.3 if atlas else 0.44)
+        # the centrum: waisted spool, cup (wider) to the head end, ball to the chest end
+        shaft(k, t, c - T * h, c + T * h, [r * 0.95, r * 0.78, r * 0.7, r * 0.78, r * 1.02], mat, "centrum", n=12)
+        ellipsoid(k, t, c - T * (h + r * 0.18), (T, U, S), (r * 0.32, r * 0.72, r * 0.72), mat, "condyle", subdiv=2)
+        if atlas:
+            k.torus("atlas_ring", r * 0.95, r * 0.22, c + U * r * 0.55, mat, rot=T.to_track_quat("Z", "Y").to_euler(),
+                    parent=t, segs=16, tube_segs=5)
+            continue
+        # neural arch and the blade of the spine, raked toward the chest
+        for sg in (1, -1):
+            shaft(k, t, c + S * sg * r * 0.55 + U * r * 0.35, c + S * sg * r * 0.3 + U * r * 1.15,
+                  [r * 0.26, r * 0.22, r * 0.2], mat, "neural_arch", n=8)
+        ellipsoid(k, t, c + U * r * 1.75 - T * L * 0.08, (T, U, S), (L * 0.3, r * 0.75, r * 0.14), mat,
+                  "neural_spine", subdiv=2)
+        for sg in (1, -1):
+            # zygapophyses: the front pair reaches forward, the back pair reaches over the next joint
+            q = c + S * sg * r * 0.62 + U * r * 0.95
+            shaft(k, t, q, q + T * L * 0.55 + S * sg * r * 0.05, [r * 0.2, r * 0.15], mat, "prezygapophysis", n=6)
+            shaft(k, t, q, q - T * L * 0.55 + S * sg * r * 0.05, [r * 0.2, r * 0.15], mat, "postzygapophysis", n=6)
+            # the cervical rib: two heads (para- and diapophysis) and a shaft along the neck
+            head = c + S * sg * r * 1.25 - U * r * 0.55 + T * L * 0.25
+            shaft(k, t, c + S * sg * r * 0.6 - U * r * 0.45, head, [r * 0.24, r * 0.2], mat, "parapophysis", n=6)
+            shaft(k, t, c + S * sg * r * 0.7 + U * r * 0.2, head, [r * 0.2, r * 0.17], mat, "diapophysis", n=6)
+            shaft(k, t, head + T * L * 0.12, head - T * L * 0.75 - U * r * 0.15,
+                  [r * 0.22, r * 0.3, r * 0.22, r * 0.12], mat, "cervical_rib", n=8)
+
+
+def _collar(k, t, mat, ring_r=0.085):
     """The post in front of her chest with the triple collar the necks pass through."""
     rings = []
     for (npts, hd) in _necks():
@@ -235,7 +296,7 @@ def _collar(k, t, mat):
            parent=t, bevel=False)
     for npts, p in rings:
         d = (npts[min(len(npts) - 1, npts.index(p) + 1)] - p).normalized()
-        k.torus("collar_ring", 0.085, 0.02, p, mat, rot=d.to_track_quat("Z", "Y").to_euler(), parent=t, segs=20,
+        k.torus("collar_ring", ring_r, 0.02, p, mat, rot=d.to_track_quat("Z", "Y").to_euler(), parent=t, segs=20,
                 tube_segs=5)
         k.beam("collar_arm", p - Vector((0, 0, 0.08)), Vector((p.x * 0.6, 0.64, zy + 0.02)), (0.03, 0.03), mat, parent=t,
                bevel=False)
