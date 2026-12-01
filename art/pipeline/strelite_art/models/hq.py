@@ -29,10 +29,10 @@ from ..geo import Kit
 from . import building as bd
 from . import defender
 
-LEVELS = (1, 2, 3, 4, 5, 6, 7, 8, 9)            # 6-9 in hq_hi.py
+LEVELS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)    # 6-9 in hq_hi.py, 10-11 in hq_top.py
 TILES = 2
 FOOTPRINT_M = 4.0                  # half the side of the 2 x 2 tile square
-SPRITE_WH_M = (15.0, 19.0)         # metres across, metres tall in the game render
+SPRITE_WH_M = (15.0, 21.0)         # metres across, metres tall in the game render
 ANCHOR_FROM_BOTTOM_M = 4.6         # ground point of the tile centre above the frame bottom
 NAMES = {"bg": "Щаб", "en": "Headquarters"}
 
