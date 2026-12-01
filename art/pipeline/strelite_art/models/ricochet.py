@@ -500,11 +500,12 @@ def _flippers(k, t):
 def _head(k, t, level, mat):
     """Sea-turtle head (6) or the Archelon skull (7), over the root of the funnel."""
     if level == 6:
-        pts = [(0, 0.78, 0.55), (0, 1.06, 0.86), (0, 1.34, 0.98), (0, 1.58, 0.96), (0, 1.76, 0.88), (0, 1.86, 0.76)]
-        M._sweep(k, t, pts, [0.2, 0.22, 0.23, 0.19, 0.12, 0.04], mat, flats=[(1.0, 0.85)] * 6, n=16, name="head")
+        # a sea turtle's head is short and blunt: a thick neck out of the shell, a rounded skull, a short beak
+        pts = [(0, 0.85, 0.62), (0, 1.05, 0.86), (0, 1.25, 0.96), (0, 1.45, 0.95), (0, 1.58, 0.86), (0, 1.63, 0.76)]
+        M._sweep(k, t, pts, [0.24, 0.25, 0.27, 0.25, 0.18, 0.06], mat, flats=[(1.0, 0.85)] * 6, n=16, name="head")
         for sx in (-1, 1):
-            _ball(k, t, (sx * 0.17, 1.46, 1.01), 0.05, "black_gloss", subdiv=2)
-            M.plate_on(k, t, Vector((sx * 0.08, 1.31, 1.17)), Vector((sx * 0.3, 0.1, 1)).normalized(), 0.09, 0.025,
+            _ball(k, t, (sx * 0.2, 1.36, 1.0), 0.055, "black_gloss", subdiv=2)
+            M.plate_on(k, t, Vector((sx * 0.09, 1.22, 1.17)), Vector((sx * 0.3, 0.1, 1)).normalized(), 0.09, 0.025,
                        M.SIL, segs=5, name="head_scale")
         return
     pts = [(0, 0.76, 0.55), (0, 1.04, 0.88), (0, 1.34, 1.0), (0, 1.64, 0.97), (0, 1.84, 0.84), (0, 1.94, 0.66),
@@ -563,7 +564,8 @@ def _drum(k, t, s):
     k.cylinder("drum_hub", 0.1, 0.12, c + Vector((0, 0, 0.34)), M.SIL, segs=12, parent=t)
     p = c + Vector((0.42, 0.2, 0.4))
     k.beam("pawl", p, p + Vector((0.12, 0.25, 0.04)), (0.05, 0.04), M.SIL, parent=t)
-    k.tube("index_rod", p + Vector((0.12, 0.25, 0.04)), (0.42, 0.75, 0.62), 0.025, M.SIL, parent=t, segs=8)
+    k.hose("index_rod", [p + Vector((0.12, 0.25, 0.04)), (0.75, -0.2, 0.42), (0.6, 0.45, 0.3), (0.42, 0.75, 0.25)],
+           0.025, M.SIL, parent=t)
 
 
 def _ammo_myth(k, root, level):
