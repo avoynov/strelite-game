@@ -227,6 +227,10 @@ SPEC = {
     "steel_dark":    ("metal", dict(color=(0.085, 0.09, 0.105), rough=0.2, dust=0.2)),   # dark polished steel
     "mirror":        ("metal", dict(color=(0.36, 0.38, 0.40), rough=0.05, dust=0.12)),
     "mirror_bronze": ("metal", dict(color=(0.42, 0.28, 0.15), rough=0.14, dust=0.3)),
+    # dark royal city (HQ/lab 6-11 dark variant, 2026-12-01): charcoal marble, sooty roofs, oxblood brick
+    "stone_dk_marble": ("stone", dict(light=(0.155, 0.15, 0.16), dark=(0.095, 0.09, 0.10), soil=0.15, rough=0.5)),
+    "stone_dk_pale": ("stone", dict(light=(0.21, 0.20, 0.205), dark=(0.14, 0.135, 0.14), soil=0.2)),
+    "stone_dk_brick": ("stone", dict(light=(0.30, 0.13, 0.10), dark=(0.21, 0.09, 0.07), soil=0.2)),
     # ground by HQ tier (thread "Create HQ and lab 10-11 art", 2026-12-01): prefix gt_
     "gt_marble_polished": ("stone", dict(light=(0.74, 0.72, 0.68), dark=(0.62, 0.60, 0.56), soil=0.1, rough=0.35)),
     "gt_basalt":     ("stone", dict(light=(0.27, 0.26, 0.28), dark=(0.17, 0.165, 0.18), soil=0.1, rough=0.6)),

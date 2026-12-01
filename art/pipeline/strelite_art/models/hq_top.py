@@ -80,6 +80,21 @@ def ribbon(k, root, start, end, mat="magic_violet", seed=0, turns=1.6, w=2.6, gr
     return g
 
 
+# „Тъмен царски град“ (user 2026-12-01: same forms, a moderately dark theme): env HQ_TONE=dark
+DARK = {"stone_white": "stone_dk_marble", "stone_pale": "stone_dk_pale", "stone": "stone_dk_pale",
+        "stone_red": "stone_dk_brick", "concrete": "stone_dk_pale", "slate": "stone_dk_pale"}
+
+
+def apply_tone(k):
+    """Swap the pale stones for the dark ones on this kit when HQ_TONE=dark (levels 6-11)."""
+    import os
+    if os.environ.get("HQ_TONE", "light") != "dark":
+        return k
+    base = k.material
+    k.material = lambda name: base(DARK.get(name, name))
+    return k
+
+
 def tag(obj, group):
     obj["glow_group"] = group
     return obj

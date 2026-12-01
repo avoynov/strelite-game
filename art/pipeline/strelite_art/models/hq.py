@@ -45,6 +45,8 @@ def build(style, level=1):
     rnd = bd.rnd_for(400 + level)
     if level >= 6:
         from . import hq_hi
+        from .hq_top import apply_tone
+        apply_tone(k)
         hq_hi.build_level(k, root, rnd, level, _supplies)
     else:
         {1: _l1, 2: _l2, 3: _l3, 4: _l4, 5: _l5}[level](k, root, rnd)
