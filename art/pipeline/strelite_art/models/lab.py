@@ -42,7 +42,7 @@ def build(style, level=1):
     if level >= 6:
         from . import lab_hi
         from .hq_top import apply_tone
-        apply_tone(k)
+        apply_tone(k, level)
         lab_hi.build_level(k, root, rnd, level)
     else:
         {1: _l1, 2: _l2, 3: _l3, 4: _l4, 5: _l5}[level](k, root, rnd)

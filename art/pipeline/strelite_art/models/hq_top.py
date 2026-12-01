@@ -80,15 +80,18 @@ def ribbon(k, root, start, end, mat="magic_violet", seed=0, turns=1.6, w=2.6, gr
     return g
 
 
-# „Тъмен царски град“ (user 2026-12-01: same forms, a moderately dark theme): env HQ_TONE=dark
+# „Тъмен царски град“ (user 2026-12-01): levels 6-8 keep „Царски град“, levels 9-11 are dark (same forms,
+# moderately dark stone; gold, lapis and lights unchanged). Env HQ_TONE=light|dark forces one tone for tests.
 DARK = {"stone_white": "stone_dk_marble", "stone_pale": "stone_dk_pale", "stone": "stone_dk_pale",
         "stone_red": "stone_dk_brick", "concrete": "stone_dk_pale", "slate": "stone_dk_pale"}
+DARK_FROM = 9
 
 
-def apply_tone(k):
-    """Swap the pale stones for the dark ones on this kit when HQ_TONE=dark (levels 6-11)."""
+def apply_tone(k, level):
+    """Swap the pale stones for the dark ones on this kit for the dark levels."""
     import os
-    if os.environ.get("HQ_TONE", "light") != "dark":
+    tone = os.environ.get("HQ_TONE") or ("dark" if level >= DARK_FROM else "light")
+    if tone != "dark":
         return k
     base = k.material
     k.material = lambda name: base(DARK.get(name, name))
