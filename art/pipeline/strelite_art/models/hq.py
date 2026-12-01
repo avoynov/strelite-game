@@ -35,6 +35,7 @@ FOOTPRINT_M = 4.0                  # half the side of the 2 x 2 tile square
 SPRITE_WH_M = (15.0, 21.0)         # metres across, metres tall in the game render
 ANCHOR_FROM_BOTTOM_M = 4.6         # ground point of the tile centre above the frame bottom
 NAMES = {"bg": "Щаб", "en": "Headquarters"}
+DAMAGE_HIT = {11: (2.0, -1.4, 3.0)}  # L11: the breach is in the throne hall; the floating citadel stays up
 
 
 def build(style, level=1):

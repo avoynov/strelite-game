@@ -740,7 +740,7 @@ def _b8(k, root, rnd):
     k.box("pediment_beam", (2.6, 0.5, 0.3), (x0 + door_x, y0 - 0.42, 3.58), "stone_white", parent=root, bevel=0.02)
     k.prism("pediment", [(-1.3, 0), (1.3, 0), (0, 0.8)], 0.4, "stone_white", y=y0 - 0.42, parent=root).location = (x0 + door_x, 0, 3.73)
     for zb in (2.75, h - 0.1):
-        k.box("gold_band", (x1 - x0 + 0.66, y1 - y0 + 0.66, 0.12), (0, 0, zb), "gold_trim", parent=root, bevel=0.005)
+        k.box("band_gold", (x1 - x0 + 0.66, y1 - y0 + 0.66, 0.12), (0, 0, zb), "gold_trim", parent=root, bevel=0.005)
     for xx in (x0, x1):                                           # pilasters on the camera faces
         pass
     for s in (0.05, 2.45, 4.75, 6.15):

@@ -532,6 +532,9 @@ def apply(scene, state, seed=1, footprint=4.0, hit=None, tilt=None, style="photo
         top = max(b[1].z for b in cores)
         cx0, cx1 = min(b[0].x for b in cores), max(b[1].x for b in cores)
         cy0, cy1 = min(b[0].y for b in cores), max(b[1].y for b in cores)
+        # without a "core" the extent comes from every mesh (the stage's shadow catcher too): keep it on the plot
+        cx0, cx1 = max(cx0, -footprint), min(cx1, footprint)
+        cy0, cy1 = max(cy0, -footprint), min(cy1, footprint)
         corner = Vector((rnd.choice((cx0, cx1)), rnd.choice((cy0, cy1)), 0))
         bonus = top * rnd.uniform(0.35, 0.6)
         lo_z, hi_z = 0.25, min(1.6, 0.35 * top + 0.5)

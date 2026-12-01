@@ -383,7 +383,7 @@ def l10(k, root, rnd):
     ws = ((1.2, 0.9), (3.7, 0.9), (1.2, 2.9), (3.7, 2.9))
     top = palace(k, root, rnd, px0, px1, py0, py1, P, h, gx, wf, ws)
     for zb in (P + 2.62, P + h - 0.1):
-        k.box("gold_band", (px1 - px0 + 0.66, py1 - py0 + 0.66, 0.1), (0, (py0 + py1) / 2, zb), "gold_trim",
+        k.box("band_gold", (px1 - px0 + 0.66, py1 - py0 + 0.66, 0.1), (0, (py0 + py1) / 2, zb), "gold_trim",
               parent=root, bevel=0.005)
     crenels(k, root, px0 - 0.15, px1 + 0.15, py0 - 0.15, py1 + 0.15, top - 0.1)
     # golden portico on the landing of the stair
@@ -474,10 +474,19 @@ def l11(k, root, rnd):
     H = 3.3
     k.box("hall_floor", (hx1 - hx0 + 0.3, hy1 - hy0 + 0.3, 0.12), (0, (hy0 + hy1) / 2, P + 0.06), "stone_white",
           parent=root, bevel=0.01)
-    k.box("core", (hx1 - hx0 - 1.6, hy1 - hy0 - 1.6, H), (0, (hy0 + hy1) / 2 + 0.2, P + H / 2), "glass_clear",
-          parent=root, bevel=False)
-    k.box("hall_glow", (hx1 - hx0 - 1.7, hy1 - hy0 - 1.7, H - 0.2), (0, (hy0 + hy1) / 2 + 0.2, P + H / 2),
-          "bee_sun", parent=root, bevel=False).scale = (1, 1, 1)
+    cw, cd = hx1 - hx0 - 1.6, hy1 - hy0 - 1.6                  # the marble cella inside the colonnade
+    ccy = (hy0 + hy1) / 2 + 0.2
+    k.box("core", (cw, cd, H), (0, ccy, P + H / 2), "stone_white", parent=root, bevel=0.02)
+    for i in range(4):                                            # tall lit windows on the camera faces
+        x = -cw / 2 + cw * (i + 0.5) / 4
+        k.box("cella_win", (0.32, 0.04, 1.5), (x, ccy - cd / 2 - 0.01, P + 1.6), "lamp_glow", parent=root,
+              bevel=False)
+        k.box("cella_win_gold", (0.42, 0.05, 0.08), (x, ccy - cd / 2 - 0.02, P + 2.4), "gold_trim", parent=root,
+              bevel=False)
+    for j in range(3):
+        y = ccy - cd / 2 + cd * (j + 0.5) / 3
+        k.box("cella_win", (0.04, 0.32, 1.5), (cw / 2 + 0.01, y, P + 1.6), "lamp_glow", parent=root, bevel=False)
+    k.box("cella_door", (1.0, 0.05, 2.2), (gx, ccy - cd / 2 - 0.02, P + 1.1), "gold_trim", parent=root, bevel=0.01)
     k.box("hall_back", (hx1 - hx0, 0.5, H), (0, hy1 - 0.25, P + H / 2), "stone_white", parent=root, bevel=0.02)
     k.box("hall_back", (0.5, hy1 - hy0, H), (hx0 + 0.25, (hy0 + hy1) / 2, P + H / 2), "stone_white", parent=root,
           bevel=0.02)
