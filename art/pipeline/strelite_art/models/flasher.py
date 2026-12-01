@@ -15,6 +15,16 @@ Look per level (sketch v4, approved 2026-11-22):
 Ammo pile beside it: lime and gas, gas bottles, carbon rods and accumulators, magnesium
 ribbon and powder, a lacquered case of coloured glasses.
 
+Levels 6-7 (SOP 7a, legend: the anglerfish and its shining lure):
+  6  the head is a living anglerfish in glossy black and silver; its lure, grown to the size of
+     the searchlight, glows in the gaping mouth with the fanged jaws round it; the rod (illicium)
+     arcs from its brow down into the mouth. Fork in black iron, a black stone plinth with a
+     turntable of silver scales. New (faster): a drum of four spare glowing lures beside the head
+     feeds the next one. Small fish skeletons half in the soil.
+  7  a giant anglerfish of bone (Thaumatichthys: the lure hangs from the roof of its mouth),
+     drawn bigger; the lure glows with a soul in glass. The turntable is a great vertebra. New
+     (stronger): a soul condenser column with a copper coil feeds the lure. Bigger skeletons.
+
 Returns (root, turret). The base is static; the fork and head turn.
 Firing animation: the flash. The glowing parts swell for a frame and settle back; the light
 cone itself is an effect.
@@ -28,7 +38,7 @@ from .. import materials_photoreal as mp
 from ..geo import Kit
 from .trebuchet import _ball
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 8.0
 TARGET_Z = 1.2
 SPRITE_FRAME_M = 9.0
@@ -45,9 +55,13 @@ STYLE = {
             drum="iron_black"),
     5: dict(arm="silver_satin", fit="gold_trim", base="stone_pale", deck="gold_trim", band="gold_trim",
             drum="silver_satin"),
+    6: dict(arm="iron_black", fit="silver", base="stone_jet", deck="silver", band="silver", drum="black_gloss"),
+    7: dict(arm="iron_black", fit="silver", base="stone_jet", deck="silver_satin", band="silver",
+            drum="silver_satin"),
 }
 R_DRUM = {3: 0.66, 4: 0.7, 5: 0.72}
-DECK_Z = {1: 0.5, 2: 0.78, 3: 0.66, 4: 0.72, 5: 0.6}
+R_FISH = {6: 0.95, 7: 1.08}          # 6-7: the anglerfish's body radius (7 is drawn bigger)
+DECK_Z = {1: 0.5, 2: 0.78, 3: 0.66, 4: 0.72, 5: 0.6, 6: 0.6, 7: 0.62}
 
 FIRE = [1.9, 1.45, 1.15, 1.0]        # glow scale per frame after the trigger
 FIRE_FRAMES = len(FIRE)
@@ -72,8 +86,12 @@ def build(style, level=1):
     turret = k.empty("turret", (0, 0, 0), parent=root)
     turret["node"] = "turret"
     mp.set_reference(turret)
-    zc = zb + (1.05 if level <= 2 else 0.5 + R_DRUM[level] + 0.42)
-    fx = {1: 0.6, 2: 0.82}.get(level, R_DRUM.get(level, 0.6) + 0.15)
+    if level >= 6:
+        zc = zb + 0.5 + R_FISH[level] + 0.3
+        fx = R_FISH[level] * 0.9 + 0.16
+    else:
+        zc = zb + (1.05 if level <= 2 else 0.5 + R_DRUM[level] + 0.42)
+        fx = {1: 0.6, 2: 0.82}.get(level, R_DRUM.get(level, 0.6) + 0.15)
     _fork(k, turret, level, s, zb, zc, fx)
     head = k.empty("head", (0, 0, zc), parent=turret)
     head["node"] = "elevating"
@@ -82,6 +100,12 @@ def build(style, level=1):
         face = _shade_lamp(k, head, s)
     elif level == 2:
         face = _four_bulbs(k, head, s, fx)
+    elif level >= 6:
+        face = _angler(k, head, level, s) if level == 6 else _angler_bones(k, head, s)
+        if level == 6:
+            _lure_drum(k, turret, zb, zc, fx)
+        else:
+            _condenser(k, turret, zb, zc, fx)
     else:
         face = _drum(k, head, level, s)
     m = k.empty("muzzle", (0, face, 0), parent=head)
@@ -103,6 +127,8 @@ def _glow(o):
 # -- static base ------------------------------------------------------------------------------
 def _base(k, root, level, s):
     z = DECK_Z[level]
+    if level >= 6:
+        return _base_myth(k, root, level, z)
     if level == 1:                                        # log sledge, plank turntable on a peg
         for x in (-0.72, 0.72):
             k.tube("runner", (x, -1.35, 0.15), (x, 1.25, 0.15), 0.15, "log", parent=root, segs=14)
@@ -299,6 +325,8 @@ def _drum(k, h, level, s):
 # -- ammo pile --------------------------------------------------------------------------------
 def _ammo(k, root, level, s):
     g = Vector((1.55, 1.15, 0))
+    if level >= 6:
+        return _ammo_myth(k, root, level, g)
     if level == 1:                                        # basket of quicklime blocks
         k.cylinder("basket", 0.32, 0.34, g, "wicker", segs=20, parent=root, radius_top=0.35)
         for i in range(4):
@@ -354,3 +382,320 @@ def set_fire_frame(f, scene=None):
         for o, s0 in _RIG["glow"]:
             o.scale = tuple(v * g for v in s0)
     bpy.context.view_layer.update()
+
+
+# -- levels 6 and 7: the anglerfish -----------------------------------------------------------------
+def _base_myth(k, root, level, z):
+    """6: a black stone plinth with silver bands, a turntable of overlapping silver scales.
+    7: the same plinth, the turntable a great vertebra with knuckles round its rim."""
+    from .giant import ellipsoid
+    k.cylinder("plinth", 1.12, z - 0.12, (0, 0, 0), "stone_jet", segs=48, parent=root, radius_top=1.02)
+    for zz in (0.08, z - 0.2):
+        k.torus("plinth_band", 1.12 - zz * 0.16 + 0.01, 0.025, (0, 0, zz), "silver", parent=root, segs=48,
+                tube_segs=6)
+    if level == 6:
+        k.cylinder("turntable", 0.8, 0.12, (0, 0, z - 0.12), "iron_black", segs=40, parent=root)
+        for row, zz in enumerate((z - 0.09, z - 0.03)):
+            for j in range(30):
+                a = 2 * math.pi * (j + 0.5 * row) / 30
+                n = Vector((math.cos(a), math.sin(a), 0))
+                ellipsoid(k, root, n * 0.8 + Vector((0, 0, zz)), (n, Vector((-n.y, n.x, 0)), Vector((0, 0, 1))),
+                          (0.02, 0.1, 0.05), "silver", "scale", subdiv=2)
+    else:
+        k.cylinder("centrum", 0.84, 0.12, (0, 0, z - 0.12), "silver_satin", segs=48, parent=root, bevel=0.02)
+        k.torus("epiphyseal_ring", 0.76, 0.035, (0, 0, z - 0.005), "silver_satin", parent=root, segs=48, tube_segs=8)
+        for j in range(22):
+            a = 2 * math.pi * j / 22
+            n = Vector((math.cos(a), math.sin(a), 0))
+            ellipsoid(k, root, n * 0.84 + Vector((0, 0, z - 0.06)), (n, Vector((-n.y, n.x, 0)), Vector((0, 0, 1))),
+                      (0.05, 0.08, 0.06), "silver_satin", "knuckle", subdiv=2)
+    _fish_bones(k, root, level)
+    return z
+
+
+def _lure(k, h, c, r, level):
+    """The esca: a great glass bulb with the light in it (6), with a soul in it (7)."""
+    k.lathe("lure_glass", [(-r, 0.0), (-r * 0.7, r * 0.72), (0.0, r), (r * 0.7, r * 0.72), (r, 0.0)], "glass_clear",
+            segs=36, loc=c, parent=h)
+    _glow(_ball(k, h, c, r * 0.74, "lamp_glow" if level == 6 else "soul_smoke", subdiv=3))
+    if level == 7:
+        for i in range(5):                               # wisps of souls round the core
+            a = 2 * math.pi * i / 5
+            w = _ball(k, h, Vector(c) + Vector((math.cos(a) * r * 0.55, math.sin(a) * r * 0.2, math.sin(a) * r * 0.5)),
+                      r * 0.16, "soul_smoke", subdiv=2)
+            w.scale = (1.0, 1.0, 1.8)
+            _glow(w)
+
+
+def _fan(k, h, root, tips, mat_ray, mat_web, r0=0.018, web=0.012, name="fin"):
+    """A fin: bony rays from root to each tip, a thin web between them."""
+    from .harpoon import _fin
+    for tp in tips:
+        k.tube(name + "_ray", root, tp, r0, mat_ray, radius_end=r0 * 0.3, parent=h, segs=6, bevel=False)
+    if mat_web:
+        n = 6
+        a = [Vector(root).lerp(Vector(tips[0]), i / n) for i in range(1, n + 1)]
+        b = [Vector(root).lerp(Vector(tips[-1]), i / n) for i in range(1, n + 1)]
+        mid = [Vector(root).lerp(Vector(tips[len(tips) // 2]), i / n) for i in range(1, n + 1)]
+        _fin(k, h, a, mid, web, mat_web, name + "_web")
+        _fin(k, h, mid, b, web, mat_web, name + "_web")
+
+
+def _angler(k, h, level, s):
+    """6: a deep-sea anglerfish (Melanocetus): a round black body, a huge gaping mouth with long
+    silver fangs on both jaws (the lower jaw juts), the lure in the mouth, the rod from the brow.
+    Small eyes high on the head, a fin fan at the tail, pectoral fins over the trunnions."""
+    from .giant import ellipsoid, carve
+    from .harpoon import _sweep, _curve3
+    R = R_FISH[level]
+    X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+    ax = (X, Y, Z)
+    body = ellipsoid(k, h, (0, -0.15 * R, 0.05 * R), ax, (0.76 * R, 1.0 * R, 0.98 * R), "black_gloss", "body",
+                     subdiv=4)
+    tail = _sweep(k, h, [Vector((0, y * R, z * R)) for y, z in ((-0.6, 0.0), (-1.0, 0.02), (-1.3, 0.05),
+                                                                  (-1.45, 0.07))],
+                  [0.55 * R, 0.32 * R, 0.14 * R, 0.08 * R], "black_gloss", [(0.7, 1.0)] * 4, None, n=16, name="tail")
+    mouth = ellipsoid(k, h, (0, 0.82 * R, -0.08 * R), ax, (0.72 * R, 0.68 * R, 0.66 * R), "black_gloss", "c")
+    carve(k, body, [tail], [mouth])
+    k.lathe("throat", [(0.05 * R, 0.0), (0.12 * R, 0.62 * R), (0.36 * R, 0.66 * R), (0.36 * R, 0.0)],
+            "flesh_dark", segs=32, loc=(0, 0, -0.08 * R), parent=h)
+    # jaws: thick lips round the opening; the lower jaw juts forward and up
+    up_lip, lo_lip = [], []
+    for i in range(13):
+        a = math.pi * i / 12
+        up_lip.append(Vector((math.cos(a) * 0.7 * R, 0.62 * R + 0.12 * R * math.sin(a), -0.08 * R + 0.5 * R * math.sin(a) ** 0.9)))
+        lo_lip.append(Vector((math.cos(a) * 0.8 * R, 0.66 * R + 0.5 * R * math.sin(a), -0.04 * R - 0.62 * R * math.sin(a) ** 0.9
+                              + 0.12 * R * (1 - math.sin(a)))))
+    _sweep(k, h, up_lip, [0.07 * R] * 13, "black_gloss", None, None, n=10, name="upper_jaw")
+    _sweep(k, h, lo_lip, [0.11 * R] * 13, "black_gloss", None, None, n=10, name="lower_jaw")
+    for i in (2, 10):                                     # the jaw joints behind the lips
+        _sweep(k, h, [lo_lip[0 if i < 6 else 12], up_lip[0 if i < 6 else 12] - Vector((0, 0.1 * R, 0))],
+               [0.1 * R, 0.08 * R], "black_gloss", None, None, n=8, name="jaw_hinge")
+    for lip, sg, ln in ((up_lip, -1, 0.42), (lo_lip, 1, 0.55)):
+        for i in range(1, 12):
+            p = lip[i]
+            c = Vector((0, 0.6 * R, -0.08 * R))
+            inward = (c - p)
+            inward.y = 0
+            inward.normalize()
+            L = ln * R * (0.55 + 0.45 * math.sin(math.pi * i / 12)) * (1.0 if i % 2 else 0.7)
+            tip = p + inward * L * 0.45 + Z * sg * L * 0.75 + Y * L * 0.15
+            k.tube("fang", p, tip, 0.032 * R, "silver", radius_end=0.0, parent=h, segs=6, bevel=False)
+    lure_c = Vector((0, 0.66 * R, -0.08 * R))
+    _lure(k, h, lure_c, 0.44 * R, level)
+    rod = _curve3([(0, 0.05 * R, 0.93 * R), (0, 0.45 * R, 1.28 * R), (0, 0.95 * R, 1.12 * R), (0, 1.05 * R, 0.7 * R),
+                   (0, 0.8 * R, 0.4 * R)], 16)
+    from .harpoon import _chain
+    _chain(k, h, rod, 0.06 * R, 0.03 * R, "silver", "illicium")
+    k.tube("lure_stalk", rod[-1], lure_c + Z * 0.42 * R, 0.022 * R, "silver", parent=h, segs=8, bevel=False)
+    for sx in (-1, 1):                                    # small eyes high on the head
+        e = Vector((sx * 0.5 * R, 0.25 * R, 0.62 * R))
+        ellipsoid(k, h, e, ax, (0.07 * R, 0.07 * R, 0.07 * R), "black_gloss", "eye", subdiv=2)
+        k.torus("eye_ring", 0.075 * R, 0.012 * R, e, "silver", rot=(0, math.pi / 2 * sx * 0.6, 0), parent=h, segs=16,
+                tube_segs=4)
+        # pectoral fin over the trunnion
+        root = Vector((sx * 0.84 * R, -0.25 * R, -0.15 * R))
+        tips = [root + Vector((sx * 0.2 * R, -0.25 * R * math.cos(t), 0.4 * R * math.sin(t) - 0.1 * R))
+                for t in (0.2, 0.7, 1.2, 1.7, 2.2)]
+        _fan(k, h, root, tips, "silver", s["drum"], 0.018 * R, 0.018 * R, "pectoral")
+    tt = Vector((0, -1.45 * R, 0.07 * R))                 # tail fan
+    _fan(k, h, tt, [tt + Vector((0, -0.55 * R * math.cos(a), 0.55 * R * math.sin(a))) for a in
+                    (-0.9, -0.45, 0.0, 0.45, 0.9)], "silver", s["drum"], 0.02 * R, 0.02 * R, "caudal")
+    d0 = Vector((0, -0.95 * R, 0.62 * R))                 # soft dorsal fin near the tail
+    _fan(k, h, d0, [d0 + Vector((0, -0.3 * R * f, 0.3 * R)) for f in (0.2, 0.6, 1.0, 1.4)], "silver", s["drum"],
+         0.014 * R, 0.014 * R, "dorsal")
+    for i in range(14):                                   # silver bristles along the lateral line
+        a = math.pi * 0.15 + math.pi * 0.7 * i / 13
+        for sx in (-1, 1):
+            p = Vector((sx * 0.86 * R * math.sin(a), -0.15 * R - 0.9 * R * math.cos(a), 0.05 * R))
+            n = (p - Vector((0, -0.15 * R, 0))).normalized()
+            k.tube("bristle", p, p + n * 0.09 * R, 0.012 * R, "silver", radius_end=0.0, parent=h, segs=5, bevel=False)
+    return 1.0 * R
+
+
+def _jaw_arcs(R):
+    """The two jaw rims of the gaping mouth (shared by the living fish and its skeleton)."""
+    up_lip, lo_lip = [], []
+    for i in range(13):
+        a = math.pi * i / 12
+        sa = math.sin(a)
+        up_lip.append(Vector((math.cos(a) * 0.7 * R, 0.62 * R + 0.12 * R * sa, -0.08 * R + 0.5 * R * sa ** 0.9)))
+        lo_lip.append(Vector((math.cos(a) * 0.8 * R, 0.66 * R + 0.5 * R * sa,
+                              -0.04 * R - 0.62 * R * sa ** 0.9 + 0.12 * R * (1 - sa))))
+    return up_lip, lo_lip
+
+
+def _fangs(k, h, up_lip, lo_lip, R, scale=1.0):
+    Z, Y = Vector((0, 0, 1)), Vector((0, 1, 0))
+    for lip, sg, ln in ((up_lip, -1, 0.42), (lo_lip, 1, 0.55)):
+        for i in range(1, 12):
+            p = lip[i]
+            inward = Vector((0, 0.6 * R, -0.08 * R)) - p
+            inward.y = 0
+            inward.normalize()
+            L = ln * scale * R * (0.55 + 0.45 * math.sin(math.pi * i / 12)) * (1.0 if i % 2 else 0.7)
+            tip = p + inward * L * 0.45 + Z * sg * L * 0.75 + Y * L * 0.15
+            k.tube("fang", p, tip, 0.032 * R, "silver", radius_end=0.0, parent=h, segs=6, bevel=False)
+
+
+def _angler_bones(k, h, s):
+    """7: the skeleton of a giant anglerfish (Thaumatichthys), drawn bigger: the braincase, the
+    great jaws (premaxilla above, the jutting dentary below) gaping with rows of long fangs, the
+    backbone over a cage of free ribs that holds a glowing soul, the gill covers, the tail fan;
+    the lure hangs from the roof of the mouth and glows with a soul."""
+    from .giant import ellipsoid
+    from .harpoon import _sweep, _curve3, _chain
+    R = R_FISH[7]
+    X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+    ax = (X, Y, Z)
+    B = "silver_satin"
+    up_lip, lo_lip = _jaw_arcs(R)
+    _sweep(k, h, up_lip, [0.07 * R] * 13, B, None, None, n=10, name="premaxilla")
+    _sweep(k, h, lo_lip, [0.1 * R] * 13, B, [(1.0, 1.4)] * 13, None, n=10, name="dentary")
+    _fangs(k, h, up_lip, lo_lip, R, 1.1)
+    ellipsoid(k, h, (0, 0.05 * R, 0.62 * R), ax, (0.42 * R, 0.55 * R, 0.3 * R), B, "braincase", subdiv=3)
+    for sx in (-1, 1):
+        i0 = 0 if sx > 0 else 12
+        q = Vector((sx * 0.66 * R, 0.25 * R, -0.12 * R))             # quadrate: both jaws hinge on it
+        _sweep(k, h, [up_lip[i0], q], [0.07 * R, 0.075 * R], B, None, None, n=8, name="maxilla")
+        _sweep(k, h, [lo_lip[i0], q], [0.1 * R, 0.08 * R], B, None, None, n=8, name="articular")
+        _sweep(k, h, [q, Vector((sx * 0.35 * R, -0.05 * R, 0.5 * R))], [0.065 * R, 0.05 * R], B, None, None, n=8,
+               name="hyomandibular")
+        ellipsoid(k, h, (sx * 0.62 * R, -0.1 * R, 0.1 * R), (Vector((sx, 0, 0)), Y, Z), (0.03 * R, 0.3 * R, 0.38 * R),
+                  B, "opercle", subdiv=3)
+        ellipsoid(k, h, (sx * 0.3 * R, 0.3 * R, 0.62 * R), ax, (0.1 * R, 0.1 * R, 0.1 * R), "bore", "orbit", subdiv=2)
+        ellipsoid(k, h, (sx * 0.33 * R, 0.33 * R, 0.63 * R), ax, (0.045 * R,) * 3, "soul_smoke", "eye_glow", subdiv=2)
+    spine = _curve3([(0, -0.1 * R, 0.85 * R), (0, -0.55 * R, 0.82 * R), (0, -0.95 * R, 0.5 * R),
+                     (0, -1.25 * R, 0.2 * R), (0, -1.5 * R, 0.1 * R)], 16)
+    for i, p in enumerate(spine):                         # vertebrae with neural spines
+        f = 1 - 0.5 * i / (len(spine) - 1)
+        _ball(k, h, p, 0.075 * R * f, B, subdiv=2)
+        k.tube("neural_spine", p, p + Vector((0, -0.12 * R, 0.25 * R * f)), 0.02 * R, B, radius_end=0.004, parent=h,
+               segs=5, bevel=False)
+        if i < len(spine) - 1:
+            k.tube("disc", p, spine[i + 1], 0.045 * R * f, B, parent=h, segs=8, bevel=False)
+    c0 = Vector((0, -0.2 * R, 0.0))
+    for j in range(7):                                    # free ribs arching round the body, open below
+        yy = 0.05 * R - 0.15 * R * j
+        p = min(spine, key=lambda q: abs(q.y - yy))
+        rr = R * math.sqrt(max(0.15, 1 - ((yy - c0.y) / (1.05 * R)) ** 2)) * 0.95
+        for sx in (-1, 1):
+            pts = [Vector((sx * rr * math.sin(t), yy, c0.z + rr * math.cos(t) * (0.9 if t < 1.6 else 1.0)))
+                   for t in [0.25 + 2.3 * u / 8 for u in range(9)]]
+            pts[0] = p.lerp(pts[0], 0.4)
+            _chain(k, h, [p] + pts, 0.04 * R, 0.015 * R, B, "rib")
+    soul = _ball(k, h, c0 - Vector((0, 0.1 * R, 0.05 * R)), 0.62 * R, "soul_core", subdiv=3)
+    soul.scale = (0.9, 1.05, 0.85)
+    _glow(soul)
+    tt = spine[-1]
+    _fan(k, h, tt, [tt + Vector((0, -0.6 * R * math.cos(a), 0.6 * R * math.sin(a))) for a in
+                    (-0.9, -0.55, -0.2, 0.2, 0.55, 0.9)], B, None, 0.024 * R, 0.0, "caudal")
+    for sx in (-1, 1):
+        root = Vector((sx * 0.7 * R, -0.35 * R, -0.2 * R))
+        _fan(k, h, root, [root + Vector((sx * 0.25 * R, -0.3 * R * math.cos(t), 0.45 * R * math.sin(t) - 0.1 * R))
+                          for t in (0.3, 0.8, 1.3, 1.8)], B, None, 0.022 * R, 0.0, "pectoral")
+    lure_c = Vector((0, 0.66 * R, -0.08 * R))             # hanging from the roof of the mouth
+    k.tube("lure_stalk", Vector((0, 0.55 * R, 0.45 * R)), lure_c + Z * 0.4 * R, 0.035 * R, "silver", parent=h, segs=8,
+           bevel=False)
+    _lure(k, h, lure_c, 0.44 * R, 7)
+    return 1.0 * R
+
+
+def _lure_drum(k, t, zb, zc, fx):
+    """6: a revolving drum of four spare lures on a post beside the fork (right side); a silver rod
+    indexes it each flash and a feed arm passes the next lure to the head."""
+    c = Vector((fx + 0.42, -0.25, zc - 0.25))
+    k.tube("drum_post", Vector((c.x, c.y, zb)), c - Vector((0, 0, 0.3)), 0.05, "iron_black", parent=t, segs=10)
+    k.box("drum_bracket", (0.5, 0.14, 0.08), (fx + 0.2, -0.25, zb + 0.04), "iron_black", parent=t, bevel=0.01)
+    L = 0.5
+    for dy in (-L / 2, L / 2):
+        k.tube("drum_disc", c + Vector((0, dy - 0.02, 0)), c + Vector((0, dy + 0.02, 0)), 0.3, "iron_black", parent=t,
+               segs=28)
+        k.torus("drum_trim", 0.3, 0.015, c + Vector((0, dy, 0)), "silver", rot=ROT_TY, parent=t, segs=28, tube_segs=4)
+    k.tube("drum_axle", c - Vector((0, L / 2 + 0.1, 0)), c + Vector((0, L / 2 + 0.06, 0)), 0.03, "silver", parent=t,
+           segs=8)
+    k.tube("drum_ratchet", c - Vector((0, L / 2 + 0.08, 0)), c - Vector((0, L / 2 + 0.04, 0)), 0.16, "silver",
+           parent=t, segs=16)
+    for j in range(4):
+        b = 2 * math.pi * j / 4 + math.pi / 4
+        p = c + Vector((0.18 * math.cos(b), 0, 0.18 * math.sin(b)))
+        k.lathe("spare_lure", [(-0.13, 0.0), (-0.09, 0.09), (0.0, 0.13), (0.09, 0.09), (0.13, 0.0)], "glass_clear",
+                segs=20, loc=p, parent=t)
+        _glow(_ball(k, t, p, 0.09, "lamp_glow", subdiv=2))
+    k.tube("index_rod", c + Vector((-0.1, -L / 2 - 0.06, 0.12)), Vector((fx + 0.07, -0.2, zc)), 0.015, "silver",
+           parent=t, segs=6)
+
+
+def _condenser(k, t, zb, zc, fx):
+    """7: the soul condenser: a glass column of swirling souls in a copper coil, bellows at its
+    foot, a copper pipe over to the trunnion and into the fish's back."""
+    from .harpoon import _rope
+    b = Vector((-fx - 0.45, -0.3, zb))
+    hgt = 1.25
+    k.cylinder("cond_foot", 0.2, 0.1, b, "silver", segs=24, radius_top=0.16, parent=t)
+    k.box("cond_bracket", (0.55, 0.16, 0.08), (-fx - 0.22, -0.3, zb + 0.04), "iron_black", parent=t, bevel=0.01)
+    k.cylinder("cond_glass", 0.13, hgt, b + Vector((0, 0, 0.1)), "glass_clear", segs=24, parent=t)
+    k.cylinder("cond_souls", 0.08, hgt - 0.05, b + Vector((0, 0, 0.12)), "soul_core", segs=16, parent=t)
+    coil = [b + Vector((0.155 * math.cos(u), 0.155 * math.sin(u), 0.2 + (hgt - 0.25) * u / (2 * math.pi * 7)))
+            for u in [2 * math.pi * 7 * i / 140 for i in range(141)]]
+    _rope(k, t, coil, 0.011, "copper", "coil")
+    for z in (0.12, 0.7, hgt + 0.1):
+        k.torus("cond_hoop", 0.14, 0.016, b + Vector((0, 0, z)), "silver", parent=t, segs=24, tube_segs=5)
+    k.cylinder("cond_crown", 0.17, 0.12, b + Vector((0, 0, hgt + 0.1)), "silver", segs=24, radius_top=0.05, parent=t)
+    _ball(k, t, b + Vector((0, 0, hgt + 0.25)), 0.05, "soul_smoke", subdiv=2)
+    bel = b + Vector((0.0, -0.36, 0.0))
+    k.box("bellows", (0.2, 0.26, 0.12), bel + Vector((0, 0, 0.06)), "leather", parent=t, bevel=0.02)
+    k.box("bellows_board", (0.22, 0.28, 0.025), bel + Vector((0, 0, 0.13)), "timber_varnish", parent=t,
+          rot=(0.15, 0, 0), bevel=0.005)
+    top = b + Vector((0, 0, hgt + 0.22))
+    _rope(k, t, [top, top + Vector((0.1, 0, 0.08)), Vector((-fx - 0.1, -0.3, zc + 0.15)), Vector((-fx + 0.05, 0, zc))],
+          0.018, "copper", "pipe")
+
+
+def _ammo_myth(k, root, level, g):
+    """6: spare lures in a silver frame on a black stone block. 7: lures in the cradle of a great
+    anglerfish jaw (dentary with its fangs)."""
+    from .harpoon import _sweep
+    if level == 6:
+        k.box("lure_block", (0.8, 0.55, 0.18), g + Vector((0, 0, 0.09)), "stone_jet", parent=root, bevel=0.015)
+        k.box("lure_trim", (0.84, 0.59, 0.025), g + Vector((0, 0, 0.19)), "silver", parent=root, bevel=0.005)
+        for i in range(3):
+            p = g + Vector((-0.24 + 0.24 * i, 0, 0.33))
+            k.torus("lure_ring", 0.12, 0.015, p - Vector((0, 0, 0.1)), "silver", parent=root, segs=16, tube_segs=4)
+            k.lathe("spare_lure", [(-0.14, 0.0), (-0.1, 0.1), (0.0, 0.14), (0.1, 0.1), (0.14, 0.0)], "glass_clear",
+                    segs=20, loc=p, rot=(-math.pi / 2, 0, 0), parent=root)
+            _ball(k, root, p, 0.09, "lamp_glow", subdiv=2)
+        return
+    jaw = []
+    for i in range(11):
+        a = math.pi * i / 10
+        jaw.append(g + Vector((math.cos(a) * 0.45, 0.05 + math.sin(a) * 0.38, 0.08)))
+    _sweep(k, root, jaw, [0.07] * 11, "silver_satin", [(1.0, 1.4)] * 11, None, n=10, name="dentary")
+    for i in range(1, 10):
+        p = jaw[i] + Vector((0, 0, 0.06))
+        k.tube("fang", p, p + Vector((0, -0.04, 0.2 * (1.0 if i % 2 else 0.65))), 0.02, "silver", radius_end=0.0,
+               parent=root, segs=6, bevel=False)
+    for i in range(3):
+        p = g + Vector((-0.22 + 0.22 * i, 0.18, 0.2))
+        k.lathe("spare_lure", [(-0.13, 0.0), (-0.09, 0.09), (0.0, 0.13), (0.09, 0.09), (0.13, 0.0)], "glass_clear",
+                segs=20, loc=p, rot=(-math.pi / 2, 0, 0), parent=root)
+        _ball(k, root, p, 0.085, "soul_core", subdiv=2)
+
+
+def _fish_bones(k, root, level):
+    """Fish skeletons half in the soil: small at 6, bigger at 7 (SOP 7a)."""
+    from .harpoon import _teleost
+    from .trebuchet import ground_spot
+
+    def at(r, turn):
+        q = ground_spot(r, turn)
+        return Vector((q.x, q.y, 0))
+    if level == 6:
+        for r, turn, ang, L in ((1.75, 70, 20, 0.6), (1.95, 100, 140, 0.5), (1.8, -95, -60, 0.65),
+                                (2.0, -125, 200, 0.5)):
+            _teleost(k, root, at(r, turn), math.radians(ang), L)
+    else:
+        q = at(1.85, -100)
+        _teleost(k, root, q, math.atan2(q.y, q.x) + math.radians(80), 1.25, "sword", sink=0.45)
+        for r, turn, ang, L in ((1.85, 80, 30, 0.85), (2.0, 115, 160, 0.75), (1.95, -135, 250, 0.7)):
+            _teleost(k, root, at(r, turn), math.radians(ang), L)
