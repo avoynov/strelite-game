@@ -20,6 +20,19 @@ from mathutils import Matrix, Vector
 from .harpoon import _sweep, _curve3
 
 BONE = "silver_satin"
+_THICK = [1.0]           # bone thickness factor, set with `thick()`
+
+
+class thick:
+    """`with thick(1.5): humerus(...)` builds those bones 1.5 times as thick."""
+    def __init__(self, f):
+        self.f = f
+
+    def __enter__(self):
+        _THICK.append(self.f)
+
+    def __exit__(self, *a):
+        _THICK.pop()
 
 
 # ---------------------------------------------------------------------------------------------
@@ -29,7 +42,7 @@ def ellipsoid(k, parent, c, axes, radii, mat, name="ellipsoid", subdiv=3):
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0)
-    M = Matrix([Vector(a).normalized() * r for a, r in zip(axes, radii)]).transposed()
+    M = Matrix([Vector(a).normalized() * r * _THICK[-1] for a, r in zip(axes, radii)]).transposed()
     c = Vector(c)
     for v in bm.verts:
         v.co = M @ v.co + c
@@ -67,7 +80,7 @@ def shaft(k, parent, p0, p1, radii, mat=BONE, name="shaft", bow=None, flats=None
         if bow is not None:
             p = p + Vector(bow) * math.sin(math.pi * t)
         pts.append(p)
-    return _sweep(k, parent, pts, radii, mat, flats, None, n=n, name=name)
+    return _sweep(k, parent, pts, [r * _THICK[-1] for r in radii], mat, flats, None, n=n, name=name)
 
 
 # ---------------------------------------------------------------------------------------------

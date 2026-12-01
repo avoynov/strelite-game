@@ -56,8 +56,8 @@ STYLE = {
     5: dict(arm="silver_satin", fit="gold_trim", base="stone_pale", deck="gold_trim", band="gold_trim",
             drum="silver_satin"),
     6: dict(arm="iron_black", fit="silver", base="stone_jet", deck="silver", band="silver", drum="black_gloss"),
-    7: dict(arm="iron_black", fit="silver", base="stone_jet", deck="silver_satin", band="silver",
-            drum="silver_satin"),
+    7: dict(arm="obsidian", fit="gold_trim", base="stone_jet", deck="silver_satin", band="gold_trim",
+            drum="b67_soul_veil"),
 }
 R_DRUM = {3: 0.66, 4: 0.7, 5: 0.72}
 R_FISH = {6: 0.95, 7: 1.08}          # 6-7: the anglerfish's body radius (7 is drawn bigger)
@@ -75,8 +75,14 @@ ROT_Y = (-math.pi / 2, 0, 0)         # Kit cylinder (+Z) turned to point along +
 ROT_TY = (math.pi / 2, 0, 0)         # Kit torus (around Z) turned to ring the +Y axis
 
 
+# 7 is richer (user 2026-12-01): lacquered bone, obsidian for the black stone, platinum for silver
+RICH = {"silver_satin": "b67_bone_gloss", "stone_jet": "obsidian", "silver": "b67_platinum"}
+
+
 def build(style, level=1):
     k = Kit(style)
+    if level == 7:
+        k.remap = dict(RICH)
     s = STYLE[level]
     _RIG.clear()
     _RIG["glow"] = []
@@ -539,64 +545,101 @@ def _fangs(k, h, up_lip, lo_lip, R, scale=1.0):
 
 
 def _angler_bones(k, h, s):
-    """7: the skeleton of a giant anglerfish (Thaumatichthys), drawn bigger: the braincase, the
-    great jaws (premaxilla above, the jutting dentary below) gaping with rows of long fangs, the
-    backbone over a cage of free ribs that holds a glowing soul, the gill covers, the tail fan;
-    the lure hangs from the roof of the mouth and glows with a soul."""
-    from .giant import ellipsoid
-    from .harpoon import _sweep, _curve3, _chain
+    """7: a giant anglerfish (Thaumatichthys), drawn bigger: its body a see-through glowing ghost of
+    the living fish (the same body, mouth and fins as at 6), the skeleton inside it in lacquered
+    bone: the braincase, the great jaws gaping with rows of long fangs round the lure, the quadrate
+    hinges and gill covers, the backbone through the middle of the body with neural spines above,
+    pleural ribs round the gut and haemal spines under the tail, the fins' rays carrying the ghost
+    fin webs. A soul glows in the gut; the lure hangs from the roof of the mouth."""
+    from .giant import ellipsoid, carve
+    from .harpoon import _sweep, _curve3
     R = R_FISH[7]
     X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
     ax = (X, Y, Z)
-    B = "silver_satin"
+    B, V = "silver_satin", "b67_soul_veil"
+    # the ghost of the body
+    body = ellipsoid(k, h, (0, -0.15 * R, 0.05 * R), ax, (0.76 * R, 1.0 * R, 0.98 * R), V, "ghost_body", subdiv=4)
+    tail = _sweep(k, h, [Vector((0, y * R, z * R)) for y, z in ((-0.6, 0.0), (-1.0, 0.02), (-1.3, 0.05),
+                                                                  (-1.45, 0.07))],
+                  [0.55 * R, 0.32 * R, 0.14 * R, 0.08 * R], V, [(0.7, 1.0)] * 4, None, n=16, name="ghost_tail")
+    mouth = ellipsoid(k, h, (0, 0.82 * R, -0.08 * R), ax, (0.72 * R, 0.68 * R, 0.66 * R), V, "c")
+    carve(k, body, [tail], [mouth])
+    # jaws, fangs, skull
     up_lip, lo_lip = _jaw_arcs(R)
-    _sweep(k, h, up_lip, [0.07 * R] * 13, B, None, None, n=10, name="premaxilla")
+    _sweep(k, h, up_lip, [0.075 * R] * 13, B, None, None, n=10, name="premaxilla")
     _sweep(k, h, lo_lip, [0.1 * R] * 13, B, [(1.0, 1.4)] * 13, None, n=10, name="dentary")
     _fangs(k, h, up_lip, lo_lip, R, 1.1)
-    ellipsoid(k, h, (0, 0.05 * R, 0.62 * R), ax, (0.42 * R, 0.55 * R, 0.3 * R), B, "braincase", subdiv=3)
+    ellipsoid(k, h, (0, 0.12 * R, 0.55 * R), ax, (0.4 * R, 0.5 * R, 0.26 * R), B, "braincase", subdiv=3)
+    _sweep(k, h, [Vector((0, 0.5 * R, 0.62 * R)), Vector((0, 0.1 * R, 0.84 * R)), Vector((0, -0.3 * R, 0.8 * R))],
+           [0.03 * R, 0.05 * R, 0.03 * R], B, [(0.5, 1.4)] * 3, None, n=8, name="supraoccipital_crest")
     for sx in (-1, 1):
         i0 = 0 if sx > 0 else 12
         q = Vector((sx * 0.66 * R, 0.25 * R, -0.12 * R))             # quadrate: both jaws hinge on it
-        _sweep(k, h, [up_lip[i0], q], [0.07 * R, 0.075 * R], B, None, None, n=8, name="maxilla")
-        _sweep(k, h, [lo_lip[i0], q], [0.1 * R, 0.08 * R], B, None, None, n=8, name="articular")
-        _sweep(k, h, [q, Vector((sx * 0.35 * R, -0.05 * R, 0.5 * R))], [0.065 * R, 0.05 * R], B, None, None, n=8,
+        _sweep(k, h, [up_lip[i0], q], [0.075 * R, 0.08 * R], B, None, None, n=8, name="maxilla")
+        _sweep(k, h, [lo_lip[i0], q], [0.1 * R, 0.085 * R], B, None, None, n=8, name="articular")
+        _sweep(k, h, [q, Vector((sx * 0.38 * R, 0.0, 0.48 * R))], [0.07 * R, 0.055 * R], B, None, None, n=8,
                name="hyomandibular")
-        ellipsoid(k, h, (sx * 0.62 * R, -0.1 * R, 0.1 * R), (Vector((sx, 0, 0)), Y, Z), (0.03 * R, 0.3 * R, 0.38 * R),
-                  B, "opercle", subdiv=3)
-        ellipsoid(k, h, (sx * 0.3 * R, 0.3 * R, 0.62 * R), ax, (0.1 * R, 0.1 * R, 0.1 * R), "bore", "orbit", subdiv=2)
-        ellipsoid(k, h, (sx * 0.33 * R, 0.33 * R, 0.63 * R), ax, (0.045 * R,) * 3, "soul_smoke", "eye_glow", subdiv=2)
-    spine = _curve3([(0, -0.1 * R, 0.85 * R), (0, -0.55 * R, 0.82 * R), (0, -0.95 * R, 0.5 * R),
-                     (0, -1.25 * R, 0.2 * R), (0, -1.5 * R, 0.1 * R)], 16)
-    for i, p in enumerate(spine):                         # vertebrae with neural spines
-        f = 1 - 0.5 * i / (len(spine) - 1)
-        _ball(k, h, p, 0.075 * R * f, B, subdiv=2)
-        k.tube("neural_spine", p, p + Vector((0, -0.12 * R, 0.25 * R * f)), 0.02 * R, B, radius_end=0.004, parent=h,
+        _sweep(k, h, [q, Vector((sx * 0.55 * R, -0.05 * R, -0.45 * R)), Vector((sx * 0.25 * R, 0.1 * R, -0.62 * R))],
+               [0.05 * R, 0.04 * R, 0.03 * R], B, None, None, n=8, name="ceratohyal")
+        ellipsoid(k, h, (sx * 0.62 * R, -0.12 * R, 0.12 * R), (Vector((sx, 0, 0)), Y, Z),
+                  (0.025 * R, 0.28 * R, 0.36 * R), B, "opercle", subdiv=3)
+        for j in range(4):                                # gill arches behind the jaw hinge
+            g0 = Vector((sx * 0.25 * R, -0.05 * R - 0.08 * R * j, 0.35 * R))
+            _sweep(k, h, [g0, Vector((sx * 0.5 * R, -0.08 * R - 0.08 * R * j, 0.0)),
+                          Vector((sx * 0.22 * R, 0.02 * R - 0.08 * R * j, -0.4 * R))],
+                   [0.022 * R] * 3, B, None, None, n=6, name="gill_arch")
+        o = Vector((sx * 0.3 * R, 0.32 * R, 0.6 * R))
+        ellipsoid(k, h, o, ax, (0.1 * R, 0.1 * R, 0.1 * R), "bore", "orbit", subdiv=2)
+        k.torus("orbit_ring", 0.1 * R, 0.016 * R, o + Vector((sx * 0.04 * R, 0, 0.02 * R)), "gold_trim",
+                rot=(0, sx * 0.9, 0), parent=h, segs=20, tube_segs=5)
+        ellipsoid(k, h, o + Vector((sx * 0.03 * R, 0.02 * R, 0.01 * R)), ax, (0.045 * R,) * 3, "soul_smoke",
+                  "eye_glow", subdiv=2)
+        # the shoulder girdle (cleithrum) behind the gill cover, the pectoral fin on it
+        _sweep(k, h, [Vector((sx * 0.3 * R, -0.3 * R, 0.6 * R)), Vector((sx * 0.68 * R, -0.36 * R, 0.0)),
+                      Vector((sx * 0.35 * R, -0.3 * R, -0.62 * R))], [0.035 * R, 0.04 * R, 0.03 * R], B, None, None,
+               n=8, name="cleithrum")
+        root = Vector((sx * 0.72 * R, -0.4 * R, -0.12 * R))
+        _fan(k, h, root, [root + Vector((sx * 0.22 * R, -0.3 * R * math.cos(t), 0.42 * R * math.sin(t) - 0.1 * R))
+                          for t in (0.2, 0.7, 1.2, 1.7, 2.2)], B, V, 0.02 * R, 0.014 * R, "pectoral")
+    # the backbone through the middle of the body to the tail
+    spine = _curve3([(0, 0.0, 0.42 * R), (0, -0.45 * R, 0.3 * R), (0, -0.9 * R, 0.14 * R), (0, -1.2 * R, 0.08 * R),
+                     (0, -1.45 * R, 0.07 * R)], 18)
+    n = len(spine)
+    for i, p in enumerate(spine):
+        f = 1 - 0.55 * i / (n - 1)
+        ellipsoid(k, h, p, ax, (0.06 * R * f, 0.045 * R, 0.06 * R * f), B, "centrum", subdiv=2)
+        # body depth above/below the column at this station (the ghost body's outline)
+        yb = (p.y + 0.15 * R) / (1.0 * R)
+        top = 0.05 * R + 0.98 * R * math.sqrt(max(0.0, 1 - yb * yb)) if p.y > -0.95 * R else 0.0
+        hi = max(0.18 * R, top - p.z - 0.06 * R) if p.y > -0.95 * R else 0.18 * R * (1 - (i / n) * 0.6)
+        k.tube("neural_spine", p, p + Vector((0, -0.18 * hi, hi)), 0.018 * R * f, B, radius_end=0.004, parent=h,
                segs=5, bevel=False)
-        if i < len(spine) - 1:
-            k.tube("disc", p, spine[i + 1], 0.045 * R * f, B, parent=h, segs=8, bevel=False)
-    c0 = Vector((0, -0.2 * R, 0.0))
-    for j in range(7):                                    # free ribs arching round the body, open below
-        yy = 0.05 * R - 0.15 * R * j
-        p = min(spine, key=lambda q: abs(q.y - yy))
-        rr = R * math.sqrt(max(0.15, 1 - ((yy - c0.y) / (1.05 * R)) ** 2)) * 0.95
-        for sx in (-1, 1):
-            pts = [Vector((sx * rr * math.sin(t), yy, c0.z + rr * math.cos(t) * (0.9 if t < 1.6 else 1.0)))
-                   for t in [0.25 + 2.3 * u / 8 for u in range(9)]]
-            pts[0] = p.lerp(pts[0], 0.4)
-            _chain(k, h, [p] + pts, 0.04 * R, 0.015 * R, B, "rib")
-    soul = _ball(k, h, c0 - Vector((0, 0.1 * R, 0.05 * R)), 0.62 * R, "soul_core", subdiv=3)
-    soul.scale = (0.9, 1.05, 0.85)
+        if p.y < -0.75 * R:                               # haemal spines under the tail
+            k.tube("haemal_spine", p, p + Vector((0, -0.18 * hi, -hi * 0.9)), 0.016 * R * f, B, radius_end=0.004,
+                   parent=h, segs=5, bevel=False)
+        elif i % 2 == 0 and i > 0:                        # pleural ribs round the gut
+            for sx in (-1, 1):
+                rr = 0.62 * R * math.sqrt(max(0.2, 1 - ((p.y + 0.3 * R) / (0.75 * R)) ** 2))
+                pts = [p + Vector((sx * rr * math.sin(t) * 0.95, -0.12 * R * t / 2.4, -rr * (1 - math.cos(t)) * 0.75))
+                       for t in [0.15 + 2.2 * u / 7 for u in range(8)]]
+                _sweep(k, h, [p] + pts, [0.022 * R] * 2 + [0.02 * R] * 6 + [0.006 * R], B, None, None, n=6,
+                       name="rib")
+    soul = _ball(k, h, Vector((0, -0.35 * R, -0.12 * R)), 0.34 * R, "soul_core", subdiv=3)
+    soul.scale = (0.9, 1.15, 0.85)
     _glow(soul)
-    tt = spine[-1]
-    _fan(k, h, tt, [tt + Vector((0, -0.6 * R * math.cos(a), 0.6 * R * math.sin(a))) for a in
-                    (-0.9, -0.55, -0.2, 0.2, 0.55, 0.9)], B, None, 0.024 * R, 0.0, "caudal")
-    for sx in (-1, 1):
-        root = Vector((sx * 0.7 * R, -0.35 * R, -0.2 * R))
-        _fan(k, h, root, [root + Vector((sx * 0.25 * R, -0.3 * R * math.cos(t), 0.45 * R * math.sin(t) - 0.1 * R))
-                          for t in (0.3, 0.8, 1.3, 1.8)], B, None, 0.022 * R, 0.0, "pectoral")
+    tt = spine[-1]                                        # caudal fin rays on the hypural plate, ghost web
+    ellipsoid(k, h, tt, ax, (0.03 * R, 0.07 * R, 0.12 * R), B, "hypural", subdiv=2)
+    _fan(k, h, tt, [tt + Vector((0, -0.55 * R * math.cos(a), 0.55 * R * math.sin(a))) for a in
+                    (-0.9, -0.55, -0.2, 0.2, 0.55, 0.9)], B, V, 0.022 * R, 0.014 * R, "caudal")
+    d0 = Vector((0, -0.95 * R, 0.62 * R))                 # soft dorsal fin near the tail
+    _fan(k, h, d0, [d0 + Vector((0, -0.3 * R * f, 0.3 * R)) for f in (0.2, 0.6, 1.0, 1.4)], B, V,
+         0.016 * R, 0.012 * R, "dorsal")
+    a0 = Vector((0, -0.95 * R, -0.5 * R))                 # anal fin under it
+    _fan(k, h, a0, [a0 + Vector((0, -0.3 * R * f, -0.25 * R)) for f in (0.2, 0.6, 1.0, 1.4)], B, V,
+         0.016 * R, 0.012 * R, "anal")
     lure_c = Vector((0, 0.66 * R, -0.08 * R))             # hanging from the roof of the mouth
-    k.tube("lure_stalk", Vector((0, 0.55 * R, 0.45 * R)), lure_c + Z * 0.4 * R, 0.035 * R, "silver", parent=h, segs=8,
-           bevel=False)
+    k.tube("lure_stalk", Vector((0, 0.55 * R, 0.45 * R)), lure_c + Z * 0.4 * R, 0.035 * R, "gold_trim", parent=h,
+           segs=8, bevel=False)
     _lure(k, h, lure_c, 0.44 * R, 7)
     return 1.0 * R
 

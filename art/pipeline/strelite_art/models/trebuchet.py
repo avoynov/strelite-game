@@ -90,13 +90,17 @@ STYLE = {
     # 6-7 (SOP 7a, legend: the giants): black stone and silver; 7 is built from a giant's bones
     6: dict(wood="stone_jet", arm="iron_black", fit="silver", rope="steel_cable", cable="steel_cable",
             plat="stone_jet", rim="silver", bolt="silver", band_w=0.12),
-    7: dict(wood="stone_jet", arm="iron_black", fit="silver", rope="steel_cable", cable="steel_cable",
-            plat="stone_jet", rim="silver", bolt="silver", band_w=0.12),
+    7: dict(wood="stone_jet", arm="iron_black", fit="gold_trim", rope="steel_cable", cable="steel_cable",
+            plat="stone_jet", rim="gold_trim", bolt="gold_trim", band_w=0.12),
 }
+# 7 is richer (user 2026-12-01): lacquered bone, obsidian for the black stone, platinum for silver
+RICH = {"silver_satin": "b67_bone_gloss", "stone_jet": "obsidian", "silver": "b67_platinum"}
 
 
 def build(style, level=1):
     k = Kit(style)
+    if level == 7:
+        k.remap = dict(RICH)
     s = STYLE[level]
     root = k.empty("trebuchet")
     _platform(k, root, level, s)
@@ -887,22 +891,25 @@ def _arm_giant(k, t, level, s):
         m, f = giant.arm_map(arm, S2, back, X, LONG - 0.1)
         sh, el, wr = m(J["DEF-upper_arm.R:h"]), m(J["DEF-forearm.R:h"]), m(J["DEF-hand.R:h"])
         up = back.cross(X)
-        giant.humerus(k, t, sh, el, up)
-        giant.forearm_bones(k, t, el, wr, X)
-        giant.hand_bones(k, t, J, m, f)
+        with giant.thick(1.6):                           # a giant's arm: heavy bones
+            giant.humerus(k, t, sh, el, up)
+            giant.forearm_bones(k, t, el, wr, X)
+        with giant.thick(1.3):
+            giant.hand_bones(k, t, J, m, f)
         # the collarbone is the short end: an S-curved bone from the shoulder to the counterweight pin
         cl = _curve_pts([pv - back * 0.2, pv.lerp(end, 0.35) + X * 0.12, pv.lerp(end, 0.7) - X * 0.1, end], 12)
         from .harpoon import _sweep
-        _sweep(k, t, cl, [0.2, 0.17, 0.15, 0.15, 0.16, 0.16, 0.15, 0.15, 0.17, 0.2, 0.22, 0.24, 0.24][:len(cl)],
+        _sweep(k, t, cl, [r * 1.3 for r in [0.2, 0.17, 0.15, 0.15, 0.16, 0.16, 0.15, 0.15, 0.17, 0.2, 0.22, 0.24,
+                                             0.24][:len(cl)]],
                "silver_satin", None, None, n=12, name="clavicle")
-        k.tube("hub_bearing", pv - X * 0.45, pv + X * 0.45, 0.24, "silver", parent=t, segs=24)
+        k.tube("hub_bearing", pv - X * 0.45, pv + X * 0.45, 0.24, "obsidian", parent=t, segs=24)
         for sx in (-1, 1):
-            k.torus("hub_ring", 0.25, 0.04, pv + X * sx * 0.45, "silver", rot=(0, math.pi / 2, 0), parent=t,
+            k.torus("hub_ring", 0.25, 0.04, pv + X * sx * 0.45, "gold_trim", rot=(0, math.pi / 2, 0), parent=t,
                     segs=24, tube_segs=6)
     # the sling bar in the fist; the sling hangs from its ends
     k.tube("sling_bar", tip - X * 0.5, tip + X * 0.5, 0.06, "silver", parent=t, segs=12)
     for sx in (-1, 1):
-        k.cylinder("bar_knob", 0.1, 0.08, tip + X * sx * 0.5, "silver", segs=12, rot=(0, sx * math.pi / 2, 0),
+        k.cylinder("bar_knob", 0.1, 0.08, tip + X * sx * 0.5, s["fit"], segs=12, rot=(0, sx * math.pi / 2, 0),
                    parent=t)
     k.tube("cw_pin", end + Vector((-0.42, 0, 0)), end + Vector((0.42, 0, 0)), 0.07, "silver", parent=t, segs=12)
     _tag(before, "arm")
@@ -922,7 +929,7 @@ def _arm_giant(k, t, level, s):
         soul = _ball(k, t, cav, 0.26, "soul_core", subdiv=3)
         soul.scale = (1.0, 1.0, 1.25)
         for z in (-0.35, 0.35):
-            k.torus("soul_hoop", 0.37, 0.02, cav + Vector((0, 0, z)), "silver", parent=t, segs=24, tube_segs=5)
+            k.torus("soul_hoop", 0.37, 0.02, cav + Vector((0, 0, z)), "gold_trim", parent=t, segs=24, tube_segs=5)
         for sx in (-1, 1):
             _chain_links(k, t, end + Vector((sx * 0.36, 0, 0)), top + Vector((sx * 0.3, 0.0, -0.1)), 0.045)
     _tag(before, "cw")
@@ -977,11 +984,11 @@ def _frame_bones(k, t, s):
         for y0 in (2.15, -2.25):
             a, b = Vector((x, y0, z + 0.2)), Vector((x, math.copysign(0.25, y0), PIVOT.z - 0.35))
             giant.tibia_fibula(k, t, b, a, Vector((sx, 0, 0)))
-            k.torus("bone_shoe", 0.2, 0.05, a + Vector((0, 0, -0.02)), "silver", parent=t, segs=20, tube_segs=6)
+            k.torus("bone_shoe", 0.2, 0.05, a + Vector((0, 0, -0.02)), "gold_trim", parent=t, segs=20, tube_segs=6)
         o0, o1 = Vector((sx * 2.2, 0, z + 0.05)), Vector((sx * 1.22, 0, 2.55))
         giant.humerus(k, t, o1, o0, Vector((0, 1, 0)))
-        k.box("post_shoe", (0.5, 0.5, 0.12), (x, 0, z + 0.2), "silver", parent=t, bevel=0.01)
-        k.box("prop_shoe", (0.36, 0.36, 0.1), (sx * 2.2, 0, z - 0.02), "silver", parent=t, bevel=0.01)
+        k.box("post_shoe", (0.5, 0.5, 0.12), (x, 0, z + 0.2), "gold_trim", parent=t, bevel=0.01)
+        k.box("prop_shoe", (0.36, 0.36, 0.1), (sx * 2.2, 0, z - 0.02), "gold_trim", parent=t, bevel=0.01)
         for y in (2.3, -2.5, -3.8):
             _band(k, t, (x, y, z), (0, 1, 0), (0.3, 0.3), 6, s, width=0.34)
     _beam(k, t, "outrigger", (-2.25, 0, z - 0.06), (2.25, 0, z - 0.06), (0.24, 0.2), W)
@@ -999,7 +1006,7 @@ def _frame_bones(k, t, s):
 
 
 def _boulder(k, t, c, r, level, seed):
-    _rock(k, t, c, r * 1.02, seed=60 + seed, rounded=True, mat="stone_jet")
+    _rock(k, t, c, r * 1.02, seed=60 + seed, rounded=True, mat="stone_jet" if level == 6 else "obsidian")
     for a in (0.0, math.pi / 2):
         k.torus("strap", r * 0.92, 0.03, c, "silver", rot=(math.pi / 2, 0, a), parent=t, segs=24, tube_segs=6)
     if level == 7:

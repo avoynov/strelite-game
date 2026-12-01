@@ -21,9 +21,10 @@ class Kit:
     def __init__(self, style, collection=None):
         self.style = style
         self.collection = collection or bpy.context.scene.collection
+        self.remap = {}          # material name -> name used instead (e.g. a level's richer finish)
 
     def material(self, name):
-        return materials.get(name, self.style)
+        return materials.get(self.remap.get(name, name), self.style)
 
     # -- low level ---------------------------------------------------------
     def _finish(self, obj, mat_name, smooth=False, bevel=True, parent=None, outline=True):
