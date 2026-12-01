@@ -275,22 +275,135 @@ const DRAFT: readonly Draft[] = [
 /** Research places the laboratory of an act runs at once (its level is the act's). */
 const actSlots = (act: number): number => LAB_LEVELS[Math.min(act, LAB_LEVELS.length) - 1]?.slots ?? 1;
 
+/** An item's time: to 5 minutes under 3 hours, to the hour under ten days, else to the half day (finer than a stage's, so close steps stay apart). */
+function roundItem(seconds: number): number {
+  if (seconds < 3 * 3600) return Math.max(300, Math.round(seconds / 300) * 300);
+  return seconds < 10 * DAY ? Math.round(seconds / 3600) * 3600 : roundTime(seconds);
+}
+
+/** Each gun's level costs at least this much more than the same level of the gun unlocked before it. */
+const NEWER_GUN_STEP = 1.06;
+/** A deeper item takes at least this much longer than the one it needs (and a newer gun's level than an older gun's). */
+const DEEPER_TIME = 1.04;
+/** No item takes less than this share of its act's average item. */
+const SHORTEST = 0.3;
+
 /**
- * Times: each act's research fills its stage's research share
- * (STAGE_DAYS × STAGE_SPLIT.research) with the laboratory's places all busy,
- * shared out between its items by their cost.
+ * Gold: a newer gun's level never costs less than the same level of an older
+ * gun (the drafts list the guns in the order they come).
  */
-function timed(draft: readonly Draft[]): ResearchItem[] {
-  const goldOf = new Map<number, number>();
-  for (const d of draft) goldOf.set(d.hq ?? 1, (goldOf.get(d.hq ?? 1) ?? 0) + d.cost);
+function laddered(draft: readonly Draft[]): Draft[] {
+  const last = new Map<number, number>();
   return draft.map((d) => {
-    const act = d.hq ?? 1;
-    const total = STAGE_DAYS[act - 1]! * DAY * STAGE_SPLIT.research * actSlots(act);
-    return { ...d, seconds: roundTime((total * d.cost) / goldOf.get(act)!) };
+    if (d.effect.kind !== 'maxLevel') return d;
+    const before = last.get(d.effect.level);
+    const cost = before ? Math.max(d.cost, Math.ceil((before * NEWER_GUN_STEP) / 100) * 100) : d.cost;
+    last.set(d.effect.level, cost);
+    return cost === d.cost ? d : { ...d, cost };
   });
 }
 
-export const RESEARCH: readonly ResearchItem[] = timed(DRAFT);
+/**
+ * Times: each act's research fills its stage's research share
+ * (STAGE_DAYS × STAGE_SPLIT.research) with the laboratory's places all busy,
+ * shared out between its items by their cost. Then, so a deeper step never
+ * feels quicker, every item takes longer than what it needs in its own branch,
+ * and a gun's level longer than the same level of the gun before it, and each
+ * act is scaled back to its stage's length: the research with every place
+ * busy, or its longest chain of items when that is longer (the last acts are
+ * a few long chains).
+ */
+function timed(draft: readonly Draft[]): ResearchItem[] {
+  const actOf = (d: Draft) => d.hq ?? 1;
+  const target = (act: number) => STAGE_DAYS[act - 1]! * DAY * STAGE_SPLIT.research * actSlots(act);
+  const goldOf = new Map<number, number>();
+  for (const d of draft) goldOf.set(actOf(d), (goldOf.get(actOf(d)) ?? 0) + d.cost);
+  const t = draft.map((d) => (target(actOf(d)) * d.cost) / goldOf.get(actOf(d))!);
+  // Pairs (shorter, longer): what an item needs in its branch, and the same level of the gun before.
+  const index = new Map(draft.map((d, i) => [d.id, i]));
+  const pairs: [number, number][] = [];
+  /** Real order: an item that waits for another (the rest of `pairs` only ranks the guns). */
+  const needs: [number, number][] = [];
+  const lastOfLevel = new Map<number, number>();
+  draft.forEach((d, i) => {
+    for (const r of d.requires) {
+      needs.push([index.get(r)!, i]);
+      if (draft[index.get(r)!]!.branch === d.branch) pairs.push([index.get(r)!, i]);
+    }
+    if (d.effect.kind === 'maxLevel') {
+      const before = lastOfLevel.get(d.effect.level);
+      if (before !== undefined) pairs.push([before, i]);
+      lastOfLevel.set(d.effect.level, i);
+    }
+  });
+  const raise = () => {
+    for (let pass = 0; pass < draft.length; pass++) {
+      let moved = false;
+      for (const [a, b] of pairs) {
+        if (t[b]! < t[a]! * DEEPER_TIME) {
+          t[b] = t[a]! * DEEPER_TIME;
+          moved = true;
+        }
+      }
+      if (!moved) return;
+    }
+  };
+  // An act lasts as long as its research takes with every place busy, or as its longest chain of items, whichever is more.
+  const acts = [...goldOf.keys()];
+  const members = new Map(acts.map((act) => [act, draft.flatMap((d, i) => (actOf(d) === act ? [i] : []))]));
+  const inAct = needs.filter(([a, b]) => actOf(draft[a]!) === actOf(draft[b]!));
+  const length = (act: number) => {
+    const ids = members.get(act)!;
+    const chain = new Map(ids.map((i) => [i, t[i]!]));
+    for (let pass = 0; pass < ids.length; pass++) for (const [a, b] of inAct) if (chain.has(b) && chain.get(b)! < chain.get(a)! + t[b]!) chain.set(b, chain.get(a)! + t[b]!);
+    return Math.max(ids.reduce((sum, i) => sum + t[i]!, 0) / actSlots(act), ...chain.values());
+  };
+  // Pulls an item down to fit under what must take longer than it (lets a full act hand time to its neighbours).
+  const lower = () => {
+    for (let pass = 0; pass < draft.length; pass++) {
+      let moved = false;
+      for (const [a, b] of pairs) {
+        if (t[a]! * DEEPER_TIME > t[b]!) {
+          t[a] = t[b]! / DEEPER_TIME;
+          moved = true;
+        }
+      }
+      if (!moved) return;
+    }
+  };
+  for (let round = 0; round < 400; round++) {
+    raise();
+    let worst = 0;
+    for (const act of acts) {
+      const k = (STAGE_DAYS[act - 1]! * DAY * STAGE_SPLIT.research) / length(act);
+      worst = Math.max(worst, Math.abs(k - 1));
+      const ids = members.get(act)!;
+      const floor = (SHORTEST * STAGE_DAYS[act - 1]! * DAY * STAGE_SPLIT.research * actSlots(act)) / ids.length;
+      // Too short: grow only what nothing longer holds down. Too long: shrink it all.
+      const capped = (i: number) => pairs.some(([a, b]) => a === i && t[a]! * DEEPER_TIME >= t[b]! * 0.999);
+      for (const i of ids) if (k < 1 || !capped(i)) t[i] = Math.max(floor, t[i]! * Math.sqrt(k));
+    }
+    lower();
+    if (worst < 0.002) break;
+  }
+  raise();
+  // Rounded, and each step still longer than the one before it.
+  const out = draft.map((d, i): ResearchItem => ({ ...d, seconds: roundItem(t[i]!) }));
+  for (let pass = 0; pass < draft.length; pass++) {
+    let moved = false;
+    for (const [a, b] of pairs) {
+      if (out[b]!.seconds <= out[a]!.seconds) {
+        out[b] = { ...out[b]!, seconds: roundItem(out[a]!.seconds * DEEPER_TIME + 1) };
+        if (out[b]!.seconds <= out[a]!.seconds) out[b] = { ...out[b]!, seconds: out[a]!.seconds + (out[a]!.seconds < 3 * 3600 ? 300 : out[a]!.seconds < 10 * DAY ? 3600 : DAY / 2) };
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return out;
+}
+
+export const RESEARCH: readonly ResearchItem[] = timed(laddered(DRAFT));
 
 const BY_ID = new Map(RESEARCH.map((r) => [r.id, r]));
 

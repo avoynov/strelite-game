@@ -91,10 +91,10 @@ export const LAB_LEVELS: readonly LabLevel[] = [
   { hp: 1750, slots: 2, builders: 2, cost: 3000 },
   { hp: 2100, slots: 2, builders: 2, cost: 4200 },
   { hp: 2500, slots: 2, builders: 3, cost: 5600 },
-  { hp: 2900, slots: 2, builders: 3, cost: 7200 },
-  { hp: 3400, slots: 2, builders: 3, cost: 9000 },
-  { hp: 3900, slots: 2, builders: 3, cost: 11000 },
-  { hp: 4400, slots: 2, builders: 4, cost: 13000 },
+  { hp: 2900, slots: 3, builders: 3, cost: 7200 },
+  { hp: 3400, slots: 3, builders: 3, cost: 9000 },
+  { hp: 3900, slots: 3, builders: 3, cost: 11000 },
+  { hp: 4400, slots: 3, builders: 4, cost: 13000 },
 ].map((l, i) => ({ ...l, seconds: stageBuildSeconds(i + 1, 'lab') }));
 
 export interface TreasuryLevel {

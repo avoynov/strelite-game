@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { TOWER_IDS } from '../src/sim/content';
 import { Game } from '../src/sim/game';
 import { buildPathMap, MEADOW } from '../src/sim/maps';
-import { bank, battleTakings, levelHq, MASTERY_DAMAGE, newResearch, pause, RESEARCH, researchItem, resume, sanitize, settle, start, startError, status, upgrades, victoryBonus } from '../src/sim/research';
+import { LAB_LEVELS } from '../src/sim/base';
+import { STAGE_DAYS, STAGE_SPLIT } from '../src/sim/stages';
+import { ACTS, bank, battleTakings, levelHq, MASTERY_DAMAGE, newResearch, pause, RESEARCH, researchItem, resume, sanitize, settle, start, startError, status, upgrades, victoryBonus } from '../src/sim/research';
 
 describe('research', () => {
-  it('every item needs only items that exist, and deeper items cost more (and take longer within an act)', () => {
+  it('every item needs only items that exist, and deeper items cost more and take longer', () => {
     const ids = new Set(RESEARCH.map((r) => r.id));
     for (const r of RESEARCH) {
       for (const req of r.requires) {
@@ -13,9 +15,34 @@ describe('research', () => {
         const before = RESEARCH.find((x) => x.id === req)!;
         if (before.branch === r.branch) {
           expect(r.cost, r.id).toBeGreaterThan(before.cost);
-          if ((r.hq ?? 1) === (before.hq ?? 1)) expect(r.seconds, r.id).toBeGreaterThan(before.seconds);
+          expect(r.seconds, r.id).toBeGreaterThan(before.seconds);
         }
       }
+    }
+  });
+
+  it('a newer gun takes more gold and time than an older one to reach the same level', () => {
+    for (let n = 4; n <= 7; n++) {
+      const items = TOWER_IDS.map((g) => researchItem(`lvl${n}.${g}`)!);
+      for (let i = 1; i < items.length; i++) {
+        expect(items[i]!.cost, items[i]!.id).toBeGreaterThan(items[i - 1]!.cost);
+        expect(items[i]!.seconds, items[i]!.id).toBeGreaterThan(items[i - 1]!.seconds);
+      }
+    }
+  });
+
+  it("each act lasts its stage's research share: every place busy, or its longest chain", () => {
+    for (let act = 1; act <= ACTS; act++) {
+      const items = RESEARCH.filter((r) => (r.hq ?? 1) === act);
+      const chain = new Map<string, number>();
+      const end = (r: (typeof items)[number]): number => {
+        if (!chain.has(r.id)) chain.set(r.id, r.seconds + Math.max(0, ...r.requires.map((q) => items.find((x) => x.id === q)).filter((x) => x !== undefined).map(end)));
+        return chain.get(r.id)!;
+      };
+      const days = Math.max(items.reduce((s, r) => s + r.seconds, 0) / LAB_LEVELS[act - 1]!.slots, ...items.map(end)) / 86400;
+      const want = STAGE_DAYS[act - 1]! * STAGE_SPLIT.research;
+      expect(days / want, `act ${act}: ${days.toFixed(1)} of ${want.toFixed(1)} days`).toBeGreaterThan(0.95);
+      expect(days / want, `act ${act}: ${days.toFixed(1)} of ${want.toFixed(1)} days`).toBeLessThan(1.05);
     }
   });
 
