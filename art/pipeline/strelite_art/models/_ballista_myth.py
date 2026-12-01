@@ -212,11 +212,11 @@ def _falcon_body(k, t):
         y = 0.5 - 0.22 * i
         w = _tabw(y)
         for sx in (-1, 1):
-            for j, f in enumerate((0.55, 0.85)):
-                ang = math.radians(25 + 40 * j)
+            for j, f in enumerate((0.4, 0.7, 1.0)):
+                ang = math.radians(10 + 32 * j)
                 p = Vector((sx * w * math.cos(ang) * 1.0, y - 0.05 * j, _tabz(y) + _tabh(y) * math.sin(ang) * 0.9))
-                sc = _ball(k, t, p, 0.075 - 0.002 * i, "silver", subdiv=1)
-                sc.scale = (0.5, 1.0, 0.25)
+                sc = _ball(k, t, p, 0.1 - 0.003 * i, "silver", subdiv=1)
+                sc.scale = (0.55, 1.0, 0.3)
                 sc.rotation_euler = (0.25, sx * (0.6 + 0.4 * j), 0)
     # breast: pale silver bars across the chest under the frame
     for i in range(4):
@@ -246,29 +246,32 @@ def _tabz(y):
 
 
 NECK0 = Vector((0, 0.6, 1.34))
-HEAD = Vector((0, 1.02, 1.34))
+HEAD = Vector((0, 1.32, 1.37))
+HS = 1.45                             # the head is drawn bigger so it reads
 
 
 def _falcon_head(k, t):
-    _sweep(k, t, [NECK0, Vector((0, 0.8, 1.35)), HEAD - Vector((0, 0.1, 0))], [0.13, 0.11, 0.12], "iron_black",
+    _sweep(k, t, [NECK0, Vector((0, 0.95, 1.36)), HEAD - Vector((0, 0.12, 0))], [0.13, 0.12, 0.15], "iron_black",
            flats=[(1.0, 0.85)] * 3, n=16, name="falcon_neck")
-    h = _ball(k, t, HEAD, 0.15, "iron_black", subdiv=3)          # the dark hood
+    h = _ball(k, t, HEAD, 0.15 * HS, "black_gloss", subdiv=3)          # the dark hood
     h.scale = (0.95, 1.1, 0.9)
     for sx in (-1, 1):
-        ch = _ball(k, t, HEAD + Vector((sx * 0.085, 0.04, -0.05)), 0.085, "silver_satin", subdiv=2)   # pale cheek
+        ch = _ball(k, t, HEAD + Vector((sx * 0.085, 0.04, -0.05)) * HS, 0.085 * HS, "silver_satin", subdiv=2)   # pale cheek
         ch.scale = (0.45, 1.0, 0.9)
-        ms = _ball(k, t, HEAD + Vector((sx * 0.112, 0.05, -0.06)), 0.06, "iron_black", subdiv=2)       # the moustache
+        ms = _ball(k, t, HEAD + Vector((sx * 0.112, 0.05, -0.06)) * HS, 0.06 * HS, "iron_black", subdiv=2)       # the moustache
         ms.scale = (0.3, 0.45, 1.2)
-        k.torus("eye_ring", 0.034, 0.01, HEAD + Vector((sx * 0.115, 0.07, 0.025)), "gold_trim",
+        k.torus("eye_ring", 0.034 * HS, 0.012, HEAD + Vector((sx * 0.115, 0.07, 0.025)) * HS, "gold_trim",
                 rot=(0, math.pi / 2, 0), parent=t, segs=16, tube_segs=4)
-        _ball(k, t, HEAD + Vector((sx * 0.11, 0.07, 0.025)), 0.03, "black_gloss", subdiv=2)
+        _ball(k, t, HEAD + Vector((sx * 0.11, 0.07, 0.025)) * HS, 0.03 * HS, "black_gloss", subdiv=2)
+    th = _ball(k, t, HEAD + Vector((0, -0.02, -0.08)) * HS, 0.1 * HS, "silver_satin", subdiv=2)
+    th.scale = (0.8, 1.0, 0.7)
     # the hooked beak: cere, upper mandible with its tomial tooth, the lower mandible
-    k.cylinder("cere", 0.05, 0.04, HEAD + Vector((0, 0.15, -0.0)), "gold_trim", segs=14, rot=(-math.pi / 2, 0, 0),
+    k.cylinder("cere", 0.05 * HS, 0.04 * HS, HEAD + Vector((0, 0.15, -0.0)) * HS, "gold_trim", segs=14, rot=(-math.pi / 2, 0, 0),
                parent=t)
-    _sweep(k, t, [HEAD + Vector((0, 0.17, 0.0)), HEAD + Vector((0, 0.25, -0.02)), HEAD + Vector((0, 0.3, -0.07)),
-                  HEAD + Vector((0, 0.28, -0.13))], [0.05, 0.04, 0.025, 0.006], "silver", flats=[(0.75, 1.0)] * 4, n=12,
+    _sweep(k, t, [HEAD + Vector((0, 0.17, 0.0)) * HS, HEAD + Vector((0, 0.25, -0.02)) * HS, HEAD + Vector((0, 0.3, -0.07)) * HS,
+                  HEAD + Vector((0, 0.28, -0.13)) * HS], [0.05 * HS, 0.04 * HS, 0.025 * HS, 0.006], "silver", flats=[(0.75, 1.0)] * 4, n=12,
            name="beak")
-    _sweep(k, t, [HEAD + Vector((0, 0.15, -0.06)), HEAD + Vector((0, 0.23, -0.085))], [0.03, 0.012], "silver_satin",
+    _sweep(k, t, [HEAD + Vector((0, 0.15, -0.06)) * HS, HEAD + Vector((0, 0.23, -0.085)) * HS], [0.03 * HS, 0.012 * HS], "silver_satin",
            flats=[(0.8, 0.6)] * 2, n=10, name="lower_mandible")
 
 
@@ -329,30 +332,31 @@ def _eagle_skeleton(k, t):
     my.mound  # noqa
 
 
-SKULL = Vector((0, 1.0, 1.36))
+SKULL = Vector((0, 1.3, 1.38))
+KS = 1.6                              # Haast's eagle's skull drawn big: its beak is the mark
 
 
 def _eagle_skull(k, t):
     """Haast's eagle skull: a narrow braincase, a big orbit with its scleral ring, and the deep,
     heavy hooked beak (bony premaxilla), the mandible below; the neck's cervicals behind."""
-    pts = [Vector((0, 0.55 + 0.05 * i, 1.33 + 0.012 * math.sin(i))) for i in range(9)]
+    pts = [Vector((0, 0.55 + 0.05 * i, 1.33 + 0.012 * math.sin(i))) for i in range(13)]
     bead, br = [], []
     for i in range(len(pts) - 1):
         bead += [pts[i], pts[i].lerp(pts[i + 1], 0.5)]
         br += [0.06, 0.035]
     _sweep(k, t, bead + [pts[-1]], br + [0.06], BONE, n=10, name="cervicals")
-    bc = _ball(k, t, SKULL, 0.15, BONE, subdiv=3)
+    bc = _ball(k, t, SKULL, 0.15 * KS, BONE, subdiv=3)
     bc.scale = (0.85, 1.1, 0.85)
     for sx in (-1, 1):
-        o = SKULL + Vector((sx * 0.1, 0.06, 0.02))
-        k.torus("scleral_ring", 0.055, 0.016, o, BONE, rot=(0, math.pi / 2, 0), parent=t, segs=16, tube_segs=5)
-        _ball(k, t, o - Vector((sx * 0.02, 0, 0)), 0.045, "soul_core", subdiv=2)   # souls in the empty orbit
-    _sweep(k, t, [SKULL + Vector((0, 0.1, 0.03)), SKULL + Vector((0, 0.24, 0.02)), SKULL + Vector((0, 0.36, -0.04)),
-                  SKULL + Vector((0, 0.38, -0.14)), SKULL + Vector((0, 0.33, -0.19))],
-           [0.09, 0.08, 0.055, 0.025, 0.006], BONE, flats=[(0.6, 1.0)] * 5, n=14, name="premaxilla")
-    _ball(k, t, SKULL + Vector((0, 0.22, 0.05)), 0.022, "iron_black", subdiv=1)        # the bony nostril
-    _sweep(k, t, [SKULL + Vector((0, 0.02, -0.1)), SKULL + Vector((0, 0.2, -0.12)), SKULL + Vector((0, 0.3, -0.12))],
-           [0.04, 0.03, 0.012], BONE, flats=[(0.9, 0.6)] * 3, n=10, name="mandible")
+        o = SKULL + Vector((sx * 0.1, 0.06, 0.02)) * KS
+        k.torus("scleral_ring", 0.055 * KS, 0.02, o, BONE, rot=(0, math.pi / 2, 0), parent=t, segs=16, tube_segs=5)
+        _ball(k, t, o - Vector((sx * 0.02, 0, 0)), 0.045 * KS, "soul_core", subdiv=2)   # souls in the empty orbit
+    _sweep(k, t, [SKULL + Vector((0, 0.1, 0.03)) * KS, SKULL + Vector((0, 0.24, 0.02)) * KS, SKULL + Vector((0, 0.36, -0.04)) * KS,
+                  SKULL + Vector((0, 0.38, -0.14)) * KS, SKULL + Vector((0, 0.33, -0.19)) * KS],
+           [0.09 * KS, 0.08 * KS, 0.055 * KS, 0.025 * KS, 0.006], BONE, flats=[(0.6, 1.0)] * 5, n=14, name="premaxilla")
+    _ball(k, t, SKULL + Vector((0, 0.22, 0.05)) * KS, 0.022 * KS, "iron_black", subdiv=1)        # the bony nostril
+    _sweep(k, t, [SKULL + Vector((0, 0.02, -0.1)) * KS, SKULL + Vector((0, 0.2, -0.12)) * KS, SKULL + Vector((0, 0.3, -0.12)) * KS],
+           [0.04 * KS, 0.03 * KS, 0.012 * KS], BONE, flats=[(0.9, 0.6)] * 3, n=10, name="mandible")
 
 
 def wing(k, t, level, s, sx, a0, d):
@@ -389,13 +393,16 @@ def wing(k, t, level, s, sx, a0, d):
         f = i / (n_f - 1)
         root = a0 + d * ARM_L * (0.12 + 0.9 * f) + up * (0.06 - 0.004 * i)
         fd = back_in.lerp(out, f ** 1.6).normalized()
-        L = 0.42 + 0.5 * f ** 1.5 - (0.12 if i == n_f - 1 else 0.0)
+        L = (0.42 + 0.5 * f ** 1.5 - (0.12 if i == n_f - 1 else 0.0)) * 1.55
         if level == 7:
             L *= 1.1
-        w0 = 0.15 if f < 0.6 else 0.12
-        o = k.beam("feather", root, root + fd * L - up * 0.04 * f, (w0, 0.016), fm, section_end=(0.05, 0.01), parent=t,
+        w0 = 0.22 if f < 0.6 else 0.17
+        o = k.beam("feather", root, root + fd * L - up * 0.04 * f, (w0, 0.016), fm, section_end=(0.07, 0.01), parent=t,
                    bevel=False)
         objs.append(o)
+        if f < 0.85:                                     # a row of coverts over the feather roots
+            objs.append(k.beam("covert", root + up * 0.02, root + fd * L * 0.45 - up * 0.01 + up * 0.02, (w0 * 1.1, 0.014),
+                               fm if level == 6 else BONE, section_end=(w0 * 0.7, 0.01), parent=t, bevel=False))
         objs.append(k.tube("rachis", root + up * 0.01, root + fd * L * 0.92 - up * 0.04 * f + up * 0.01, 0.007,
                            "iron_black" if level == 6 else BONE, parent=t, segs=5, bevel=False))
     return objs
