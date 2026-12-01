@@ -58,7 +58,7 @@ from . import faction as fx
 from .ballista import _keep_world
 from .trebuchet import _ball, _rock
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 9.0
 TARGET_Z = 1.5
 SPRITE_FRAME_M = 10.0
@@ -98,6 +98,11 @@ STYLE = {
             weight="iron_black", cyl="iron_black", deck="iron_black", shaft="iron_black", head="steel_worn"),
     5: dict(wood="silver_satin", fit="gold_trim", body="silver_satin", band="gold_trim", rope="steel_cable",
             weight="silver_satin", cyl="silver_satin", deck="silver_satin", shaft="silver_satin", head="gold_trim"),
+    # 6-7 (SOP 7a): the eagle-owl / Ornimegalonyx, see _zadnoper_myth.py; built on level 5's mechanisms
+    6: dict(wood="iron_black", fit="silver", body="black_gloss", band="silver", rope="steel_cable", weight="stone_jet",
+            cyl="iron_black", deck="stone_jet", shaft="black_gloss", head="silver", myth=6),
+    7: dict(wood="silver_satin", fit="gold_trim", body="glass_clear", band="silver", rope="steel_cable",
+            weight="obsidian", cyl="obsidian", deck="a7_bone_marble", shaft="black_gloss", head="gold_trim", myth=7),
 }
 
 # Firing animation, one row per frame: weight drop (0 top .. 1 bottom); feed (0 rest .. 1 the
@@ -139,26 +144,46 @@ ROT_Z_TO_D = (-(math.pi / 2 - TILT), 0, 0)                # cylinder/torus +Z ->
 def build(style, level=1):
     k = Kit(style)
     s = STYLE[level]
+    myth = s.get("myth")
+    if myth:                    # 6-7 keep level 5's works; the creature is added round them
+        from . import _zadnoper_myth as zm
+        lv = 5
+    else:
+        lv = level
     _RIG.clear()
     root = k.empty("zadnoper")
-    _well(k, root, level, s)
-    _base(k, root, level, s)
-    _ammo(k, root, level, s)
+    _well(k, root, lv, s)
+    if myth:
+        zm.base(k, root, level)
+        zm.ammo(k, root, level, s)
+        zm.skeletons(k, root, level)
+    else:
+        _base(k, root, level, s)
+        _ammo(k, root, level, s)
     turret = k.empty("turret", (0, 0, 0), parent=root)
     turret["node"] = "turret"
     mp.set_reference(turret)
-    _deck(k, turret, level, s)
-    _gun(k, turret, level, s)
-    _cheeks(k, turret, level, s)
-    _feed(k, turret, level, s)
-    _tower(k, turret, level, s)
-    if level >= 2:
-        _rammer(k, turret, level, s)
-    if level >= 3:
-        _receiver(k, turret, level, s)
-    if level >= 5:
-        _compressor(k, turret, level, s)
-    m = k.empty("muzzle", _along(level, GL + 0.06), parent=turret)
+    _deck(k, turret, lv, s)
+    _gun(k, turret, lv, s)
+    _cheeks(k, turret, lv, s)
+    _feed(k, turret, lv, s)
+    _tower(k, turret, lv, s)
+    if lv >= 2:
+        _rammer(k, turret, lv, s)
+    if lv >= 3:
+        _receiver(k, turret, lv, s)
+    if lv >= 5:
+        _compressor(k, turret, lv, s)
+    if myth:
+        zm.head(k, turret, level)
+        zm.body(k, turret, level, s)
+        zm.tower(k, turret, level)
+        if level == 6:
+            zm.silver_fittings(root)
+        else:
+            from . import _myth
+            _myth.remap7(root)
+    m = k.empty("muzzle", _along(lv, GL + 0.06), parent=turret)
     m["marker"] = "muzzle"
     set_fire_frame(0)
     return root, turret
@@ -959,4 +984,4 @@ def set_fire_frame(f, scene=None):
 
 def build_round(k, parent, level):
     """The flying spear of this level, centred on `parent`, pointing along +Y."""
-    _spear(k, parent, (0, -SPEAR_L / 2, 0), (0, 1, 0), level, STYLE[level])
+    _spear(k, parent, (0, -SPEAR_L / 2, 0), (0, 1, 0), min(level, 5), STYLE[level])

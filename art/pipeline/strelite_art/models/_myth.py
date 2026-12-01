@@ -25,6 +25,36 @@ from .trebuchet import ground_spot
 BONE = "silver_satin"
 SIL = "silver"
 JET = "stone_jet"
+# level VII (user 2026-12-01): bone is polished and lacquered or marbled, obsidian replaces iron,
+# platinum the silver fittings, gold on the trims; see remap7()
+BONE7 = "a7_bone_lacquer"
+MARBLE7 = "a7_bone_marble"
+PLAT = "a7_platinum"
+OBS = "obsidian"
+GOLD = "gold_trim"
+REMAP7 = {"silver_satin": BONE7, "iron_black": OBS, "silver": PLAT}
+
+
+def remap7(root, extra=None):
+    """Level VII: swap plain bone, iron and silver for lacquered bone, obsidian and platinum on
+    every mesh under root (glass, souls, gold, marble and lacquered black stay)."""
+    from .. import materials
+    table = dict(REMAP7, **(extra or {}))
+    cache = {}
+    stack = [root]
+    while stack:
+        o = stack.pop()
+        stack.extend(o.children)
+        if o.type != "MESH":
+            continue
+        for i, mt in enumerate(o.data.materials):
+            if mt is None:
+                continue
+            key = mt.name.split("__")[0]
+            if key in table:
+                if table[key] not in cache:
+                    cache[table[key]] = materials.get(table[key], "photoreal")
+                o.data.materials[i] = cache[table[key]]
 
 
 def V(*a):
@@ -56,7 +86,7 @@ def scale_ring(k, parent, z, r, n=28, size=0.07, mat=SIL):
         sc.rotation_euler = (0.25, 0, b + math.pi / 2)
 
 
-def vertebra_disc(k, parent, z, r, h=0.1, mat=BONE, knuckles=10):
+def vertebra_disc(k, parent, z, r, h=0.1, mat=MARBLE7, knuckles=10):
     """A great vertebra as a turntable: the centrum (a waisted disc) with knuckles round the rim."""
     k.cylinder("vert_disc", r, h * 0.5, (0, 0, z), mat, segs=40, radius_top=r * 0.9, parent=parent)
     k.cylinder("vert_disc_top", r * 0.9, h * 0.5, (0, 0, z + h * 0.5), mat, segs=40, radius_top=r * 0.96, parent=parent)
@@ -71,7 +101,7 @@ def jet_plinth(k, parent, r0, r1, h, sides=10, mat=JET, z0=0.0):
     k.cylinder("jet_cap", r1, 0.05, (0, 0, z0 + h), mat, segs=sides, radius_top=r1 - 0.06, parent=parent, bevel=0.01)
 
 
-def great_ribs(k, parent, r, n=8, h=2.2, lean=0.9, avoid=None, mat=BONE, rr=0.075, seed=0):
+def great_ribs(k, parent, r, n=8, h=2.2, lean=0.9, avoid=None, mat=MARBLE7, rr=0.075, seed=0):
     """L7: great ribs rising out of the ground round the site and curving inward over it (the
     'building is a skeleton' rule for ground guns): each rib a real rib's flat, bowed blade, its
     head sunk in the soil."""

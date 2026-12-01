@@ -151,15 +151,22 @@ def on_gun(k, gun, level):
             _ball(k, sh, (0, 0.1, 0.1 + i * 0.12), 0.05, BONE, subdiv=1).scale = (1.2, 0.6, 0.8)
         for sx in (-1, 1):
             k.box("soul_panel", (0.55, 0.01, 0.75), (sx * 0.47, 0.012, 0.47), "soul_smoke", parent=sh, bevel=False)
+        for i in range(9):                                   # the mane's crest (user: keep VI's horns), gold
+            x = -0.5 + i * 0.125
+            k.beam("mane_crest", (x, 0.0, 1.0), (x * 1.15, -0.22, 1.36 - 0.08 * abs(x)), (0.08, 0.024), "gold_trim",
+                   section_end=(0.005, 0.005), parent=sh, bevel=False)
+        _draco_standard(k, gun, level)
 
 
-def _draco_standard(k, gun):
-    """The Thracian draco on a pole at the left trail: a silver wolf's head and a cloth tube."""
+def _draco_standard(k, gun, level=6):
+    """The Thracian draco on a pole at the left trail: a silver wolf's head and a cloth tube (VII: a
+    gold pole, the head in lacquered bone with soul eyes)."""
     a = Vector((-0.95, -1.75, 0.36))
     top = a + Vector((0.0, 0.0, 1.9))
-    k.tube("draco_pole", a, top, 0.025, "silver", parent=gun, segs=10, bevel=False)
-    my.canid_skull(k, gun, top + Vector((0, -0.06, 0.04)), (0.25, 1, 0), 0.24, "silver", gape=0.35, teeth="silver",
-                   crest=0.6)
+    k.tube("draco_pole", a, top, 0.025, "silver" if level == 6 else "gold_trim", parent=gun, segs=10, bevel=False)
+    my.canid_skull(k, gun, top + Vector((0, -0.06, 0.04)), (0.25, 1, 0), 0.24, "silver" if level == 6 else my.BONE7,
+                   gape=0.35, teeth="silver" if level == 6 else "gold_trim", crest=0.6,
+                   eyes=None if level == 6 else "soul_core")
     pts = [top + Vector((-0.05, -0.12 - 0.18 * i, 0.05 - 0.07 * i * i * 0.1 + 0.04 * math.sin(i * 1.3)))
            for i in range(8)]
     _sweep(k, gun, pts, [0.08, 0.085, 0.08, 0.075, 0.07, 0.06, 0.05, 0.035], "cloth_oxblood", n=12, name="draco_cloth")

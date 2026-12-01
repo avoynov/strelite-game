@@ -60,7 +60,7 @@ STYLE = {
     6: dict(g="iron_black", worn="iron_black", barrel="black_gloss", soot="iron_black",
             steel="silver", trim="silver", ring="silver", deck=0.12, myth=6),
     7: dict(g="iron_black", worn="iron_black", barrel="black_gloss", soot="iron_black",
-            steel="silver", trim="silver", ring="silver", deck=0.14, myth=7),
+            steel="silver", trim="gold_trim", ring="gold_trim", deck=0.14, myth=7),
 }
 GUN_SCALE = {6: 1.08, 7: 1.18}          # the creature is drawn bigger (SOP 7a rule 6)
 G, WORN, BARREL, SOOT, STEEL, TRIM = "paint_4bo", "paint_4bo_worn", "paint_4bo_barrel", "paint_4bo_soot", "gunmetal", \
@@ -101,6 +101,9 @@ def build(style, level=1):
         bpy.context.view_layer.update()
     else:
         _props(k, root, level)
+    if level == 7:                       # dearer materials at VII (user 2026-12-01)
+        from . import _myth
+        _myth.remap7(root)
     return root, turret
 
 

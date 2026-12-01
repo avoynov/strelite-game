@@ -72,9 +72,9 @@ STYLE = {
     6: dict(wood="iron_black", arm="iron_black", fit="silver", rope="steel_cable", skein="steel_cable",
             bolt="silver", band_w=0.08, head="black_gloss", shaft="iron_black", fletch="silver", drum="silver",
             chain="silver", mag=6, caps="silver", gears=2, crossbeam=True, springs=True, myth=6),
-    7: dict(wood="iron_black", arm="iron_black", fit="silver", rope="soul_core", skein="steel_cable",
+    7: dict(wood="iron_black", arm="iron_black", fit="gold_trim", rope="soul_core", skein="steel_cable",
             bolt="silver", band_w=0.08, head="black_gloss", shaft="iron_black", fletch="silver_satin",
-            drum="silver", chain="silver", mag=6, caps="silver", gears=2, crossbeam=True, springs=True, myth=7),
+            drum="silver", chain="silver", mag=6, caps="gold_trim", gears=2, crossbeam=True, springs=True, myth=7),
 }
 TURRET_SCALE = {6: 1.1, 7: 1.22}      # the creature is drawn bigger so it reads at zoom (SOP 7a rule 6)
 YOKE_Z = 1.1                          # the turret is scaled about this height
@@ -131,6 +131,9 @@ def build(style, level=1):
         turret.scale = (sc, sc, sc)
         turret.location = (0, 0, YOKE_Z * (1 - sc))
         bpy.context.view_layer.update()
+    if level == 7:                       # dearer materials at VII (user 2026-12-01)
+        from . import _myth
+        _myth.remap7(root)
     return root, turret
 
 
