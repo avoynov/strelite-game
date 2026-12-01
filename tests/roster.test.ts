@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, TICK, TOWER_IDS, TOWERS, type EnemyId, type TowerId } from '../src/sim/content';
-import { RESEARCH, upgrades } from '../src/sim/research';
+import { upgrades } from '../src/sim/research';
 import { Game, type GameEvent } from '../src/sim/game';
 import { buildPathMap, MEADOW } from '../src/sim/maps';
 import type { WaveGroup } from '../src/sim/waves';
@@ -42,24 +42,32 @@ function play(g: Game, seconds: number): GameEvent[] {
 }
 
 describe('roster', () => {
-  it('has the fifteen guns in laboratory order, five levels each (the harpoon seven), every level stronger', () => {
+  it('has the fifteen guns in unlock order, seven levels each, every level stronger', () => {
     expect(TOWER_IDS).toEqual(['crossbow', 'zis3', 'howitzer', 'scorpion', 'zadnoper', 'trebuchet', 'flasher', 'rockets', 'tarkan', 'greekfire', 'ricochet', 'railgun', 'glass', 'harpoon', 'bees']);
     // A gun's strength per level: its damage, or what it has instead (stun, share of health).
     const power = (l: (typeof TOWERS)[TowerId]['levels'][number]) => l.damage + ('stun' in l ? (l.stun ?? 0) : 0) + ('pct' in l ? (l.pct ?? 0) : 0);
     for (const id of TOWER_IDS) {
       const levels = TOWERS[id].levels;
-      expect(levels).toHaveLength(id === 'harpoon' ? 7 : 5);
+      expect(levels).toHaveLength(7);
       for (let i = 1; i < levels.length; i++) expect(power(levels[i]!), `${id} ${i + 1}`).toBeGreaterThan(power(levels[i - 1]!));
     }
   });
 
-  it('opens guns by research, starting with the crossbow and ZIS-3', () => {
-    const open = (done: string[]) => TOWER_IDS.filter((id) => new Game(buildPathMap(MEADOW), { upgrades: upgrades(done, TOWER_IDS) }).isUnlocked(id));
-    expect(open([])).toEqual(['crossbow', 'zis3']);
-    expect(open(['gun.howitzer'])).toEqual(['crossbow', 'zis3', 'howitzer']);
-    expect(open(RESEARCH.map((r) => r.id))).toHaveLength(15);
-    const g = new Game(buildPathMap(MEADOW), { upgrades: upgrades([], TOWER_IDS) });
+  it('opens guns with the headquarters, starting with the crossbow and ZIS-3', () => {
+    const open = (hqLevel?: number) => TOWER_IDS.filter((id) => new Game(buildPathMap(MEADOW), { hqLevel, upgrades: upgrades([], TOWER_IDS) }).isUnlocked(id));
+    expect(open(0)).toEqual(['crossbow', 'zis3']);
+    expect(open(1)).toEqual(['crossbow', 'zis3', 'howitzer']);
+    expect(open(8)).toHaveLength(15);
+    expect(open()).toHaveLength(15);
+    const g = new Game(buildPathMap(MEADOW), { hqLevel: 0, upgrades: upgrades([], TOWER_IDS) });
     expect(g.build('howitzer', 4, 0)).toEqual({ ok: false, reason: 'locked' });
+    // Levels I–III come with the headquarters too: the first one holds the crossbow at II.
+    g.money = 10000;
+    expect(g.build('crossbow', 2, 2).ok).toBe(true);
+    const t = g.towers[0]!;
+    expect(g.upgrade(t.id).ok).toBe(true);
+    expect(g.upgrade(t.id)).toEqual({ ok: false, reason: 'levelLocked' });
+    expect(g.levelGate(t)).toEqual({ kind: 'hq', hq: 2 });
   });
 });
 

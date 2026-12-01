@@ -7,6 +7,7 @@ import { writeTrapAuto } from '../trapPrefs';
 import { BASE_RULES, builders, isRaisable, HQ_LEVELS, jobError, jobPrice, LAB_LEVELS, TREASURY_LEVELS, type BaseState, type BuildingKind, type JobError } from '../sim/base';
 import { formatDuration } from './lab';
 import { writeAimPrefs } from '../aimPrefs';
+import { hqBrings, roman } from '../sim/research';
 import { MAX_RANK, medalsFor, STARS, toNextRank, type Order, type OrderState } from '../sim/progress';
 
 /** A finished mission: stars won and what they, a medal and the daily order paid. */
@@ -473,6 +474,8 @@ export class Hud {
               ? `<button class="btn" disabled>${t('tower.maxLevel')}</button>`
               : tower.job
               ? `<button class="btn" disabled>${t('action.upgrade')}</button>`
+              : g.levelGate(tower)?.kind === 'hq'
+              ? `<button class="btn" disabled>${t('tower.levelHq', { n: tower.level + 2, h: (g.levelGate(tower) as { hq: number }).hq })}</button>`
               : !g.canRaise(tower)
               ? `<button class="btn" data-action="lab">${t('tower.levelLocked', { n: tower.level + 2 })}</button>`
               : `<button class="btn primary" data-action="upgrade" ${g.money < up ? 'disabled' : ''}>${t('action.upgrade')}<span class="cost"><span class="ico ico-gold"></span>${up}</span></button>`}
@@ -561,7 +564,11 @@ export class Hud {
     let fx: string;
     let main = '';
     if (ruined) fx = t(`ruin.${what}`);
-    else if (what === 'hq') fx = t('building.hqFx', { r: HQ_LEVELS[level]!.radius, g: HQ_LEVELS[level]!.maxGun, n: level + 1 });
+    else if (what === 'hq') {
+      fx = t('building.hqFx', { r: HQ_LEVELS[level]!.radius, n: level + 1 });
+      const opens = hqBrings(level + 2);
+      if (opens.length) fx += ` · ${t('building.hqOpens', { n: level + 2, list: opens.map((o) => `${t(`tower.${o.gun}` as MessageKey)} ${roman(o.levels)}`).join(', ') })}`;
+    }
     else if (what === 'lab') fx = t('building.labFx', { n: level + 1, slots: LAB_LEVELS[level]!.slots, b: LAB_LEVELS[level]!.builders });
     else if (what === 'treasury') fx = t('building.treasuryFx', { n: TREASURY_LEVELS[level]!.protect });
     else fx = t(`building.${what}Fx`);

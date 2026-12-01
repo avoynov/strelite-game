@@ -1,4 +1,5 @@
 import { LAB_LEVELS } from './base';
+import { DAY, roundTime, STAGE_DAYS, STAGE_SPLIT } from './stages';
 import type { Targeting, TowerId } from './content';
 import { TRAP_IDS, type TrapId } from './traps';
 
@@ -11,7 +12,7 @@ import { TRAP_IDS, type TrapId } from './traps';
  * effects are testable without a clock or storage.
  */
 
-/** Guns the player has from the very first battle. */
+/** Guns the player has from the very first battle (the first headquarters brings them). */
 export const START_GUNS: readonly TowerId[] = ['crossbow', 'zis3'];
 
 /** What finished research does to a battle. Multipliers are 1 and additions 0 when nothing is researched. */
@@ -48,8 +49,9 @@ export interface GunMods {
 }
 
 export interface Upgrades {
+  /** Guns the headquarters has brought (every gun when it is not known). */
   guns: readonly TowerId[];
-  /** Highest gun level (1-based) each gun may be raised to in battle. */
+  /** Highest gun level (1-based) research allows each gun in battle; the headquarters caps it too (hqGunCap). */
   maxLevel: Record<TowerId, number>;
   startGold: number;
   lives: number;
@@ -68,7 +70,6 @@ export interface Upgrades {
 }
 
 type ItemEffect =
-  | { kind: 'gun'; gun: TowerId }
   | { kind: 'damage'; add: number }
   | { kind: 'reload'; mul: number }
   | { kind: 'startGold'; add: number }
@@ -79,9 +80,9 @@ type ItemEffect =
   | { kind: 'trap'; trap: TrapId; level: number; add: number }
   | { kind: 'burningTar' };
 
-export type Branch = 'guns' | 'levels' | 'boosts' | 'effects' | 'traps';
+export type Branch = 'levels' | 'boosts' | 'effects' | 'traps';
 
-/** Gun levels open without research; the ones above it are researched. */
+/** Gun levels the headquarters opens without research; the ones above it are researched. */
 export const FREE_LEVELS = 3;
 
 export interface ResearchItem {
@@ -101,144 +102,195 @@ export interface ResearchItem {
   hq?: number;
 }
 
-const MIN = 60;
-const HOUR = 60 * MIN;
-const DAY = 24 * HOUR;
-
 type Effect = ResearchItem['effect'];
 
 /**
- * The tree comes in nine acts, one per headquarters level: an item joins the
+ * The tree comes in eleven acts, one per headquarters level: an item joins the
  * tree with its act's headquarters, and the laboratory must stand at least as
- * high to research it. A gun's level IV also needs laboratory 3 and its level
- * V laboratory 6, so nobody researches a level the headquarters cannot allow yet.
+ * high to research it.
  */
-export const ACTS = 9;
-export const LEVEL4_LAB = 3;
-export const LEVEL5_LAB = 6;
+export const ACTS = 11;
 
-const item = (id: string, branch: Branch, act: number, cost: number, seconds: number, requires: string[], effect: Effect): ResearchItem => ({
+/**
+ * The headquarters level (1-based) that opens each level of each gun, I to
+ * VII. The headquarters alone opens levels I–III (the gun itself comes with
+ * its level I); levels IV and up are researched in the laboratory, in the act
+ * of that headquarters. The same table caps a gun's level in battle.
+ */
+export const GUN_LEVEL_HQ: Readonly<Record<TowerId, readonly number[]>> = {
+  crossbow: [1, 1, 2, 3, 6, 8, 9],
+  zis3: [1, 1, 2, 3, 6, 8, 9],
+  howitzer: [2, 2, 2, 3, 6, 8, 9],
+  scorpion: [3, 3, 4, 4, 6, 8, 9],
+  zadnoper: [4, 4, 4, 4, 7, 8, 9],
+  trebuchet: [4, 5, 5, 6, 7, 8, 9],
+  flasher: [5, 5, 5, 6, 7, 8, 9],
+  rockets: [5, 5, 5, 6, 7, 8, 9],
+  tarkan: [5, 6, 6, 7, 8, 9, 9],
+  greekfire: [6, 6, 6, 7, 8, 9, 9],
+  ricochet: [6, 6, 6, 7, 8, 9, 9],
+  railgun: [7, 7, 8, 8, 9, 9, 10],
+  glass: [8, 8, 8, 9, 10, 10, 11],
+  harpoon: [9, 9, 9, 10, 10, 11, 11],
+  bees: [9, 9, 9, 10, 10, 11, 11],
+};
+
+/** Headquarters level (1-based) that opens a gun's level (1-based); Infinity past the last. */
+export const levelHq = (g: TowerId, level: number): number => GUN_LEVEL_HQ[g][level - 1] ?? Infinity;
+
+/** Whether the headquarters (0-based level) has brought the gun. */
+export const gunOpen = (g: TowerId, hq: number): boolean => levelHq(g, 1) <= hq + 1;
+
+/** The gun levels (1-based) a headquarters level (1-based) opens without research, gun by gun. */
+export function hqBrings(hq: number): { gun: TowerId; levels: number[] }[] {
+  const out: { gun: TowerId; levels: number[] }[] = [];
+  for (const [g, row] of Object.entries(GUN_LEVEL_HQ) as [TowerId, readonly number[]][]) {
+    const levels = row.slice(0, FREE_LEVELS).flatMap((h, i) => (h === hq ? [i + 1] : []));
+    if (levels.length) out.push({ gun: g, levels });
+  }
+  return out;
+}
+
+/** Levels as Roman numerals: "I–III", "III". */
+export function roman(levels: readonly number[]): string {
+  const R = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+  const a = levels[0]!;
+  const b = levels[levels.length - 1]!;
+  return a === b ? R[a]! : `${R[a]}–${R[b]}`;
+}
+
+/**
+ * Highest gun level (1-based) the headquarters (0-based) allows: every level
+ * whose headquarters stands. 0 when it has not brought the gun yet.
+ */
+export function hqGunCap(g: TowerId, hq: number): number {
+  let n = 0;
+  while (levelHq(g, n + 1) <= hq + 1) n++;
+  return n;
+}
+
+/**
+ * An item before its time is set: the time comes from its act (see `timed`),
+ * shared out by cost.
+ */
+type Draft = Omit<ResearchItem, 'seconds'>;
+
+const item = (id: string, branch: Branch, act: number, cost: number, requires: string[], effect: Effect): Draft => ({
   id,
   branch,
   cost,
-  seconds,
   requires,
   effect,
   ...(act > 1 ? { hq: act } : {}),
 });
-const gun = (g: TowerId): Effect => ({ kind: 'gun', gun: g });
 const lvl = (g: TowerId, level: number): Effect => ({ kind: 'maxLevel', gun: g, level });
 const mod = (g: TowerId, mods: Partial<GunMods>): Effect => ({ kind: 'gunMod', gun: g, mods });
-const lvl4 = (g: TowerId, act: number, cost: number, seconds: number, requires: string[]) => item(`lvl4.${g}`, 'levels', Math.max(act, LEVEL4_LAB), cost, seconds, requires, lvl(g, 4));
-const lvl5 = (g: TowerId, act: number, cost: number, seconds: number) => item(`lvl5.${g}`, 'levels', Math.max(act, LEVEL5_LAB), cost, seconds, [`lvl4.${g}`], lvl(g, 5));
-/** Levels past V (only guns whose art has them): each needs the one before, in the act of the last headquarters. */
-const lvlUp = (g: TowerId, level: number, cost: number, seconds: number) => item(`lvl${level}.${g}`, 'levels', LAB_LEVELS.length, cost, seconds, [`lvl${level - 1}.${g}`], lvl(g, level));
+/** A gun's level IV and up: in the act of its headquarters (GUN_LEVEL_HQ), after the level before. */
+const lvlN = (g: TowerId, level: number, cost: number) => item(`lvl${level}.${g}`, 'levels', levelHq(g, level), cost, level > 4 ? [`lvl${level - 1}.${g}`] : [], lvl(g, level));
+/** Gold floor of levels VI and VII by act: cheap early guns still cost what that act pays. */
+const DEEP_FLOOR: Readonly<Record<number, number>> = { 8: 8000, 9: 10000, 10: 12500, 11: 15000 };
+const round500 = (v: number) => Math.round(v / 500) * 500;
+/** Levels IV–VII of a gun: IV and V at the given gold; VI and VII ×1.3 and ×1.6 of V, never under the act's floor (VII +20%). */
+function gunLevels(g: TowerId, iv: number, v: number): Draft[] {
+  const floor = (level: number) => DEEP_FLOOR[levelHq(g, level)] ?? 0;
+  return [lvlN(g, 4, iv), lvlN(g, 5, v), lvlN(g, 6, round500(Math.max(v * 1.3, floor(6)))), lvlN(g, 7, round500(Math.max(v * 1.6, floor(7) * 1.2)))];
+}
+/** A gun's effect: in its act, and never before the headquarters brings the gun. */
+const fx = (id: string, g: TowerId, act: number, cost: number, requires: string[], mods: Partial<GunMods>) => item(id, 'effects', Math.max(act, levelHq(g, 1)), cost, requires, mod(g, mods));
 /** A trap's level II or III: +60% to what it does, in the act its headquarters brings it. */
 const TRAP_STEP = 0.6;
-const trapLvl = (tr: TrapId, act: number, level: 2 | 3 | 4, cost: number, seconds: number) =>
-  item(`trap.${tr}.${level}`, 'traps', act, cost, seconds, level > 2 ? [`trap.${tr}.${level - 1}`] : [], { kind: 'trap', trap: tr, level, add: TRAP_STEP });
+const trapLvl = (tr: TrapId, act: number, level: 2 | 3 | 4, cost: number) =>
+  item(`trap.${tr}.${level}`, 'traps', act, cost, level > 2 ? [`trap.${tr}.${level - 1}`] : [], { kind: 'trap', trap: tr, level, add: TRAP_STEP });
 
 /**
- * The tree. Guns come one by one in the agreed order, each in its act; levels
- * 4 and 5 of a gun once the gun is known; each boost and effect leans on the
- * one before it. Cost and time grow the deeper an item sits. Prices follow
- * what battles pay at the map levels where an item is needed (see
- * tests/balance.test.ts STAGES).
+ * The tree, without times. Guns come with the headquarters (GUN_LEVEL_HQ);
+ * research raises them from level IV. Each boost and effect leans on the one
+ * before it. Prices follow what battles pay at the map levels where an item
+ * is needed (see tests/balance.test.ts STAGES).
  */
-export const RESEARCH: readonly ResearchItem[] = [
-  // Guns: the agreed unlock order, act by act.
-  item('gun.howitzer', 'guns', 1, 500, 20 * MIN, [], gun('howitzer')),
-  item('gun.scorpion', 'guns', 1, 800, HOUR, ['gun.howitzer'], gun('scorpion')),
-  item('gun.zadnoper', 'guns', 2, 1100, 2 * HOUR, ['gun.scorpion'], gun('zadnoper')),
-  item('gun.trebuchet', 'guns', 3, 1500, 4 * HOUR, ['gun.zadnoper'], gun('trebuchet')),
-  item('gun.flasher', 'guns', 3, 1900, 6 * HOUR, ['gun.trebuchet'], gun('flasher')),
-  item('gun.rockets', 'guns', 4, 2300, 8 * HOUR, ['gun.flasher'], gun('rockets')),
-  item('gun.tarkan', 'guns', 5, 2700, 10 * HOUR, ['gun.rockets'], gun('tarkan')),
-  item('gun.greekfire', 'guns', 5, 3200, 14 * HOUR, ['gun.tarkan'], gun('greekfire')),
-  item('gun.ricochet', 'guns', 6, 3800, 18 * HOUR, ['gun.greekfire'], gun('ricochet')),
-  item('gun.railgun', 'guns', 7, 4600, DAY, ['gun.ricochet'], gun('railgun')),
-  item('gun.glass', 'guns', 7, 5600, 1.5 * DAY, ['gun.railgun'], gun('glass')),
-  item('gun.harpoon', 'guns', 8, 6600, 2 * DAY, ['gun.glass'], gun('harpoon')),
-  item('gun.bees', 'guns', 9, 8000, 3 * DAY, ['gun.harpoon'], gun('bees')),
-
-  // Gun levels 4 and 5 (1–3 are open from the start).
-  lvl4('crossbow', 1, 400, 20 * MIN, []),
-  lvl4('zis3', 1, 450, 25 * MIN, []),
-  lvl4('howitzer', 1, 900, 2 * HOUR, ['gun.howitzer']),
-  lvl5('crossbow', 1, 1200, 4 * HOUR),
-  lvl5('zis3', 1, 1300, 4 * HOUR),
-  lvl4('scorpion', 1, 1800, 8 * HOUR, ['gun.scorpion']),
-  lvl4('trebuchet', 3, 2600, 12 * HOUR, ['gun.trebuchet']),
-  lvl5('howitzer', 1, 2800, 12 * HOUR),
-  lvl4('greekfire', 5, 4500, DAY, ['gun.greekfire']),
-  lvl5('scorpion', 1, 3800, DAY),
-  lvl4('railgun', 7, 6000, 2 * DAY, ['gun.railgun']),
-  lvl5('trebuchet', 3, 5000, 2 * DAY),
-  lvl5('greekfire', 5, 6500, 2.5 * DAY),
-  lvl5('railgun', 7, 8000, 3.5 * DAY),
-  lvl4('zadnoper', 2, 2000, 8 * HOUR, ['gun.zadnoper']),
-  lvl5('zadnoper', 2, 3600, DAY),
-  lvl4('flasher', 3, 3000, 12 * HOUR, ['gun.flasher']),
-  lvl5('flasher', 3, 4800, 1.5 * DAY),
-  lvl4('rockets', 4, 3400, 16 * HOUR, ['gun.rockets']),
-  lvl5('rockets', 4, 5200, 2 * DAY),
-  lvl4('tarkan', 5, 3800, 18 * HOUR, ['gun.tarkan']),
-  lvl5('tarkan', 5, 5600, 2 * DAY),
-  lvl4('ricochet', 6, 5000, 1.5 * DAY, ['gun.ricochet']),
-  lvl5('ricochet', 6, 7000, 3 * DAY),
-  lvl4('glass', 7, 7000, 2.5 * DAY, ['gun.glass']),
-  lvl5('glass', 7, 9000, 4 * DAY),
-  lvl4('harpoon', 8, 8000, 3 * DAY, ['gun.harpoon']),
-  lvl5('harpoon', 8, 10000, 4 * DAY),
-  lvlUp('harpoon', 6, 13000, 5 * DAY),
-  lvlUp('harpoon', 7, 16000, 6 * DAY),
-  lvl4('bees', 9, 10000, 4 * DAY, ['gun.bees']),
-  lvl5('bees', 9, 12500, 5 * DAY),
+const DRAFT: readonly Draft[] = [
+  // Gun levels IV to VII (I–III come with the headquarters).
+  ...gunLevels('crossbow', 400, 1200),
+  ...gunLevels('zis3', 450, 1300),
+  ...gunLevels('howitzer', 900, 2800),
+  ...gunLevels('scorpion', 1800, 3800),
+  ...gunLevels('zadnoper', 2000, 3600),
+  ...gunLevels('trebuchet', 2600, 5000),
+  ...gunLevels('flasher', 3000, 4800),
+  ...gunLevels('rockets', 3400, 5200),
+  ...gunLevels('tarkan', 3800, 5600),
+  ...gunLevels('greekfire', 4500, 6500),
+  ...gunLevels('ricochet', 5000, 7000),
+  ...gunLevels('railgun', 6000, 8000),
+  ...gunLevels('glass', 7000, 9000),
+  ...gunLevels('harpoon', 8000, 10000),
+  // The bees are the deepest and dearest research in the game.
+  ...gunLevels('bees', 14000, 18000),
 
   // Boosts: for every gun.
-  item('boost.gold1', 'boosts', 1, 200, 2 * MIN, [], { kind: 'startGold', add: 100 }),
-  item('boost.damage1', 'boosts', 1, 350, 10 * MIN, ['boost.gold1'], { kind: 'damage', add: 0.1 }),
-  item('boost.lives1', 'boosts', 1, 600, 45 * MIN, ['boost.damage1'], { kind: 'lives', add: 5 }),
-  item('boost.damage2', 'boosts', 2, 1000, 2 * HOUR, ['boost.lives1'], { kind: 'damage', add: 0.1 }),
-  item('boost.reload1', 'boosts', 3, 1600, 4 * HOUR, ['boost.damage2'], { kind: 'reload', mul: 0.9 }),
-  item('boost.gold2', 'boosts', 3, 2000, 8 * HOUR, ['boost.reload1'], { kind: 'startGold', add: 150 }),
-  item('boost.damage3', 'boosts', 4, 3000, 16 * HOUR, ['boost.gold2'], { kind: 'damage', add: 0.1 }),
+  item('boost.gold1', 'boosts', 1, 200, [], { kind: 'startGold', add: 100 }),
+  item('boost.damage1', 'boosts', 1, 350, ['boost.gold1'], { kind: 'damage', add: 0.1 }),
+  item('boost.lives1', 'boosts', 1, 600, ['boost.damage1'], { kind: 'lives', add: 5 }),
+  item('boost.damage2', 'boosts', 2, 1000, ['boost.lives1'], { kind: 'damage', add: 0.1 }),
+  item('boost.reload1', 'boosts', 3, 1600, ['boost.damage2'], { kind: 'reload', mul: 0.9 }),
+  item('boost.gold2', 'boosts', 3, 2000, ['boost.reload1'], { kind: 'startGold', add: 150 }),
+  item('boost.damage3', 'boosts', 4, 3000, ['boost.gold2'], { kind: 'damage', add: 0.1 }),
 
-  // Effects: one per gun, once the gun is known.
-  item('fx.crossbow', 'effects', 1, 300, 5 * MIN, [], mod('crossbow', { pierce: 0.25 })),
-  item('fx.zis3', 'effects', 1, 600, 45 * MIN, ['fx.crossbow'], mod('zis3', { range: 1, reload: 0.85 })),
-  item('fx.howitzer', 'effects', 1, 900, 2 * HOUR, ['gun.howitzer', 'fx.zis3'], mod('howitzer', { splash: 0.4 })),
-  item('fx.scorpion', 'effects', 2, 1800, 8 * HOUR, ['gun.scorpion', 'fx.howitzer'], mod('scorpion', { passThrough: 1, pierce: 0.2 })),
-  item('fx.trebuchet', 'effects', 3, 2600, 12 * HOUR, ['gun.trebuchet', 'fx.scorpion'], mod('trebuchet', { splash: 0.5, pierce: 0.3 })),
-  item('fx.greekfire', 'effects', 5, 4500, DAY, ['gun.greekfire', 'fx.trebuchet'], mod('greekfire', { rampTime: 0.5, range: 0.5 })),
-  item('fx.railgun', 'effects', 7, 6000, 2 * DAY, ['gun.railgun', 'fx.greekfire'], mod('railgun', { reload: 0.8 })),
-  item('fx.zadnoper', 'effects', 2, 2000, 8 * HOUR, ['gun.zadnoper'], mod('zadnoper', { pierce: 0.3, range: 1 })),
-  item('fx.flasher', 'effects', 3, 2400, 10 * HOUR, ['gun.flasher'], mod('flasher', { cone: (15 * Math.PI) / 180 })),
-  item('fx.flasher.stun', 'effects', 3, 3000, 12 * HOUR, ['fx.flasher'], mod('flasher', { stun: 1.4 })),
-  item('fx.flasher.fire', 'effects', 3, 3600, DAY, ['fx.flasher.stun'], mod('flasher', { flashDamage: 40 })),
-  item('fx.flasher.rhythm', 'effects', 3, 4800, 1.5 * DAY, ['fx.flasher.fire'], mod('flasher', { bigEvery: 2 })),
-  item('fx.rockets', 'effects', 4, 3400, 16 * HOUR, ['gun.rockets'], mod('rockets', { splash: 0.4, pierce: 0.2 })),
-  item('fx.tarkan', 'effects', 5, 3800, 18 * HOUR, ['gun.tarkan'], mod('tarkan', { killGold: 0.2 })),
-  item('fx.ricochet', 'effects', 6, 5000, 1.5 * DAY, ['gun.ricochet'], mod('ricochet', { bounces: 1, bounceLoss: -0.05 })),
-  item('fx.glass', 'effects', 7, 7000, 2.5 * DAY, ['gun.glass'], mod('glass', { retarget: 8 })),
-  item('fx.glass.2', 'effects', 7, 9000, 4 * DAY, ['fx.glass'], mod('glass', { retarget: 6 })),
-  item('fx.harpoon', 'effects', 8, 8000, 3 * DAY, ['gun.harpoon'], mod('harpoon', { spool: 1 })),
-  item('fx.bees', 'effects', 9, 10000, 4 * DAY, ['gun.bees'], mod('bees', { darts: 4, reload: 0.85 })),
+  // Effects: one per gun (the flash lamp has four), once the gun is there.
+  fx('fx.crossbow', 'crossbow', 1, 300, [], { pierce: 0.25 }),
+  fx('fx.zis3', 'zis3', 1, 600, ['fx.crossbow'], { range: 1, reload: 0.85 }),
+  fx('fx.howitzer', 'howitzer', 1, 900, ['fx.zis3'], { splash: 0.4 }),
+  fx('fx.scorpion', 'scorpion', 2, 1800, ['fx.howitzer'], { passThrough: 1, pierce: 0.2 }),
+  fx('fx.trebuchet', 'trebuchet', 3, 2600, ['fx.scorpion'], { splash: 0.5, pierce: 0.3 }),
+  fx('fx.greekfire', 'greekfire', 5, 4500, ['fx.trebuchet'], { rampTime: 0.5, range: 0.5 }),
+  fx('fx.railgun', 'railgun', 7, 6000, ['fx.greekfire'], { reload: 0.8 }),
+  fx('fx.zadnoper', 'zadnoper', 2, 2000, [], { pierce: 0.3, range: 1 }),
+  fx('fx.flasher', 'flasher', 3, 2400, [], { cone: (15 * Math.PI) / 180 }),
+  fx('fx.flasher.stun', 'flasher', 3, 3000, ['fx.flasher'], { stun: 1.4 }),
+  fx('fx.flasher.fire', 'flasher', 3, 3600, ['fx.flasher.stun'], { flashDamage: 40 }),
+  fx('fx.flasher.rhythm', 'flasher', 3, 4800, ['fx.flasher.fire'], { bigEvery: 2 }),
+  fx('fx.rockets', 'rockets', 4, 3400, [], { splash: 0.4, pierce: 0.2 }),
+  fx('fx.tarkan', 'tarkan', 5, 3800, [], { killGold: 0.2 }),
+  fx('fx.ricochet', 'ricochet', 6, 5000, [], { bounces: 1, bounceLoss: -0.05 }),
+  fx('fx.glass', 'glass', 7, 7000, [], { retarget: 8 }),
+  fx('fx.glass.2', 'glass', 7, 9000, ['fx.glass'], { retarget: 6 }),
+  fx('fx.harpoon', 'harpoon', 8, 8000, [], { spool: 1 }),
+  fx('fx.bees', 'bees', 9, 10000, [], { darts: 4, reload: 0.85 }),
 
   // Traps: each kind's levels II and III, then the set's effect.
-  trapLvl('mine', 2, 2, 900, HOUR),
-  trapLvl('mine', 2, 3, 2000, 8 * HOUR),
-  trapLvl('mine', 4, 4, 3000, 12 * HOUR),
-  trapLvl('pit', 4, 2, 1800, 6 * HOUR),
-  trapLvl('pit', 4, 3, 3200, 14 * HOUR),
-  trapLvl('leg', 6, 2, 3000, 12 * HOUR),
-  trapLvl('leg', 6, 3, 4600, DAY),
-  trapLvl('tar', 8, 2, 4500, DAY),
-  trapLvl('tar', 8, 3, 6500, 2 * DAY),
-  item('fx.tar', 'traps', 8, 5500, 1.5 * DAY, ['trap.tar.2', 'gun.greekfire'], { kind: 'burningTar' }),
+  trapLvl('mine', 2, 2, 900),
+  trapLvl('mine', 2, 3, 2000),
+  trapLvl('mine', 4, 4, 3000),
+  trapLvl('pit', 4, 2, 1800),
+  trapLvl('pit', 4, 3, 3200),
+  trapLvl('leg', 6, 2, 3000),
+  trapLvl('leg', 6, 3, 4600),
+  trapLvl('tar', 8, 2, 4500),
+  trapLvl('tar', 8, 3, 6500),
+  item('fx.tar', 'traps', 8, 5500, ['trap.tar.2'], { kind: 'burningTar' }),
   // Aiming: targeting modes the player can set on a gun.
-  item('aim.crossbow', 'effects', 3, 700, HOUR, ['lvl4.crossbow'], { kind: 'aim', gun: 'crossbow', mode: 'weakest' }),
+  item('aim.crossbow', 'effects', 3, 700, ['lvl4.crossbow'], { kind: 'aim', gun: 'crossbow', mode: 'weakest' }),
 ];
+
+/** Research places the laboratory of an act runs at once (its level is the act's). */
+const actSlots = (act: number): number => LAB_LEVELS[Math.min(act, LAB_LEVELS.length) - 1]?.slots ?? 1;
+
+/**
+ * Times: each act's research fills its stage's research share
+ * (STAGE_DAYS × STAGE_SPLIT.research) with the laboratory's places all busy,
+ * shared out between its items by their cost.
+ */
+function timed(draft: readonly Draft[]): ResearchItem[] {
+  const goldOf = new Map<number, number>();
+  for (const d of draft) goldOf.set(d.hq ?? 1, (goldOf.get(d.hq ?? 1) ?? 0) + d.cost);
+  return draft.map((d) => {
+    const act = d.hq ?? 1;
+    const total = STAGE_DAYS[act - 1]! * DAY * STAGE_SPLIT.research * actSlots(act);
+    return { ...d, seconds: roundTime((total * d.cost) / goldOf.get(act)!) };
+  });
+}
+
+export const RESEARCH: readonly ResearchItem[] = timed(DRAFT);
 
 const BY_ID = new Map(RESEARCH.map((r) => [r.id, r]));
 
@@ -423,7 +475,6 @@ const NO_MODS: GunMods = { damage: 1, reload: 1, range: 0, splash: 0, pierce: 0,
 
 /** The upgrades a set of finished items gives. */
 export function upgrades(done: readonly string[], gunIds: readonly TowerId[], lab: LabInfo = WHOLE_TREE): Upgrades {
-  const guns = new Set<TowerId>(START_GUNS);
   let damage = 1;
   let reload = 1;
   let startGold = 0;
@@ -437,8 +488,7 @@ export function upgrades(done: readonly string[], gunIds: readonly TowerId[], la
   for (const id of done) {
     const e = BY_ID.get(id)?.effect;
     if (!e) continue;
-    if (e.kind === 'gun') guns.add(e.gun);
-    else if (e.kind === 'damage') damage += e.add;
+    if (e.kind === 'damage') damage += e.add;
     else if (e.kind === 'reload') reload *= e.mul;
     else if (e.kind === 'startGold') startGold += e.add;
     else if (e.kind === 'lives') lives += e.add;
@@ -481,7 +531,7 @@ export function upgrades(done: readonly string[], gunIds: readonly TowerId[], la
   const full = new Set(completeSets(done, lab));
   for (const id of gunIds) if (full.has(id)) per[id]!.damage *= 1 + MASTERY_DAMAGE;
   if (full.has('traps')) for (const id of TRAP_IDS) traps[id] *= 1 + MASTERY_DAMAGE;
-  return { guns: gunIds.filter((id) => guns.has(id)), maxLevel, startGold, lives, gun: per, goldBonus: full.has('fortress') ? MASTERY_GOLD : 0, aims, traps, trapLevels, burningTar };
+  return { guns: gunIds.filter((id) => lab.hq === undefined || gunOpen(id, lab.hq)), maxLevel, startGold, lives, gun: per, goldBonus: full.has('fortress') ? MASTERY_GOLD : 0, aims, traps, trapLevels, burningTar };
 }
 
 // ------------------------------------------------------------------- sets
@@ -492,27 +542,24 @@ export const GUN_ORDER: readonly TowerId[] = ['crossbow', 'zis3', 'howitzer', 's
 export type SetId = TowerId | 'fortress' | 'traps';
 
 /**
- * A set the player completes for a medal: each gun (the gun, levels 4 and 5,
- * its effect, any aiming modes) and the Fortress (every boost). A starting gun's unlock is no
- * research item but counts as done, so the tree never starts at zero.
+ * A set the player completes for a medal: each gun (its levels IV to VII,
+ * its effects, any aiming modes; the gun itself comes with the headquarters),
+ * the Fortress (every boost) and the traps.
  */
 export interface ResearchSet {
   id: SetId;
-  /** The gun is there from the start. */
-  starter: boolean;
   /** Research items, in the order they are shown. */
   items: readonly string[];
 }
 
 export const RESEARCH_SETS: readonly ResearchSet[] = [
   ...GUN_ORDER.map((g): ResearchSet => {
-    const starter = START_GUNS.includes(g);
     const fx = RESEARCH.filter((r) => r.branch === 'effects' && 'gun' in r.effect && r.effect.gun === g).map((r) => r.id);
-    const more = RESEARCH.filter((r) => r.effect.kind === 'maxLevel' && r.effect.gun === g && r.effect.level > 5).map((r) => r.id);
-    return { id: g, starter, items: [...(starter ? [] : [`gun.${g}`]), `lvl4.${g}`, `lvl5.${g}`, ...more, ...fx] };
+    const levels = RESEARCH.filter((r) => r.effect.kind === 'maxLevel' && r.effect.gun === g).map((r) => r.id);
+    return { id: g, items: [...levels, ...fx] };
   }),
-  { id: 'fortress', starter: false, items: RESEARCH.filter((r) => r.branch === 'boosts').map((r) => r.id) },
-  { id: 'traps', starter: false, items: RESEARCH.filter((r) => r.branch === 'traps').map((r) => r.id) },
+  { id: 'fortress', items: RESEARCH.filter((r) => r.branch === 'boosts').map((r) => r.id) },
+  { id: 'traps', items: RESEARCH.filter((r) => r.branch === 'traps').map((r) => r.id) },
 ];
 
 /** A full gun set: this much more damage for that gun. */
@@ -525,17 +572,15 @@ export interface Progress {
   total: number;
 }
 
-/** How far a set is: a starting gun counts as one done. */
 /** A set's pieces in the tree at this headquarters level. */
 export function setItems(set: ResearchSet, lab: LabInfo = WHOLE_TREE, done: readonly string[] = []): string[] {
   return set.items.filter((id) => inTree(id, lab, done));
 }
 
-/** How far a set is, counting only the pieces in the tree now: a starting gun counts as one done. */
+/** How far a set is, counting only the pieces in the tree now. */
 export function setProgress(set: ResearchSet, done: readonly string[], lab: LabInfo = WHOLE_TREE): Progress {
-  const extra = set.starter ? 1 : 0;
   const items = setItems(set, lab, done);
-  return { done: extra + items.filter((id) => done.includes(id)).length, total: extra + items.length };
+  return { done: items.filter((id) => done.includes(id)).length, total: items.length };
 }
 
 /**

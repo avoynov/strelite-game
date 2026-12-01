@@ -41,11 +41,11 @@ describe('building', () => {
 
   it('upgrades up to max level, sells for a partial refund and frees the ground', () => {
     const g = newGame();
-    g.money = 5000;
+    g.money = 50000;
     g.build('zis3', 2, 2);
     const t = g.towers[0]!;
     for (let i = 1; i < TOWERS.zis3.levels.length; i++) expect(g.upgrade(t.id).ok).toBe(true);
-    expect(t.level).toBe(4);
+    expect(t.level).toBe(6);
     expect(g.upgrade(t.id)).toEqual({ ok: false, reason: 'maxLevel' });
     const invested = TOWERS.zis3.levels.reduce((s, l) => s + l.cost, 0);
     const before = g.money;
