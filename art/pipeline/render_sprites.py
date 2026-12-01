@@ -41,9 +41,10 @@ def main(argv=None):
     ap.add_argument("--only-dir", type=int, nargs="*", help="render only these direction indices")
     ap.add_argument("--size", type=int, default=512)
     ap.add_argument("--samples", type=int, default=48)
-    ap.add_argument("--ground", choices=("catcher", "terrain", "patch"), default="catcher",
+    ap.add_argument("--ground", choices=("catcher", "terrain", "patch", "bare"), default="catcher",
                     help="catcher: transparent sprite + shadow; terrain: real soil (photo "
-                         "stills); patch: layered game sprites on their own soil patch")
+                         "stills); patch: layered game sprites on their own soil patch; bare: only "
+                         "base_bare.png, the base without the soil patch (shadow only) for paved ground")
     ap.add_argument("--ppm", type=float, default=32.0, help="patch mode: pixels per metre")
     ap.add_argument("--resume", action="store_true",
                     help="patch mode: skip frames that are already on disk")
@@ -66,7 +67,7 @@ def main(argv=None):
     if a.enemy:
         render_enemy(model, a)
         return
-    if a.style == "photoreal" and a.ground == "patch":
+    if a.style == "photoreal" and a.ground in ("patch", "bare"):
         for level in a.levels:
             render_tower_layers(model, a, level)
         return
@@ -107,9 +108,11 @@ def render_tower_layers(model, a, level):
     frame_m = a.frame or (wh[0] if wh else model.SPRITE_FRAME_M)
     size = int(round(frame_m * a.ppm / 2)) * 2
     patch = model.ground(level)
+    bare = a.ground == "bare"       # paved ground (HQ tiers 3-5): no soil, the shadow falls on the catcher
     scene = stage.build_stage("photoreal", size, a.samples, frame_m=frame_m * (1.6 if wh else 1.0),
                               ground="patch", target_z=0.0, projection="ortho",
-                              catcher_hole=getattr(patch, "catcher_hole", patch.r_solid - Patch.CATCHER_INSET))
+                              catcher_hole=0.0 if bare else
+                              getattr(patch, "catcher_hole", patch.r_solid - Patch.CATCHER_INSET))
     size_y = size
     if wh:      # taller-than-wide frame: tower ground point ANCHOR_FROM_BOTTOM_M above the bottom
         size_y = int(round(wh[1] * a.ppm / 2)) * 2
@@ -123,7 +126,8 @@ def render_tower_layers(model, a, level):
     scene.render.use_persistent_data = True
     _, turret = model.build("photoreal", level)
     materials_photoreal.stamp(scene)
-    patch.build(scene)
+    if not bare:
+        patch.build(scene)
     out_dir = os.path.join(a.out, a.model, "photoreal", f"L{level}")
     os.makedirs(out_dir, exist_ok=True)
 
@@ -142,6 +146,11 @@ def render_tower_layers(model, a, level):
         bpy.ops.render.render(write_still=True)
         print(f"[render] {a.model} L{level} {name}: {time.time() - t:.1f}s", flush=True)
 
+    if bare:
+        for o in gun:
+            o.hide_render = True
+        shoot("base_bare.png")
+        return
     only = a.only_dir
     if only is None or -1 in only:
         for o in gun:

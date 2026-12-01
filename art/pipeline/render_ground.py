@@ -9,6 +9,8 @@ cross-faded along an irregular line, which hides the seam in soil and grass.
 Usage:
     python3 render_ground.py                              # the field, 64 m
     python3 render_ground.py --kind road --metres 32      # packed earth for the road
+    python3 render_ground.py --tier 4                     # field of HQ tier 4 (strelite_art/paving.py)
+    python3 render_ground.py --tier 4 --kind road --metres 32
 Output: <dst>/ground/<name>@2x.webp, <name>@1x.webp and an entry in <dst>/towers.json
 """
 import argparse
@@ -28,6 +30,7 @@ def render(a, path):
     import bpy
 
     from strelite_art import scene as stage
+    from strelite_art import materials_photoreal as mp
     from strelite_art.terrain import Field, Road
     width_m = a.metres + a.overlap
     w = int(round(width_m * a.ppm))
@@ -37,7 +40,13 @@ def render(a, path):
     scene.render.film_transparent = False
     t = time.time()
     size = width_m * math.sqrt(2) + 4.0
-    if a.kind == "road":
+    if a.tier and a.tier > 1:
+        from strelite_art.geo import Kit
+        from strelite_art.paving import Tier, restamp_rnd
+        Tier(a.tier, a.kind, width_m, period=a.metres / math.sqrt(2)).build(Kit("photoreal"), scene)
+        mp.stamp(scene)
+        restamp_rnd(scene)
+    elif a.kind == "road":
         Road(size, seed=a.seed).build(scene)
     else:
         Field(size, seed=a.seed, grass=a.grass, patchiness=a.patchiness).build(scene)
@@ -74,6 +83,16 @@ def make_seamless(img, tile_w, tile_h, seed=5):
     return Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8))
 
 
+def _tier_entry(ground, tier, kind, name):
+    """ground.tiers = [{tier, fromHq, field, road}], tier 1 being today's field and road."""
+    from strelite_art.paving import TIER_HQ
+    tiers = {t["tier"]: t for t in ground.get("tiers", [])}
+    tiers.setdefault(1, {"tier": 1, "fromHq": 1, "field": "field", "road": "road"})
+    e = tiers.setdefault(tier, {"tier": tier, "fromHq": TIER_HQ[tier], "field": "field", "road": "road"})
+    e[kind] = name
+    ground["tiers"] = [tiers[t] for t in sorted(tiers)]
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser()
@@ -86,12 +105,13 @@ def main():
     ap.add_argument("--grass", type=float, default=0.85, help="0 bare soil .. 1 meadow")
     ap.add_argument("--patchiness", type=float, default=0.4,
                     help="edge hardness between turf and bare soil; lower is calmer")
-    ap.add_argument("--name", default=None, help="file and manifest name (default: --kind)")
+    ap.add_argument("--tier", type=int, default=0, help="HQ ground tier 2-5 (strelite_art/paving.py)")
+    ap.add_argument("--name", default=None, help="file and manifest name (default: --kind, or <kind>_t<tier>)")
     ap.add_argument("--raw", default=None)
     ap.add_argument("--dst", default=os.path.join(here, "..", "..", "public", "art"))
     ap.add_argument("--reuse", action="store_true", help="skip the render, reuse --raw")
     a = ap.parse_args()
-    a.name = a.name or a.kind
+    a.name = a.name or (f"{a.kind}_t{a.tier}" if a.tier > 1 else a.kind)
     a.raw = a.raw or os.path.join(here, "..", "out", f"ground_{a.name}_raw.png")
     if not a.reuse:
         os.makedirs(os.path.dirname(a.raw), exist_ok=True)
@@ -115,6 +135,8 @@ def main():
         "note": "seamless in both screen directions; draw as a tiling sprite at the same "
                 "pxPerMetre as the towers",
     }
+    if a.tier > 1:
+        _tier_entry(manifest["ground"], a.tier, a.kind, a.name)
     with open(path, "w") as f:
         json.dump(manifest, f, indent=1, ensure_ascii=False)
     print(f"[ground] wrote {out}/{a.name}@2x.webp ({tw}x{tw // 2}) and @1x")
