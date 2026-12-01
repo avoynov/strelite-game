@@ -29,7 +29,7 @@ from . import faction as fx
 from .ballista import _beam, _keep_world
 from .trebuchet import _ball
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 9.0
 TARGET_Z = 1.2
 SPRITE_FRAME_M = 12.5     # room for the long barrel of levels 3-5
@@ -43,6 +43,8 @@ STYLE = {
     3: dict(body="iron_black", fit="steel_worn", rail="copper", house="iron_black", wheel="iron_black"),
     4: dict(body="iron_black", fit="bronze_old", rail="copper", house="iron_black", wheel="bronze_old"),
     5: dict(body="enamel_white", fit="gold_trim", rail="chrome", house="enamel_white", wheel="gold_trim"),
+    6: dict(body="iron_black", fit="silver", rail="chrome", house="black_gloss", wheel="silver"),
+    7: dict(body="iron_black", fit="silver", rail="chrome", house="black_gloss", wheel="silver"),
 }
 
 FIRE = [-0.55, -0.4, -0.26, -0.15, -0.07, -0.02]       # barrel slide (m) per frame
@@ -58,6 +60,8 @@ def build(style, level=1):
     k = Kit(style)
     s = STYLE[level]
     root = k.empty("railgun")
+    if level >= 6:
+        return _build_myth(k, root, level, s)
     _base(k, root, level, s)
     _slug_pile(k, root, level, s)
     turret = k.empty("turret", (0, 0, 0), parent=root)
@@ -239,7 +243,7 @@ def _barrel(k, t, level, s):
         parts.append(k.cylinder("terminal", 0.06, 0.18, (sx * 0.2, y0 - 0.25, z + 0.3), "copper", segs=12,
                                 parent=t))
     parts.append(k.box("muzzle_cap", (0.42, 0.12, 0.42), (0, y1 + 0.02, z), s["fit"], parent=t, bevel=0.02))
-    if level >= 5:                                       # discharge spheres over the breech
+    if level == 5:                                       # discharge spheres over the breech
         for x in (-0.25, 0.25):
             parts.append(k.tube("sphere_post", (x, y0 - 0.1, z + 0.3), (x, y0 - 0.1, z + 0.75), 0.025, "gold_trim",
                                 parent=t, segs=8, bevel=False))
@@ -323,3 +327,281 @@ def set_fire_frame(f, scene=None):
     else:
         _RIG["slide"].location = (0, 0.0 if f == 0 else FIRE[f - 1], 0)
     bpy.context.view_layer.update()
+
+
+# == levels 6-7 (SOP 7a): the electric eel with a little of the zmey ================================
+# 6  the L5 gun in black and silver on a jet plinth 0.4 m higher, rimmed with silver scales. A silver
+#    electric eel coils three times round the barrel (its coils ride the recoil slide); its broad head
+#    lies over the muzzle, jaws round it, with the zmey's traits: two small swept horns, a short mane,
+#    pectoral fins spread like small wings. New: a revolving drum of slugs beside the breech, feeding it
+#    through a chute (faster fire). Ammo on coiled-eel posts; half-buried small eel skeletons.
+# 7  the giant eel as bone, bigger: a column of real vertebrae (centrum, neural and haemal spines, fine
+#    ribs) wound round the barrel with a soul thread glowing inside the coils, a horned zmey skull with
+#    toothed jaws round the muzzle, the fin bones spread like wings. New: the condenser of electric cells,
+#    three glass columns of stacked electrocytes glowing with souls, copper pipes to the breech. Plinth
+#    rimmed by a ring of vertebrae; ammo in a cradle of jawbones; bigger eel skeletons in the soil.
+from . import _mythc as M                                          # noqa: E402
+
+LIFT = {6: 0.4, 7: 0.8}
+
+
+def _build_myth(k, root, level, s):
+    dz = LIFT[level]
+    _base_myth(k, root, level, dz)
+    _ammo_myth(k, root, level)
+    _skeletons_myth(k, root, level)
+    turret = k.empty("turret", (0, 0, 0), parent=root)
+    turret["node"] = "turret"
+    mp.set_reference(turret)
+    lift = k.empty("lift", (0, 0, dz), parent=turret)
+    z0 = 0.74
+    k.cylinder("turntable", 0.95, 0.12, (0, 0, z0), M.JET if level == 6 else M.BONE, segs=40, parent=lift)
+    for sx in (-1, 1):                                   # trunnion cheeks
+        k.prism("cheek", [(-0.7, z0 + 0.1), (0.5, z0 + 0.1), (0.25, AXIS_Z + 0.25), (-0.45, AXIS_Z + 0.25)], 0.12,
+                s["body"], y=-sx * 0.42, parent=lift).rotation_euler = (0, 0, math.pi / 2)
+    tip = _barrel(k, lift, 5, s)
+    slide = _RIG["slide"]
+    if level == 6:
+        _eel_vi(k, lift, slide)
+    else:
+        _eel_vii(k, lift, slide)
+    _slug_drum(k, lift, slide)
+    if level == 6:
+        _power(k, lift, 5, s)
+    else:
+        _electrocytes(k, lift)
+    m = k.empty("muzzle", tip, parent=lift)
+    m["marker"] = "muzzle"
+    set_fire_frame(0)
+    return root, turret
+
+
+def _base_myth(k, root, level, dz):
+    k.cylinder("plinth", 1.2, 0.35 + dz, (0, 0, 0), M.JET, segs=40, parent=root)
+    k.cylinder("pedestal", 0.55, 0.38, (0, 0, 0.35 + dz), M.JET, segs=32, parent=root, radius_top=0.48)
+    k.torus("plinth_band", 1.21, 0.035, (0, 0, 0.12), M.SIL, parent=root, segs=64, tube_segs=6)
+    if level == 6:
+        M.scale_ring(k, root, 1.16, 0.33 + dz, n=24, w=0.3)
+        for i in range(6):                               # thorned bosses round the plinth
+            a = 2 * math.pi * (i + 0.5) / 6
+            d = Vector((math.cos(a), math.sin(a), 0))
+            M.thorn_boss(k, root, d * 1.2 + Vector((0, 0, (0.35 + dz) * 0.55)), d, r=0.14, thorns=9)
+    else:
+        for i in range(20):                              # a ring of vertebrae carries the deck
+            a = 2 * math.pi * i / 20
+            d = Vector((math.cos(a), math.sin(a), 0))
+            tg = Vector((-d.y, d.x, 0))
+            c = d * 1.18 + Vector((0, 0, 0.35 + dz - 0.02))
+            k.cylinder("centrum", 0.12, 0.3, c - tg * 0.15, M.BONE, segs=14,
+                       rot=tg.to_track_quat("Z", "Y").to_euler(), parent=root)
+            k.tube("neural_spine", c + Vector((0, 0, 0.08)), c + d * 0.1 + Vector((0, 0, 0.3)), 0.035, M.BONE,
+                   radius_end=0.015, parent=root, segs=6)
+            k.tube("rib", c + d * 0.05, c + d * 0.16 + Vector((0, 0, -(0.35 + dz) * 0.8)), 0.03, M.BONE,
+                   radius_end=0.012, parent=root, segs=6)
+
+
+# -- the eel ---------------------------------------------------------------------------------------------
+def _helix(y0, y1, R, turns, n, a0=-math.pi / 2):
+    """Points of a helix round the barrel axis, ending on top at y1."""
+    pts = []
+    total = turns * 2 * math.pi
+    for i in range(n + 1):
+        t = i / n
+        a = math.pi / 2 - total * (1 - t)
+        pts.append(Vector((R * math.cos(a), y0 + (y1 - y0) * t, AXIS_Z + R * math.sin(a))))
+    return pts
+
+
+def _to_slide(objs, slide):
+    for o in objs:
+        _keep_world(o, slide)
+
+
+def _wing_fin(k, parent, root, tip, back, mat, rays=5, name="fin"):
+    """A spread pectoral fin like a small wing: membrane fan between rays."""
+    root, tip, back = Vector(root), Vector(tip), Vector(back)
+    edge = [tip + (back - tip) * (i / (rays - 1)) for i in range(rays)]
+    v = [tuple(root)] + [tuple(p) for p in edge]
+    f = [(0, i, i + 1) for i in range(1, rays)]
+    mem = M._closed(k, name + "_membrane", v, f, "silver_satin", parent, bevel=False)
+    out = [mem]
+    for p in edge:
+        out.append(k.tube(name + "_ray", root, p, 0.018, mat, radius_end=0.006, parent=parent, segs=6, bevel=False))
+    return out
+
+
+def _eel_vi(k, t, slide):
+    y0, y1, R = -0.55, 4.55, 0.64
+    pts = _helix(y0, y1, R, 3.0, 72)
+    rad = [0.04 + 0.12 * min(1.0, (i / 72) * 2.2) ** 0.7 for i in range(len(pts))]
+    head = [Vector((0, 4.78, AXIS_Z + 0.58)), Vector((0, 5.08, AXIS_Z + 0.46)), Vector((0, 5.34, AXIS_Z + 0.34)),
+            Vector((0, 5.52, AXIS_Z + 0.27))]
+    body = pts + head
+    rad = rad + [0.22, 0.23, 0.19, 0.08]
+    flats = [(1.0, 1.0)] * len(pts) + [(1.25, 0.8), (1.35, 0.7), (1.3, 0.6), (1.1, 0.5)]   # a broad, flat head
+    objs = [M._sweep(k, t, body, rad, M.SIL, flats=flats, n=14, name="eel")]
+    objs.append(M._sweep(k, t, [Vector((0, 4.85, AXIS_Z - 0.28)), Vector((0, 5.15, AXIS_Z - 0.3)),
+                                Vector((0, 5.42, AXIS_Z - 0.26))], [0.1, 0.09, 0.04], M.SIL,
+                         flats=[(1.3, 0.55)] * 3, n=12, name="lower_jaw"))
+    for sx in (-1, 1):
+        objs.append(_ball(k, t, (sx * 0.22, 5.1, AXIS_Z + 0.55), 0.05, "black_gloss", subdiv=2))
+        objs.append(M._sweep(k, t, [Vector((sx * 0.1, 4.85, AXIS_Z + 0.68)), Vector((sx * 0.17, 4.6, AXIS_Z + 0.86)),
+                                    Vector((sx * 0.2, 4.4, AXIS_Z + 0.92))], [0.04, 0.025, 0.006], M.SIL, n=8,
+                             name="horn"))
+        objs += _wing_fin(k, t, (sx * 0.18, 4.55, AXIS_Z + 0.5), (sx * 1.05, 4.05, AXIS_Z + 1.1),
+                          (sx * 0.8, 3.65, AXIS_Z + 0.3), M.SIL, rays=6, name="pectoral")
+    for i in range(9):                                       # a short mane down the neck
+        p = Vector((0, 4.7 - i * 0.14, AXIS_Z + 0.68 - i * 0.012))
+        objs.append(k.tube("mane", p, p + Vector((0, -0.18, 0.2 - i * 0.012)), 0.018, M.SIL, radius_end=0.004,
+                           parent=t, segs=5, bevel=False))
+    _to_slide(objs, slide)
+
+
+def _vertebra(k, t, p, d, r, out):
+    """One eel vertebra on the column at p along d: amphicoelous centrum, neural spine outward, fine ribs."""
+    objs = [k.cylinder("centrum", r, r * 1.5, p - d * r * 0.75, M.BONE, segs=10,
+                       rot=d.to_track_quat("Z", "Y").to_euler(), parent=t, bevel=False)]
+    objs.append(k.tube("neural_spine", p, p + out * r * 2.6 - d * r * 0.8, r * 0.28, M.BONE, radius_end=r * 0.08,
+                       parent=t, segs=5, bevel=False))
+    side = d.cross(out).normalized()
+    for sg in (-1, 1):
+        objs.append(k.tube("rib", p, p - out * r * 1.4 + side * sg * r * 1.9 - d * r * 0.6, r * 0.14,
+                           M.BONE, radius_end=r * 0.05, parent=t, segs=4, bevel=False))
+    return objs
+
+
+def _eel_vii(k, t, slide):
+    y0, y1, R = -0.5, 4.35, 0.76
+    pts = _helix(y0, y1, R, 3.0, 130)
+    objs = []
+    for i in range(1, len(pts) - 1):
+        p = pts[i]
+        d = (pts[i + 1] - pts[i - 1]).normalized()
+        out = Vector((p.x, 0, p.z - AXIS_Z)).normalized()
+        r = 0.035 + 0.07 * min(1.0, (i / 130) * 2.0) ** 0.7
+        objs += _vertebra(k, t, p, d, r, out)
+    objs.append(k.hose("soul_thread", [tuple(p) for p in pts[::3]], 0.045, "soul_core", parent=t))
+    # the horned zmey skull round the muzzle
+    sk = [Vector((0, 4.45, AXIS_Z + 0.62)), Vector((0, 4.75, AXIS_Z + 0.6)), Vector((0, 5.05, AXIS_Z + 0.46)),
+          Vector((0, 5.35, AXIS_Z + 0.34)), Vector((0, 5.6, AXIS_Z + 0.27))]
+    objs.append(M._sweep(k, t, sk, [0.26, 0.27, 0.2, 0.14, 0.06], M.BONE, flats=[(1.2, 0.85)] * 5, n=14,
+                         name="skull"))
+    objs.append(M._sweep(k, t, [Vector((0, 4.6, AXIS_Z - 0.3)), Vector((0, 5.05, AXIS_Z - 0.34)),
+                                Vector((0, 5.55, AXIS_Z - 0.28))], [0.11, 0.1, 0.04], M.BONE, flats=[(1.4, 0.5)] * 3,
+                         n=12, name="lower_jaw"))
+    for sx in (-1, 1):
+        objs.append(_ball(k, t, (sx * 0.2, 4.78, AXIS_Z + 0.68), 0.085, "black_gloss", subdiv=2))   # orbits
+        objs.append(M._sweep(k, t, [Vector((sx * 0.14, 4.6, AXIS_Z + 0.8)), Vector((sx * 0.3, 4.25, AXIS_Z + 1.12)),
+                                    Vector((sx * 0.36, 3.85, AXIS_Z + 1.22)), Vector((sx * 0.33, 3.55, AXIS_Z + 1.15))],
+                             [0.075, 0.055, 0.03, 0.006], M.BONE, n=10, name="horn"))
+        for j in range(6):                               # teeth on both jaws
+            y = 4.9 + j * 0.11
+            objs.append(k.tube("tooth", (sx * 0.15, y, AXIS_Z + 0.2), (sx * 0.15, y + 0.02, AXIS_Z + 0.02), 0.022,
+                               "silver_satin", radius_end=0.003, parent=t, segs=5, bevel=False))
+            objs.append(k.tube("tooth", (sx * 0.15, y, AXIS_Z - 0.22), (sx * 0.15, y + 0.02, AXIS_Z - 0.06), 0.02,
+                               "silver_satin", radius_end=0.003, parent=t, segs=5, bevel=False))
+        b = Vector((sx * 0.2, 4.35, AXIS_Z + 0.45))      # pectoral girdle and the fin rays, spread like wings
+        for f in range(6):
+            q = b + Vector((sx * (0.75 + 0.08 * f), -0.25 - 0.17 * f, 0.55 - 0.16 * f))
+            objs.append(k.tube("fin_ray", b, q, 0.026, M.BONE, radius_end=0.008, parent=t, segs=5, bevel=False))
+    _to_slide(objs, slide)
+
+
+def _slug_drum(k, t, slide):
+    """A revolving drum of slugs beside the breech, a chute into it (faster fire)."""
+    c = Vector((0.72, -1.55, AXIS_Z - 0.05))
+    objs = [k.tube("slug_drum", c - Vector((0, 0.32, 0)), c + Vector((0, 0.32, 0)), 0.36, "iron_black", segs=24)]
+    for dy in (-0.33, 0.33):
+        objs.append(k.tube("drum_plate", c + Vector((0, dy - 0.025, 0)), c + Vector((0, dy + 0.025, 0)), 0.4, M.SIL,
+                           segs=24))
+    for i in range(8):
+        a = 2 * math.pi * i / 8
+        q = c + Vector((0.24 * math.cos(a), 0, 0.24 * math.sin(a)))
+        objs.append(k.tube("slug_end", q + Vector((0, 0.3, 0)), q + Vector((0, 0.42, 0)), 0.055, "chrome", segs=10))
+    for i in range(16):                                  # ratchet teeth on the back plate
+        a = 2 * math.pi * i / 16
+        objs.append(k.box("ratchet_tooth", (0.05, 0.04, 0.05), c + Vector((0.4 * math.cos(a), -0.37, 0.4 * math.sin(a))),
+                          M.SIL, rot=(0, a, 0), bevel=False))
+    objs.append(k.box("chute", (0.42, 0.3, 0.18), c + Vector((-0.38, 0.1, 0.0)), "iron_black", bevel=0.01))
+    for o in objs:
+        o.parent = t
+    _to_slide(objs, slide)
+
+
+def _electrocytes(k, t):
+    """Condenser of eel-like electric cells: glass columns of stacked electrocytes glowing with souls."""
+    for x in (-0.55, 0.0, 0.55):
+        c = Vector((x, -2.35 - 0.12 * (x != 0), 0.86))
+        k.cylinder("cell_foot", 0.3, 0.12, c, "iron_black", segs=20, parent=t)
+        k.cylinder("cell_glass", 0.24, 1.55, c + Vector((0, 0, 0.12)), "glass_clear", segs=20, parent=t, bevel=False)
+        for j in range(12):
+            z = 0.2 + j * 0.115
+            k.cylinder("electrocyte", 0.18, 0.05, c + Vector((0, 0, z)), "soul_core" if j % 2 == 0 else "copper",
+                       segs=18, parent=t, bevel=False)
+        k.cylinder("cell_cap", 0.28, 0.1, c + Vector((0, 0, 1.67)), "copper", segs=20, parent=t)
+        top = c + Vector((0, 0, 1.77))
+        k.hose("cell_pipe", [top, top + Vector((0, 0.4, 0.3)), Vector((x * 0.35, -1.85, AXIS_Z + 0.32))], 0.035,
+               "copper", parent=t)
+    k.box("cell_bench", (1.75, 0.75, 0.14), (0, -2.42, 0.8), "iron_black", parent=t, bevel=0.02)
+
+
+# -- ammo and the ground ---------------------------------------------------------------------------------
+def _ammo_myth(k, root, level):
+    from .trebuchet import ground_spot
+    c = ground_spot(2.6, -40)
+    g = k.empty("slug_rack", (c.x, c.y, 0), parent=root)
+    g.rotation_euler = (0, 0, math.atan2(c.y, c.x) + math.pi / 2)
+    slug = "chrome" if level == 6 else "silver"
+    if level == 6:
+        k.box("rack_base", (0.6, 0.9, 0.16), (0, 0, 0.08), M.JET, parent=g, bevel=0.015)
+        for sy in (-1, 1):                               # posts: silver eels coiled up a rod
+            k.tube("rack_rod", (0, sy * 0.36, 0.16), (0, sy * 0.36, 0.55), 0.02, M.SIL, parent=g, segs=6)
+            pts = [(0.07 * math.cos(a), sy * 0.36 + 0.07 * math.sin(a), 0.18 + 0.36 * a / (5 * math.pi))
+                   for a in [i * math.pi / 6 for i in range(31)]]
+            M._sweep(k, g, [Vector(p) for p in pts], [0.02 + 0.015 * math.sin(math.pi * i / 30) for i in range(31)],
+                     M.SIL, n=8, name="eel_post")
+        for i in range(5):
+            x = -0.2 + 0.1 * i
+            k.tube("slug", (x, -0.3, 0.24), (x, 0.3, 0.24), 0.045, slug, parent=g, segs=12)
+        return
+    for sx in (-1, 1):                                   # 7: a cradle of two jawbones
+        M.bone_limb(k, g, [(sx * 0.3, -0.45, 0.03), (sx * 0.34, 0.0, 0.25), (sx * 0.3, 0.42, 0.45)], 0.07, 0.04,
+                    name="jaw_cradle")
+    for i in range(4):
+        x = -0.18 + 0.12 * i
+        k.tube("slug", (x, -0.3, 0.3 + 0.03 * i), (x, 0.3, 0.3 + 0.03 * i), 0.045, slug, parent=g, segs=12)
+
+
+def _eel_bones(k, root, c, ang, L):
+    """An eel's skeleton half sunk in the soil: a long sinuous column of small vertebrae with fine ribs,
+    the skull and its jaws."""
+    c = Vector(c)
+    d = Vector((math.cos(ang), math.sin(ang), 0))
+    n = Vector((-d.y, d.x, 0))
+    pts = [c + d * L * (s - 0.5) + n * 0.09 * L * math.sin(s * 9) + Vector((0, 0, 0.01 * L - 0.03 * L * s))
+           for s in [i / 40 for i in range(41)]]
+    r = 0.012 * L
+    for i in range(1, 40):
+        p = pts[i]
+        dd = (pts[i + 1] - pts[i - 1]).normalized()
+        k.cylinder("centrum", r, r * 1.6, p - dd * r * 0.8, M.BONE, segs=8, rot=dd.to_track_quat("Z", "Y").to_euler(),
+                   parent=root, bevel=False)
+        side = dd.cross(Vector((0, 0, 1))).normalized()
+        for sg in (-1, 1):
+            k.tube("rib", p, p + side * sg * r * 3.0 - dd * r, r * 0.2, M.BONE, radius_end=r * 0.06, parent=root,
+                   segs=4, bevel=False)
+    h = pts[0]
+    M._sweep(k, root, [h, h - d * 0.06 * L, h - d * 0.12 * L], [0.03 * L, 0.028 * L, 0.012 * L], M.BONE,
+             flats=[(1.3, 0.6)] * 3, n=10, name="eel_skull")
+    for f in (0.55, 0.85):
+        M._mound(k, root, c + d * L * (f - 0.5), 0.1 * L, 0.025 * L)
+
+
+def _skeletons_myth(k, root, level):
+    from .trebuchet import ground_spot
+    def at(r, turn):
+        q = ground_spot(r, turn)
+        return Vector((q.x, q.y, 0))
+    spots = ((2.25, 40, 0.5), (2.5, 110, 2.0), (2.3, -100, -0.6), (2.6, 165, 1.2), (2.4, -150, 2.8))
+    for (r, turn, ang), L in zip(spots, (1.3, 1.1, 1.4, 1.0, 1.2) if level == 6 else (2.6, 2.2, 2.8, 2.0, 2.4)):
+        _eel_bones(k, root, at(r if level == 6 else r + 0.3, turn), ang, L)
