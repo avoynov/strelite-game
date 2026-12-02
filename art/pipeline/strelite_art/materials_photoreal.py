@@ -157,6 +157,9 @@ SPEC = {
     "tar":           ("plain", dict(color=(0.013, 0.009, 0.005), rough=0.05, dust=0.0)),     # fresh liquid tar
     "tar_dull":      ("plain", dict(color=(0.035, 0.026, 0.017), rough=0.55, dust=0.35)),    # dried tar stain
     "silver_satin":  ("metal", dict(color=(0.86, 0.87, 0.88), rough=0.32, dust=0.15)),
+    # gun levels VII, art thread A (user 2026-12-01: VII shinier and dearer than VI's silver)
+    "a7_platinum":     ("metal", dict(color=(0.93, 0.94, 0.95), rough=0.05, dust=0.03)),   # mirror-polished platinum
+    "a7_platinum_bone": ("metal", dict(color=(0.92, 0.93, 0.94), rough=0.15, dust=0.05)),   # polished platinum cast of bone, soft enough to show its form
     "mirror_bronze": ("metal", dict(color=(0.90, 0.66, 0.42), rough=0.05, dust=0.08)),   # polished speculum
     "mirror_silver": ("metal", dict(color=(0.96, 0.96, 0.95), rough=0.02, dust=0.03)),   # silvered glass
     "gold_trim":     ("metal", dict(color=(1.0, 0.77, 0.40), rough=0.24, dust=0.1)),
