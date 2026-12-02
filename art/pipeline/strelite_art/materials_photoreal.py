@@ -211,6 +211,15 @@ SPEC = {
     "c_fur_dark":    ("plain", dict(color=(0.05, 0.04, 0.035), rough=0.85, dust=0.3)),             # thread C: karakonjul's shag
     "c_soul_figure": ("glow", dict(color=(0.62, 0.86, 1.0), strength=3.2)),                       # thread C: samodivi, souls
     "soul_core":     ("glow", dict(color=(0.42, 0.7, 0.95), strength=2.2)),          # souls seen through bone ribs
+    # art B, levels 6-7 (b67_ prefix): the bat of the rockets
+    "b67_fur":       ("plain", dict(color=(0.016, 0.014, 0.015), rough=0.78, dust=0.05)),   # velvet black fur
+    "b67_membrane":  ("plain", dict(color=(0.022, 0.015, 0.017), rough=0.72, dust=0.05)),   # wing skin, matte
+    "b67_soul_veil": ("veil", dict(color=(0.42, 0.7, 0.95), strength=1.6, alpha=0.28)),     # ghost wing skin (7)
+    "b67_bone_gloss": ("bonegloss", dict(color=(0.86, 0.81, 0.70), vein=(0.62, 0.55, 0.45), rough=0.16)),  # lacquered bone (7)
+    "b67_platinum":  ("metal", dict(color=(0.80, 0.81, 0.83), rough=0.1, dust=0.05)),
+    "b67_bone_pearl": ("bonegloss", dict(color=(0.93, 0.89, 0.80), vein=(0.78, 0.70, 0.58), rough=0.1,
+                                         metallic=0.75)),   # 7: polished pearl bone, shinier than 6's silver
+    "b67_lamia_skin": ("scales", dict(color=(0.016, 0.016, 0.02), belly=(0.55, 0.56, 0.58), rough=0.22, size=42.0)),
     "crystal_core":  ("glow", dict(color=(1.0, 0.62, 0.32), strength=14.0)),
     "bee_blue":      ("glow", dict(color=(0.28, 0.62, 1.0), strength=9.0)),          # steel bees L3: glowing blue
     "magic_violet":  ("glow", dict(color=(0.7, 0.4, 1.0), strength=22.0)),            # maidens' magic (L5)
@@ -233,6 +242,10 @@ SPEC = {
     "c_herb":        ("plain", dict(color=(0.11, 0.2, 0.05), rough=0.6, dust=0.1)),                 # bees VI wreaths
     "c_bone_polished": ("plain", dict(color=(0.84, 0.78, 0.64), rough=0.12, dust=0.04, sss=0.12)),  # VII lacquered bone
     "obsidian":      ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.03, coat=1.0)),
+    "b67_horse_eye": ("plain", dict(color=(0.022, 0.012, 0.008), rough=0.03, dust=0.0)),   # tarkan 6-7: a living dark-brown eye
+    "b67_gold_mirror": ("metal", dict(color=(1.0, 0.77, 0.40), rough=0.1, dust=0.03)),   # tarkan 7: polished gold horse
+    "b67_red_lacquer": ("plain", dict(color=(0.42, 0.012, 0.016), rough=0.12, dust=0.05)),   # rockets 7: red-lacquered warheads (user 2026-12-01)
+    "b67_obsidian_slab": ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.22, coat=0.35)),  # 7: obsidian for big flat floors (a mirror floor shows the sky)
     "steel_polished": ("metal", dict(color=(0.56, 0.57, 0.59), rough=0.2, dust=0.25)),
     "linen_white":   ("cloth", dict(color=(0.8, 0.77, 0.7), alt=(0.74, 0.71, 0.64), dust=0.1, wrinkle=6.0)),
     "hair_brown":    ("plain", dict(color=(0.09, 0.05, 0.025), rough=0.45, dust=0.1)),
@@ -1054,7 +1067,30 @@ def _flint(name, color, alt, rough, sss=0.0, coat=0.0, speck=False):
     return mat
 
 
-_BUILDERS = {"painted": _painted, "metal": _metal, "plain": _plain, "wood": _wood, "timber": _timber,
+def _veil(name, color, strength, alpha):
+    """A see-through glowing skin (ghost wings): faint emission, mostly transparent."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    bsdf = g.finish((color[0] * 0.3, color[1] * 0.3, color[2] * 0.3, 1), 0.4, alpha=alpha)
+    bsdf.inputs["Emission Color"].default_value = (*color, 1)
+    bsdf.inputs["Emission Strength"].default_value = strength
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "BLENDED"
+    return mat
+
+
+def _bonegloss(name, color, vein, rough, metallic=0.0):
+    """Lacquered bone (level VII): warm ivory under a clear coat, faint marble-like veins."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    P = g.coords()
+    v = g.ramp(g.noise(P, 4, detail=6, rough=0.65, distortion=2.2), 0.47, 0.53)
+    col = g.mix(g.math("MULTIPLY", v, 0.55), rgb(color), rgb(vein))
+    g.finish(col, rough, metallic, height=g.noise(P, 90, detail=3), bump=0.08, bump_dist=0.001, coat=1.0)
+    return mat
+
+
+_BUILDERS = {"veil": _veil, "bonegloss": _bonegloss, "painted": _painted, "metal": _metal, "plain": _plain, "wood": _wood, "timber": _timber,
              "stone": _stone, "dirt": _dirt, "grass": _grass, "bore": _bore, "cloth": _cloth,
              "geotextile": _geotextile, "concrete": _concrete, "log": _log, "camo_net": _camo_net,
              "screen": _screen, "ember": _ember, "arc": _arc, "lamp": _lamp, "glass": _glass, "glow": _glow, "scales": _scales,
