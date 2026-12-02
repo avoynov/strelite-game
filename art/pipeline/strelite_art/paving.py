@@ -1,0 +1,402 @@
+"""Ground by HQ tier: paved fields and roads for the seamless ground tiles (render_ground.py --tier).
+
+  1 Поле            HQ 1-3   today's field and road tiles (not built here)
+  2 Укрепен лагер   HQ 4-5   drier trampled grass, gravel and old stones; a coarse gravel road
+  3 Царски път      HQ 6-7   dressed limestone paving with brick bands, worn, grass in the joints;
+                             a road of small setts
+  4 Мраморен двор   HQ 8-9   marble slabs in a checker framed by gilt bronze strips, lapis lozenges;
+                             a road of large polished marble flags
+  5 Земя на легендите HQ 10-11 dark basalt flags, gold veins, a faint violet glow in the joints,
+                             carved reliefs; a road of pale ash setts (light, so enemies read on it)
+
+Seamless tiles: the game's tile is a square of ground `metres` on a side, turned 45 deg to the
+world grid, so it repeats by (a, a) and (a, -a) with a = metres / sqrt(2). Everything here that
+has edges (flags, slabs, strips, stones, veins) repeats with period `a` along world X and Y, and
+its random tone and height come from its index modulo the period, so the two copies of the
+overlap that render_ground cross-fades are the same picture and the seam disappears. Soil and
+grass under the joints are not periodic; the cross-fade hides them as it does for the field.
+
+Irregular setts and flags are Voronoi cells (no direction), because the game cuts the road tile
+for any heading.
+"""
+import math
+import random
+
+import numpy as np
+
+TIER_HQ = {1: 1, 2: 4, 3: 6, 4: 8, 5: 10}       # first HQ level of each tier
+
+
+# -- geometry ------------------------------------------------------------------------------------
+def prism_mesh(name, polys, z0s, z1s, tilts=None):
+    """One mesh of many extruded convex polygons (plan polys, bottom z0, top z1, optional top tilt)."""
+    import bpy
+    verts, faces = [], []
+    for pi_, poly in enumerate(polys):
+        n = len(poly)
+        b = len(verts)
+        cx = sum(p[0] for p in poly) / n
+        cy = sum(p[1] for p in poly) / n
+        tx, ty = tilts[pi_] if tilts is not None else (0.0, 0.0)
+        for x, y in poly:
+            verts.append((x, y, z0s[pi_]))
+        for x, y in poly:
+            verts.append((x, y, z1s[pi_] + tx * (x - cx) + ty * (y - cy)))
+        faces.append(tuple(range(b + n - 1, b - 1, -1)))
+        faces.append(tuple(range(b + n, b + 2 * n)))
+        for i in range(n):
+            j = (i + 1) % n
+            faces.append((b + i, b + j, b + n + j, b + n + i))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    return me
+
+
+def clip(poly, a, b, c):
+    """Keep the part of a convex polygon where a*x + b*y <= c."""
+    out = []
+    n = len(poly)
+    for i in range(n):
+        p, q = poly[i], poly[(i + 1) % n]
+        fp, fq = a * p[0] + b * p[1] - c, a * q[0] + b * q[1] - c
+        if fp <= 0:
+            out.append(p)
+        if fp * fq < 0:
+            t = fp / (fp - fq)
+            out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+    return out
+
+
+def rect(cx, cy, w, h):
+    return [(cx - w / 2, cy - h / 2), (cx + w / 2, cy - h / 2), (cx + w / 2, cy + h / 2), (cx - w / 2, cy + h / 2)]
+
+
+def centre(poly):
+    return (sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly))
+
+
+def _cell_rnd(seed, key):
+    return random.Random(f"{seed}:{key}")
+
+
+def voronoi(inside, bounds, step, jitter, seed, joint, period=None):
+    """Irregular flags: Voronoi cells of a jittered grid, each shrunk by half the joint.
+
+    inside(x, y) picks the cells to keep (by centre); bounds = (x0, x1, y0, y1).
+    With a period the jitter repeats every `period` metres along X and Y (step is adjusted to
+    divide it). Returns [(poly, key)], key identifying the cell modulo the period."""
+    x0, x1, y0, y1 = bounds
+    if period:
+        N = max(1, round(period / step))
+        step = period / N
+    rnd = random.Random(seed)
+    jit = {}
+
+    def pt(i, j):
+        key = (i % N, j % N) if period else (i, j)
+        if key not in jit:
+            r = _cell_rnd(seed, key) if period else rnd
+            jit[key] = (r.uniform(-jitter, jitter), r.uniform(-jitter, jitter))
+        dx, dy = jit[key]
+        return (i + 0.5 + dx) * step, (j + 0.5 + dy) * step, key
+
+    i0, i1 = int(math.floor(x0 / step)) - 2, int(math.ceil(x1 / step)) + 2
+    j0, j1 = int(math.floor(y0 / step)) - 2, int(math.ceil(y1 / step)) + 2
+    pts = {(i, j): pt(i, j) for i in range(i0, i1 + 1) for j in range(j0, j1 + 1)}
+    cells = []
+    for (i, j), (px, py, key) in pts.items():
+        if not (x0 <= px <= x1 and y0 <= py <= y1) or not inside(px, py):
+            continue
+        poly = [(px - step * 2, py - step * 2), (px + step * 2, py - step * 2),
+                (px + step * 2, py + step * 2), (px - step * 2, py + step * 2)]
+        for di in (-2, -1, 0, 1, 2):
+            for dj in (-2, -1, 0, 1, 2):
+                q = pts.get((i + di, j + dj))
+                if q is None or (di == 0 and dj == 0):
+                    continue
+                a, b = q[0] - px, q[1] - py
+                L = math.hypot(a, b)
+                c = (a * (px + q[0]) / 2 + b * (py + q[1]) / 2) - joint / 2 * L
+                poly = clip(poly, a, b, c)
+                if len(poly) < 3:
+                    break
+        if len(poly) >= 3:
+            cells.append((poly, key))
+    return cells
+
+
+def add_flags(k, name, polys, mat, seed, keys=None, h=0.07, dh=0.012, tilt=0.012, bevel=0.012, base=-0.02,
+              sink=None):
+    """Extruded flags as one object. Height, tilt and tone of each flag come from its key (so a
+    periodic pattern stays periodic); without keys they follow the order of the list."""
+    import bpy
+    if not polys:
+        return None
+    seq = random.Random(seed)
+    rs = [(_cell_rnd(f"{seed}{name}", keys[i]) if keys is not None else seq) for i in range(len(polys))]
+    z1, tilts, tone = [], [], []
+    for i, r in enumerate(rs):
+        z1.append(h + r.uniform(-dh, dh) - (sink[i] if sink else 0.0))
+        tilts.append((r.uniform(-tilt, tilt), r.uniform(-tilt, tilt)))
+        tone.append(r.random())
+    me = prism_mesh(name, polys, [base] * len(polys), z1, tilts)
+    o = bpy.data.objects.new(name, me)
+    k._finish(o, mat, bevel=bevel)
+    o["flag_rnd"] = tone
+    o["flag_sizes"] = [2 * len(p) for p in polys]
+    return o
+
+
+def restamp_rnd(scene):
+    """Give every flag of a merged flag object its own random tone (stamp() writes one per object).
+    Call after materials_photoreal.stamp()."""
+    for o in scene.objects:
+        if o.type != "MESH" or "flag_rnd" not in o:
+            continue
+        att = o.data.attributes.get("rnd")
+        if att is None or att.domain != "POINT":
+            continue
+        vals = []
+        for r, s in zip(o["flag_rnd"], o["flag_sizes"]):
+            vals += [r] * s
+        if len(vals) == len(att.data):
+            att.data.foreach_set("value", vals)
+
+
+def _copies(bounds, period, margin):
+    """Offsets (ox, oy) of the period squares that reach into bounds."""
+    x0, x1, y0, y1 = bounds
+    return [(i * period, j * period)
+            for i in range(int(math.floor((x0 - margin) / period)), int(math.ceil((x1 + margin) / period)) + 1)
+            for j in range(int(math.floor((y0 - margin) / period)), int(math.ceil((y1 + margin) / period)) + 1)]
+
+
+def _even(period, size):
+    n = max(2, round(period / size))
+    return n + (n % 2)
+
+
+# -- tiers ---------------------------------------------------------------------------------------
+class Tier:
+    """Build the field or the road of a tier over the view.
+
+    view_m   side of the screen-aligned square of ground the camera sees (render_ground's
+             metres + overlap); flags are only made inside it (plus a margin)
+    period   repeat of the pattern along world X and Y (metres / sqrt 2 for a seamless tile;
+             None for a sketch)
+    inside   optional extra filter on flag centres (the sketch uses it to cut a road strip)
+    """
+
+    def __init__(self, tier, kind, view_m, period=None, inside=None, seed=5):
+        self.tier, self.kind, self.period, self.seed = tier, kind, period, seed
+        half = view_m / 2 + 1.5
+        r2 = math.sqrt(0.5)
+        extra = inside or (lambda x, y: True)
+        self.inside = lambda x, y: abs(x + y) * r2 <= half and abs(x - y) * r2 <= half and extra(x, y)
+        e = half * math.sqrt(2)
+        self.bounds = (-e, e, -e, e)
+        self.soil_size = 2 * e + 4.0
+
+    # soil under everything
+    def _field(self, grass, seed=31, stones=1.0, keep=None, grass_mul=1.0, patchiness=1.0):
+        from strelite_art.terrain import Field
+        t = Field(self.soil_size, seed=seed, grass=grass, patchiness=patchiness)
+        t.stone_count = int(t.stone_count * stones)
+        t.grass_count = int(t.grass_count * grass_mul)
+        if keep is not None:
+            ax = t.ax
+            t._keep = lambda j, i: keep(float(ax[i]), float(ax[j]))
+        return t
+
+    def _road(self, seed=47, stones=1.0):
+        from strelite_art.terrain import Road
+        t = Road(self.soil_size, seed=seed)
+        t.stone_count = int(t.stone_count * stones)
+        return t
+
+    def _vor(self, step, jitter, seed, joint):
+        return voronoi(self.inside, self.bounds, step, jitter, seed, joint, self.period)
+
+    def build(self, k, scene):
+        getattr(self, f"t{self.tier}_{self.kind}")(k, scene)
+
+    # 2 Укрепен лагер
+    def t2_field(self, k, scene):
+        self._field(0.28, stones=2.2).build(scene)
+        P = self.period or (self.bounds[1] - self.bounds[0])
+        base = random.Random(self.seed * 7 + 2)
+        stones = []
+        for n in range(int(P * P / 22)):
+            stones.append((base.uniform(0, P), base.uniform(0, P), base.uniform(0.35, 0.8),
+                           base.uniform(0.25, 0.5), base.uniform(0, math.pi)))
+        polys, keys = [], []
+        offs = _copies(self.bounds, P, 1.0) if self.period else [(self.bounds[0], self.bounds[2])]
+        for ox, oy in offs:
+            for n, (x, y, w, d, a) in enumerate(stones):
+                x, y = x + ox, y + oy
+                if not self.inside(x, y):
+                    continue
+                ca, sa = math.cos(a), math.sin(a)
+                polys.append([(x + ca * px - sa * py, y + sa * px + ca * py) for px, py in rect(0, 0, w, d)])
+                keys.append(n)
+        add_flags(k, "camp_stone", polys, "stone", 2, keys, h=0.16, dh=0.06, tilt=0.15, bevel=0.04, base=-0.05)
+
+    def t2_road(self, k, scene):
+        self._road(stones=1.8).build(scene)
+
+    # 3 Царски път
+    def t3_field(self, k, scene):
+        joint = 0.035
+        P = self.period or 48.0
+        r = random.Random(self.seed * 7 + 3)
+        hs = []                                        # one period of rows: heights sum to P
+        while sum(hs) < P:
+            hs.append(0.24 if len(hs) % 7 == 6 else r.choice((0.55, 0.6, 0.65)))
+        hs = [v * P / sum(hs) for v in hs]
+        rows = []
+        y = 0.0
+        for ri, hh in enumerate(hs):
+            band = ri % 7 == 6
+            ws = []
+            while sum(ws) < P:
+                ws.append(0.26 if band else r.uniform(0.7, 1.15))
+            ws = [v * P / sum(ws) for v in ws]
+            rows.append((y, hh, band, ws, r.uniform(0, 1.0)))
+            y += hh
+        lime, bricks, lkeys, bkeys, sink, holes = [], [], [], [], [], []
+        offs = _copies(self.bounds, P, 1.5)
+        for ox, oy in offs:
+            for ri, (y, hh, band, ws, shift) in enumerate(rows):
+                x = -shift
+                for si, w in enumerate(ws):
+                    key = (ri, si)
+                    p = rect(ox + x + w / 2, oy + y + hh / 2, w - joint, hh - joint)
+                    x += w
+                    c = centre(p)
+                    if not self.inside(*c):
+                        continue
+                    if band:
+                        bricks.append(p)
+                        bkeys.append(key)
+                        continue
+                    cr = _cell_rnd(f"{self.seed}t3", key)
+                    if cr.random() < 1 / 40:
+                        holes.append(c)
+                        continue
+                    lime.append(p)
+                    lkeys.append(key)
+                    sink.append(0.03 if cr.random() < 0.08 else 0.0)
+        add_flags(k, "paving_lime", lime, "gt_limestone", 3, lkeys, h=0.07, sink=sink, tilt=0.01)
+        add_flags(k, "paving_brick", bricks, "stone_red", 4, bkeys, h=0.065)
+        grid = {}
+        for c in holes:
+            grid.setdefault((int(math.floor(c[0])), int(math.floor(c[1]))), []).append(c)
+        gr = random.Random(self.seed + 33)
+
+        def keep(x, y):                                # grass only in the joints and the holes
+            gx, gy = int(math.floor(x)), int(math.floor(y))
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for c in grid.get((gx + dx, gy + dy), ()):
+                        if abs(x - c[0]) < 0.45 and abs(y - c[1]) < 0.3:
+                            return True
+            return gr.random() < 0.07
+        self._field(0.55, stones=0.2, keep=keep, grass_mul=0.5).build(scene)
+
+    def t3_road(self, k, scene):
+        self._road(stones=0.6).build(scene)
+        cells = self._vor(0.3, 0.38, 9, 0.03)
+        add_flags(k, "road_setts", [c for c, _ in cells], "stone_white", 9, [q for _, q in cells],
+                  h=0.08, dh=0.018, tilt=0.04, bevel=0.03)
+
+    # 4 Мраморен двор
+    def t4_field(self, k, scene):
+        joint = 0.012
+        P = self.period or 48.0
+        N = _even(P, 1.2)                              # slabs per period, even for the checker
+        s = P / N
+        M = 2 * s                                      # module framed by gilt bronze strips
+        x0, x1, y0, y1 = self.bounds
+        light, dark, lk, dk = [], [], [], []
+        for i in range(int(math.floor(x0 / s)) - 1, int(math.ceil(x1 / s)) + 2):
+            for j in range(int(math.floor(y0 / s)) - 1, int(math.ceil(y1 / s)) + 2):
+                cx, cy = (i + 0.5) * s, (j + 0.5) * s
+                if not self.inside(cx, cy):
+                    continue
+                key = (i % N, j % N)
+                if (i + j) % 2 == 0:
+                    light.append(rect(cx, cy, s - joint, s - joint))
+                    lk.append(key)
+                else:
+                    dark.append(rect(cx, cy, s - joint, s - joint))
+                    dk.append(key)
+        strips, studs, sk, tk = [], [], [], []
+        L = x1 - x0 + 4
+        NM = N // 2
+        for i in range(int(math.floor(x0 / M)) - 1, int(math.ceil(x1 / M)) + 2):
+            strips += [rect(i * M, 0, 0.09, L), rect(0, i * M, L, 0.09)]
+            sk += [("x", i % NM), ("y", i % NM)]
+            for j in range(int(math.floor(y0 / M)) - 1, int(math.ceil(y1 / M)) + 2):
+                cx, cy = i * M, j * M                  # lapis lozenge where the strips cross
+                if self.inside(cx, cy):
+                    d = 0.3
+                    studs.append([(cx - d, cy), (cx, cy - d), (cx + d, cy), (cx, cy + d)])
+                    tk.append((i % NM, j % NM))
+        add_flags(k, "marble", light, "gt_marble_grey", 41, lk, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
+        add_flags(k, "marble_green", dark, "gt_marble_green", 42, dk, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
+        add_flags(k, "marble_gold", strips, "gold_trim", 43, sk, h=0.074, dh=0.0, tilt=0.0, bevel=0.003)
+        add_flags(k, "marble_lapis", studs, "lapis", 44, tk, h=0.078, dh=0.0, tilt=0.0, bevel=0.005)
+        k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "iron_black", bevel=False)
+
+    def t4_road(self, k, scene):
+        cells = self._vor(0.85, 0.3, 11, 0.02)
+        add_flags(k, "road_marble", [c for c, _ in cells], "gt_marble_polished", 11, [q for _, q in cells],
+                  h=0.075, dh=0.006, tilt=0.004, bevel=0.01)
+        L = self.bounds[1] - self.bounds[0] + 4
+        k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "iron_black", bevel=False)
+
+    # 5 Земя на легендите
+    def t5_field(self, k, scene):
+        cells = self._vor(1.15, 0.36, 13, 0.05)
+        add_flags(k, "basalt", [c for c, _ in cells], "gt_basalt", 13, [q for _, q in cells],
+                  h=0.09, dh=0.015, tilt=0.008, bevel=0.02)
+        L = self.bounds[1] - self.bounds[0] + 4
+        k.box("joint_glow", (L, L, 0.03), (0, 0, 0.0), "gt_violet_joint", bevel=False)
+        P = self.period or (self.bounds[1] - self.bounds[0])
+        offs = _copies(self.bounds, P, 3.0) if self.period else [(self.bounds[0], self.bounds[2])]
+        r = random.Random(self.seed * 7 + 5)
+        veins = []                                     # gold veins running across the flags
+        for _ in range(int(P * P / 60)):
+            x, y = r.uniform(0, P), r.uniform(0, P)
+            a = r.uniform(0, math.pi)
+            pts = []
+            for t in range(9):
+                a += r.uniform(-0.5, 0.5)
+                x += math.cos(a) * 0.35
+                y += math.sin(a) * 0.35
+                pts.append((x, y))
+            veins.append(pts)
+        reliefs = [(r.uniform(0, P), r.uniform(0, P)) for _ in range(int(P * P / 260))]
+        for ox, oy in offs:
+            for pts in veins:
+                q = [(x + ox, y + oy, 0.1) for x, y in pts]
+                if all(self.inside(p[0], p[1]) for p in q):
+                    k.hose("gold_vein", q, 0.012, "gold_trim")
+            for x, y in reliefs:               # ancient reliefs: carved discs with a gold ring and runes
+                x, y = x + ox, y + oy
+                if not self.inside(x, y):
+                    continue
+                k.cylinder("relief", 0.7, 0.1, (x, y, 0.0), "gt_basalt", segs=32, bevel=0.01)
+                k.torus("relief_gold", 0.55, 0.02, (x, y, 0.1), "gold_trim", segs=32, tube_segs=4)
+                for i in range(8):
+                    ang = 2 * math.pi * i / 8
+                    k.box("relief_rune", (0.18, 0.04, 0.02), (x + 0.36 * math.cos(ang), y + 0.36 * math.sin(ang), 0.1),
+                          "gt_violet_rune", rot=(0, 0, ang), bevel=False)
+
+    def t5_road(self, k, scene):
+        cells = self._vor(0.42, 0.36, 15, 0.03)
+        add_flags(k, "road_ash", [c for c, _ in cells], "gt_ash_stone", 15, [q for _, q in cells],
+                  h=0.09, dh=0.012, tilt=0.02, bevel=0.025)
+        L = self.bounds[1] - self.bounds[0] + 4
+        k.box("joint_glow", (L, L, 0.03), (0, 0, 0.0), "gt_violet_joint", bevel=False)

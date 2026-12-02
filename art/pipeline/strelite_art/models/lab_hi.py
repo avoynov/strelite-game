@@ -21,6 +21,10 @@ PI = math.pi
 
 
 def build_level(k, root, rnd, level):
+    if level >= 10:                                   # levels 10-11 in lab_top.py
+        from . import lab_top
+        {10: lab_top.l10, 11: lab_top.l11}[level](k, root, rnd)
+        return
     {6: _l6, 7: _l7, 8: _l8, 9: _l9}[level](k, root, rnd)
 
 
@@ -668,7 +672,7 @@ def _l9(k, root, rnd):
     bigger and gilded); on its roof an open tholos round a lapis font; above it three glass spheres of
     elixir orbit a crystal, fed by violet magic from three glass-domed lantern turrets. The chimney is a
     tall marble flue tower at the back-left. Gilded apparatus stands on the podium terrace."""
-    from .bees import _magic
+    from .hq_top import magic_link, tag
     x0, x1, y0, y1 = -3.1, 3.0, -2.8, 2.8
     P = 0.9
     # podium with a lapis frieze, gold bands and a stair
@@ -752,8 +756,8 @@ def _l9(k, root, rnd):
         _ball(k, root, s, 0.45, "glass_clear", subdiv=3)
         _ball(k, root, s - Vector((0, 0, 0.08)), 0.36, liq, subdiv=3)
         k.torus("sphere_band", 0.46, 0.03, s, "gold_trim", rot=(PI / 2, 0, a), parent=root, segs=32, tube_segs=4)
-        _magic(k, root, tz + Vector((0.6 * math.cos(a), 0.6 * math.sin(a), 0.7)), s - Vector((0, 0, 0.45)),
-               "magic_violet", seed=60 + i, turns=1.2)
+        magic_link(k, root, tz + Vector((0.6 * math.cos(a), 0.6 * math.sin(a), 0.7)), s - Vector((0, 0, 0.45)),
+                   seed=60 + i, turns=1.2, group=f"l9s{i}")
         spheres.append(s)
     _octa(k, root, hub + Vector((0, 0, 0.15)), 0.38, 0.65, "crystal_violet", rot=(0, 0, 0.3))
     for i in range(14):
@@ -780,9 +784,9 @@ def _l9(k, root, rnd):
         _ball(k, root, dz + Vector((0, 0, 0.2)), 0.16, ("bee_amber", "bee_blue", "bee_violet")[j], subdiv=2)
         k.cylinder("turret_finial", 0.04, 0.3, dz + Vector((0, 0, 0.53)), "gold_trim", segs=8, parent=root)
         tip = dz + Vector((0, 0, 0.9))
-        _ball(k, root, tip, 0.06, "magic_violet", subdiv=1)
-        _magic(k, root, tip, spheres[j] + (tip - spheres[j]).normalized() * 0.45, "magic_violet", seed=80 + j,
-               turns=1.0)
+        tag(_ball(k, root, tip, 0.06, "magic_violet", subdiv=1), f"l9t{j}")
+        magic_link(k, root, tip, spheres[j] + (tip - spheres[j]).normalized() * 0.45, seed=80 + j, turns=1.0,
+                   group=f"l9t{j}")
     # the chimney: a tall marble flue tower at the back-left with an athanor at its foot
     fc = Vector((x0 + 0.65, y1 - 0.65, P))
     k.box("flue_base", (1.2, 1.2, 1.4), fc + Vector((0, 0, 0.7)), "stone_white", parent=root, bevel=0.03)

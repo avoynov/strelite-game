@@ -26,10 +26,10 @@ from ..geo import Kit
 from . import building as bd
 from . import defender
 
-LEVELS = (1, 2, 3, 4, 5, 6, 7, 8, 9)            # 6-9 in lab_hi.py
+LEVELS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)    # 6-9 in lab_hi.py, 10-11 in lab_top.py
 TILES = 2
 FOOTPRINT_M = 4.0
-SPRITE_WH_M = (15.0, 19.0)
+SPRITE_WH_M = (15.0, 21.0)
 ANCHOR_FROM_BOTTOM_M = 4.6
 NAMES = {"bg": "Лаборатория", "en": "Laboratory"}
 
@@ -41,6 +41,8 @@ def build(style, level=1):
     rnd = bd.rnd_for(500 + level)
     if level >= 6:
         from . import lab_hi
+        from .hq_top import apply_tone
+        apply_tone(k, level)
         lab_hi.build_level(k, root, rnd, level)
     else:
         {1: _l1, 2: _l2, 3: _l3, 4: _l4, 5: _l5}[level](k, root, rnd)
