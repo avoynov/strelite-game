@@ -57,6 +57,8 @@ def build_horo(k, level, s):
         _gaida(k, root, sc, lift)
     _rings(k, root, level, s, lift, sc, top)
     _fliers(k, root, level, s, sc, lift)
+    if level == 7:
+        set_horo(0.0)                             # the still = the idle clip's rest frame (the overlays sit on it)
     for o in list(k.collection.objects):          # loose parts (tubes, boxes) ride on the root
         if o.parent is None and o is not root:
             o.parent = root
@@ -225,16 +227,26 @@ def _links(k, root, level, people, lift, sc):
     return new
 
 
-# pravo horo, the counts of one figure (6 counts, it travels to the right): R steps right, L crosses in
-# front, R steps right, L lifts, L steps back left, R lifts. Positions along the ring in units of one
-# figure's travel, at the end of each count: (left foot, right foot, body, left foot in front).
-PRAVO = [(-0.21, 0.64, 0.21, 0.0), (0.5, 0.64, 0.57, 0.14), (0.5, 1.21, 0.86, 0.14), (0.5, 1.21, 0.89, 0.14),
-         (0.79, 1.21, 0.97, 0.0), (0.79, 1.21, 1.0, 0.0)]
-PRAVO0 = (-0.21, 0.21, 0.0, 0.0)
-LIFTS = {3: "L", 5: "R"}                          # counts where a foot only lifts
-FIGURES = 3                                       # figures per loop: 3 figures carry each dancer to the next
+# pravo horo (user 2026-12-02: the steps exactly as it is danced). One figure = 3 measures of 2/4, 6 counts,
+# facing the centre, travelling right (to the dancer's right), knees soft and bending on every step:
+#   1 R steps right (a little forward)   2 L crosses in front of R   3 R steps right
+#   4 L lifts (knee up, foot by the R shin)   5 L steps back to the left   6 R lifts and settles by L
+# Net: one small step right per figure; the line drifts in toward the centre on 1-4 and back out on 5-6.
+# Feet and body at the end of each count: (L along, L in, R along, R in, body along, body in); "along" in
+# units of one figure's travel, "in" in metres toward the centre.
+PRAVO = [(-0.2, 0.0, 0.8, 0.04, 0.4, 0.02),
+         (0.72, 0.14, 0.8, 0.04, 0.7, 0.05),
+         (0.72, 0.14, 1.4, 0.06, 1.05, 0.06),
+         (1.22, 0.1, 1.4, 0.06, 1.12, 0.06),
+         (0.8, -0.04, 1.4, 0.06, 0.98, 0.0),
+         (0.8, 0.0, 1.2, 0.0, 1.0, 0.0)]
+PRAVO0 = (-0.2, 0.0, 0.2, 0.0, 0.0, 0.0)
+LIFTS = {3: ("L", 0.2), 5: ("R", 0.15)}            # counts where a foot lifts high (knee up)
+STANCE = {"L": (0.07, 0.0, 0.0), "R": (-0.07, 0.0, 0.0)}   # feet close together (from the rest stance)
+STEP_H = 0.05                                    # a step glides low
+FIGURES = 3                                      # figures per loop: 3 figures carry each dancer to the next
 HORO_FPS = 10
-HORO_S = 6.0                                      # 3 figures of 2 s
+HORO_S = 6.0                                     # 3 figures of 2 s
 
 
 def _ease(x):
@@ -243,24 +255,24 @@ def _ease(x):
 
 
 def _pravo(u):
-    """(left, right, body, front, lift L, lift R, bob) at phase u of one figure, in figure units."""
+    """Feet, body, foot heights and knee dip at phase u of one figure: (Lx, Ly, Rx, Ry, bx, by, hL, hR, bob)."""
     c = min(5, int(u * 6))
     w = u * 6 - c
     prev = PRAVO0 if c == 0 else PRAVO[c - 1]
     cur = PRAVO[c]
     e = _ease(w)
-    L = prev[0] + (cur[0] - prev[0]) * e
-    R = prev[1] + (cur[1] - prev[1]) * e
-    body = prev[2] + (cur[2] - prev[2]) * _ease(w * 0.8 + 0.1)
-    front = prev[3] + (cur[3] - prev[3]) * e
-    arc = math.sin(math.pi * min(1.0, w * 1.15))
-    lL = lR = 0.0
-    if cur[0] != prev[0] or LIFTS.get(c) == "L":
-        lL = (0.09 if LIFTS.get(c) != "L" else 0.16) * arc
-    if cur[1] != prev[1] or LIFTS.get(c) == "R":
-        lR = (0.09 if LIFTS.get(c) != "R" else 0.16) * arc
-    bob = -0.025 * math.sin(math.pi * w)
-    return L, R, body, front, lL, lR, bob
+    eb = e
+    v = [prev[j] + (cur[j] - prev[j]) * (e if j < 4 else eb) for j in range(6)]
+    arc = math.sin(math.pi * min(1.0, w * 1.1))
+    h = {"L": 0.0, "R": 0.0}
+    for sd, j in (("L", 0), ("R", 2)):
+        if abs(cur[j] - prev[j]) + abs(cur[j + 1] - prev[j + 1]) > 1e-6:
+            h[sd] = STEP_H * arc
+    if c in LIFTS:
+        sd, hh = LIFTS[c]
+        h[sd] = hh * arc
+    bob = -0.035 * math.sin(math.pi * w)          # the knees give on every count
+    return (*v, h["L"], h["R"], bob)
 
 
 def set_horo(t):
@@ -276,26 +288,28 @@ def set_horo(t):
     t = t % 1.0
     fig = min(FIGURES - 1, int(t * FIGURES))
     u = t * FIGURES - fig
-    Lf, Rf, body, front, lL, lR, bob = _pravo(u)
+    Lx, Ly, Rx, Ry, bx, by, hL, hR, bob = _pravo(u)
     base = fig * unit
+    r = R - by
     for p in people:
-        a = p.a0 + (base + body * unit) / R
-        p.e.location = Vector((R * math.cos(a), R * math.sin(a), 0.12 + bob))
+        a = p.a0 + (base + bx * unit) / R
+        p.e.location = Vector((r * math.cos(a), r * math.sin(a), 0.12 + bob))
         p.e.rotation_euler = (0, 0, a + math.pi + 0.25 - math.pi / 2)
         Bn = p.rig.pose.bones
-        for sd, x, y, z in (("L", (Lf - body - PRAVO0[0]) * unit, front, lL),
-                            ("R", (Rf - body - PRAVO0[1]) * unit, 0.0, lR)):
+        for sd, x, y, z in (("L", (Lx - bx - PRAVO0[0]) * unit, Ly - by, hL),
+                            ("R", (Rx - bx - PRAVO0[2]) * unit, Ry - by, hR)):
             pb = Bn[f"foot_ik.{sd}"]
             Mr = pb.bone.matrix_local.to_3x3()
-            b0 = Vector(B.HORO["shoulder"]["feet"].get(sd, (0.0, 0.0, 0.0)))   # the still's stance
-            pb.location = Mr.inverted() @ p.to_arm(b0 + Vector((x, y, z)))
+            b0 = Vector(STANCE[sd])
+            pb.location = Mr.inverted() @ p.to_arm(b0 + Vector((x, y, z - bob)))
             pb.rotation_mode = "QUATERNION"
-            pb.rotation_quaternion = mh._q_local(pb, mh.Matrix.Rotation(2.5 * z, 3, "X")) if z > 0.02 else \
+            pb.rotation_quaternion = mh._q_local(pb, mh.Matrix.Rotation(2.0 * z, 3, "X")) if z > 0.03 else \
                 mh._q_local(pb, mh.Matrix.Identity(3))
     _join_hands(people)
     # the joined hands move rigidly round the ring (every dancer takes the same steps), so the magic
-    # turns with them instead of being rebuilt each frame (that cost minutes a frame)
-    H["grp"].rotation_euler = (0, 0, (base + body * unit) / R)
+    # turns (and draws in) with them instead of being rebuilt each frame
+    H["grp"].rotation_euler = (0, 0, (base + bx * unit) / R)
+    H["grp"].scale = (r / R, r / R, 1.0)
     H["grp"].location = (0, 0, bob)
 
 

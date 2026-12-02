@@ -665,6 +665,8 @@ def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None, fold_seed=None
             faces.append((a0, a1, a1 + nseg, a0 + nseg))
     sk = k.mesh(f"maiden{seed}_skirt", verts, faces)
     k._finish(sk, m["linen"], smooth=True, bevel=False, parent=p.g, outline=False)
+    if hem:                                                    # the skirt moves with her legs as she steps
+        p.skin_near(sk, k=12)
     # hair: a close cap over the scalp, gathered into a knot at the back
     eye = p.body.J("l-eye")
     head = dom == "DEF-spine.006"
