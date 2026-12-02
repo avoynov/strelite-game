@@ -216,10 +216,12 @@ def _links(k, root, level, people, lift, sc):
         end = d * r_end + Vector((0, 0, B._under_z(r_end, lift, sc) - 0.03))
         B._magic(k, root, lo, end, "magic_violet", seed=(7 * i + level if level == 6 else 7), turns=1.4)   # 7 all alike: seamless loop
     new = [o for o in bpy.data.objects if o not in before]
+    grp = k.empty("horolinks", (0, 0, 0), parent=root)   # set_horo turns the whole set with the ring
     for o in new:
-        if o.parent is None:
-            o.parent = root
-        o.name = "horolink_" + o.name                # found again by name (stamp swaps curves for meshes)
+        if o.parent in (None, root):
+            o.parent = grp
+        o.name = "horolink_" + o.name
+    HORO["grp"] = grp
     return new
 
 
@@ -263,7 +265,7 @@ def _pravo(u):
 
 def set_horo(t):
     """Pose the level-7 horo at loop phase t (0..1): three pravo figures that carry each dancer exactly to
-    the next one's place, so the loop closes on the still. Kerchiefs and magic are rebuilt."""
+    the next one's place, so the loop closes on the still. Hands rejoin; the magic turns with the ring."""
     from .. import mhuman as mh
     H = HORO
     if not H or H["level"] != 7:
@@ -291,10 +293,10 @@ def set_horo(t):
             pb.rotation_quaternion = mh._q_local(pb, mh.Matrix.Rotation(2.5 * z, 3, "X")) if z > 0.02 else \
                 mh._q_local(pb, mh.Matrix.Identity(3))
     _join_hands(people)
-    for o in [o for o in bpy.data.objects if o.name.startswith("horolink_")]:
-        bpy.data.objects.remove(o, do_unlink=True)
-    H["links"] = _links(H["k"], H["root"], 7, people, H["lift"], H["sc"])
-    _stamp(H["links"])
+    # the joined hands move rigidly round the ring (every dancer takes the same steps), so the magic
+    # turns with them instead of being rebuilt each frame (that cost minutes a frame)
+    H["grp"].rotation_euler = (0, 0, (base + body * unit) / R)
+    H["grp"].location = (0, 0, bob)
 
 
 def _stamp(objs):
