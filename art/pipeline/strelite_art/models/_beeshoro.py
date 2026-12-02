@@ -6,11 +6,11 @@ violet magic lifts the phiale and holds it in the air (user 16:50).
 6  the horo: a bigger phiale, its swell rounder and higher (no point), white porcelain with violet bees
    in black sockets, a black rim, silver bands; it floats over a black dance floor (white and violet
    inlays) on a column of violet light, inside level 5's armillary rings of bees. Round it
-   eleven silver dancers (real women, MakeHuman + Rigify) dance a whole horo, joined by silver
-   kerchiefs (horo s karpi); a ribbon of violet magic rises from every pair of joined hands to the
+   nineteen silver dancers (real women, MakeHuman + Rigify) dance a whole horo hand in hand, skirts
+   to mid-calf, bare feet (user 2026-12-02); a ribbon of violet magic rises from every pair of joined hands to the
    phiale's belly. New: a big tapan; each beat lifts the next bees (faster feed): a silver rod runs
    from its stand to the light column's stone. Herb wreaths with silver flowers.
-7  the horo of twelve real maidens in violet linen with gold girdles and white kerchiefs, dancing the
+7  the horo of twenty real maidens in violet linen with gold girdles, hand in hand, dancing the
    pravo horo (idle clip: set_horo); gold bands and rings, and as at 5 a small upturned phiale floats
    on top with a helix of bees; a ring of violet flowers grows round the floor. New: a gaida of white
    goatskin, its bag full of violet magic that streams into the phiale (stronger charge).
@@ -25,8 +25,10 @@ from .. import materials_photoreal as mp
 from . import bees as B
 from .trebuchet import _ball
 
-R_HORO = {6: 3.75, 7: 4.0}
-N_HORO = {6: 11, 7: 12}
+R_HORO = {6: 3.3, 7: 3.5}           # a tight ring: neighbours hold hands (user 2026-12-02)
+N_HORO = {6: 19, 7: 20}
+HOLD = 0.58              # joined hands at this fraction of the dancers' height (V hold, arms down and out)
+HEM = 0.14               # skirts end at mid-calf: shins and bare feet show
 SC = {6: 1.1, 7: 1.18}
 LIFT = {6: 2.2, 7: 2.4}
 HORO = {}                 # the live horo (people, links) for set_horo
@@ -145,7 +147,7 @@ def _rings(k, root, level, s, lift, sc, top):
 # -- the horo ----------------------------------------------------------------------------------------------
 def _horo(k, root, level, s, lift, sc):
     """The dancers in a ring facing in, turned a little along the ring (the horo moves to the right),
-    holding kerchiefs between them; a ribbon of violet magic rises from each kerchief to the phiale."""
+    hand in hand (user 2026-12-02); a ribbon of violet magic rises from each pair of joined hands."""
     n, R = N_HORO[level], R_HORO[level]
     if level == 6:
         mats = dict(skin="silver", linen="silver_satin", gold="gold_trim", hair="silver", eye="silver")
@@ -160,37 +162,59 @@ def _horo(k, root, level, s, lift, sc):
             c.z += 0.0 if i % 2 else 0.06
         hh = h + (0.03 * ((i * 5) % 3 - 1) if level == 6 else 0.0)   # 7 all alike: the loop hands one to the next
         p = B._maiden(k, root, c, a + math.pi + 0.25, "shoulder", seed=i, mats=mats, h=hh,
-                      fold_seed=(None if level == 6 else 1))
+                      fold_seed=(None if level == 6 else 1), hem=HEM)
         p.a0 = a
+        p.h = hh
         people.append(p)
     HORO.clear()
     HORO.update(k=k, root=root, level=level, people=people, lift=lift, sc=sc, links=[])
+    _join_hands(people)
     HORO["links"] = _links(k, root, level, people, lift, sc)
 
 
-def _links(k, root, level, people, lift, sc):
-    """Kerchiefs between the dancers' hands and the magic ribbons; returns the new objects."""
-    before = set(bpy.data.objects)
+def _join_hands(people):
+    """Each dancer holds her neighbours by the hand (V hold): the hand nearer the neighbour reaches to a
+    point between them, a little in front, and the two hands close round each other. Returns those points."""
+    bpy.context.view_layer.update()
     n = len(people)
-    cloth = "silver_satin" if level == 6 else "linen_white"
-    for i in range(n):                            # each dancer's left hand to the next one's right
-        a = people[i].hands[0]
-        b = people[(i + 1) % n].hands[1]
-        if (a - b).length > 2.4:
-            a, b = people[i].hands[1], people[(i + 1) % n].hands[0]
-        mid = (a + b) / 2 - Vector((0, 0, 0.28))
-        pts = [a + (mid - a) * t * 2 if t <= 0.5 else mid + (b - mid) * (t - 0.5) * 2 for t in
-               [j / 10 for j in range(11)]]
-        pts = [q - Vector((0, 0, 0.08 * math.sin(math.pi * j / 10))) for j, q in enumerate(pts)]
-        k.hose("kerchief", [tuple(q) for q in pts], 0.03, cloth, parent=root)
-        for q in (a, b):                          # the kerchief's corners hanging from the hands
-            k.tube("kerchief_end", q, q + Vector((0, 0, -0.22)), 0.045, cloth, radius_end=0.004, parent=root,
-                   segs=4, bevel=False)
-        lo = pts[5]                               # magic rises from the kerchief's low point to the belly
+
+    def shoulder(p, sd):
+        return p.rig.matrix_world @ p.rig.pose.bones[f"DEF-upper_arm.{sd}"].head
+    holds = []
+    for i in range(n):
+        a, b = people[i], people[(i + 1) % n]
+        ca, cb = a.e.matrix_world.translation, b.e.matrix_world.translation
+        sa = min("LR", key=lambda sd: (shoulder(a, sd) - cb).length)
+        sb = min("LR", key=lambda sd: (shoulder(b, sd) - ca).length)
+        mid = (ca + cb) / 2
+        inward = -Vector((mid.x, mid.y, 0)).normalized()
+        m = Vector((mid.x, mid.y, mid.z + HOLD * (a.h + b.h) / 2)) + inward * 0.1
+        u = Vector((cb.x - ca.x, cb.y - ca.y, 0)).normalized()
+        for p, sd, sg in ((a, sa, -1), (b, sb, 1)):
+            pt = m + u * sg * 0.03
+            fy = (pt - shoulder(p, sd)).normalized()     # fingers carry on along the arm, round the other hand
+            Mi = p.rig.matrix_world.inverted()
+            R3 = Mi.to_3x3()
+            B._set_hand(p, sd, Mi @ pt, R3 @ fy, R3 @ (inward + Vector((0, 0, 0.3))), curl=0.95)
+        holds.append(m)
+    bpy.context.view_layer.update()
+    for p in people:
+        p.hands = [p.rig.matrix_world @ ((p.rig.pose.bones[f"DEF-hand.{sd}"].head +
+                                          p.rig.pose.bones[f"DEF-hand.{sd}"].tail) * 0.5) for sd in ("L", "R")]
+    HORO["holds"] = holds
+    return holds
+
+
+def _links(k, root, level, people, lift, sc):
+    """The violet magic rising from every pair of joined hands to the phiale's belly (every pair, so the
+    loop that carries each dancer to the next place closes); returns the new objects."""
+    before = set(bpy.data.objects)
+    holds = HORO.get("holds") or _join_hands(people)
+    for i, lo in enumerate(holds):
         r_end = 2.1
         d = Vector((lo.x, lo.y, 0)).normalized()
         end = d * r_end + Vector((0, 0, B._under_z(r_end, lift, sc) - 0.03))
-        B._magic(k, root, lo, end, "magic_violet", seed=7 * i + level, turns=1.4)
+        B._magic(k, root, lo, end, "magic_violet", seed=(7 * i + level if level == 6 else 7), turns=1.4)   # 7 all alike: seamless loop
     new = [o for o in bpy.data.objects if o not in before]
     for o in new:
         if o.parent is None:
@@ -266,13 +290,7 @@ def set_horo(t):
             pb.rotation_mode = "QUATERNION"
             pb.rotation_quaternion = mh._q_local(pb, mh.Matrix.Rotation(2.5 * z, 3, "X")) if z > 0.02 else \
                 mh._q_local(pb, mh.Matrix.Identity(3))
-    bpy.context.view_layer.update()
-    for p in people:
-        hands = []
-        for sd in ("L", "R"):
-            pb = p.rig.pose.bones[f"DEF-hand.{sd}"]
-            hands.append(p.rig.matrix_world @ ((pb.head + pb.tail) * 0.5))
-        p.hands = hands
+    _join_hands(people)
     for o in [o for o in bpy.data.objects if o.name.startswith("horolink_")]:
         bpy.data.objects.remove(o, do_unlink=True)
     H["links"] = _links(H["k"], H["root"], 7, people, H["lift"], H["sc"])

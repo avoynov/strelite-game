@@ -604,10 +604,11 @@ def _set_hand(p, sd, pt, fy, fz, curl=0.25):
             fb.rotation_quaternion = mh._q_local(fb, Matrix.Rotation(curl * (1 + 0.3 * j), 3, fb.bone.x_axis))
 
 
-def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None, fold_seed=None):
+def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None, fold_seed=None, hem=None):
     """A young woman in a long white linen chiton with a gold girdle, hair up in a knot, dancing
     the horo at c (her front turned to `yaw`), in one of the HORO holds and steps. She does not
-    touch the phiale: her magic holds it up (see _magic)."""
+    touch the phiale: her magic holds it up (see _magic). hem (a fraction of her height): the skirt ends
+    at mid-calf and her shins and bare feet show (the horo of 6-7, user 2026-12-02); None = to the ground."""
     import numpy as np
     from .. import mhuman as mh
     e = k.empty("maiden", c, parent=root)
@@ -629,6 +630,9 @@ def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None, fold_seed=None
     p.shell("girdle", belt, m["gold"], 0.016, iters=2, cover=False)
     # the skirt: a long gathered linen cone from the waist to the ground, its folds deepening at the hem
     legs = (z < waist + 0.02) & ~np.isin(dom, ["DEF-foot.L", "DEF-foot.R", "DEF-toe.L", "DEF-toe.R"])
+    if hem:                                                    # knees, shins and ankles stay: the feet join the legs
+        legs &= z > 0.42 * h
+    hem_z = (hem or 0.0) * h
     p.covered |= legs
     arm = np.array([any(t in n for t in ("arm", "hand", "f_", "thumb", "palm", "shoulder")) for n in dom])
 
@@ -641,13 +645,14 @@ def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None, fold_seed=None
     verts, faces = [], []
     for j in range(rows + 1):
         t = j / rows                                           # 0 at the waist, 1 at the hem
-        zz = (waist + 0.01) * (1 - t)
+        zz = hem_z + (waist + 0.01 - hem_z) * (1 - t)
         if t < 0.14:                                           # waist -> hips, close to the body
             u = t / 0.14
             sx, sy, yc = wx + (hx - wx) * u + 0.012, wy + (hy - wy) * u + 0.012, cy + (hcy - cy) * u
         else:                                                  # hips -> hem, falling a little wider
             u = (t - 0.14) / 0.86
-            sx, sy, yc = (hx + 0.015) * (1 + 0.32 * u ** 1.3), (hy + 0.015) * (1 + 0.5 * u ** 1.3), hcy
+            fx, fy = (0.62, 0.75) if hem else (0.32, 0.5)      # a mid-calf skirt flares wider: room for the steps
+            sx, sy, yc = (hx + 0.015) * (1 + fx * u ** 1.3), (hy + 0.015) * (1 + fy * u ** 1.3), hcy
         fold = 0.003 + 0.022 * t ** 1.3
         for i in range(nseg):
             a = 2 * math.pi * i / nseg
