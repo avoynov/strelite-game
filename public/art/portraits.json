@@ -90,6 +90,40 @@
       272.0,
       272.0
      ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/howitzer_L6.webp",
+     "cell": [
+      580,
+      389
+     ],
+     "cols": 4,
+     "size": [
+      2320,
+      3112
+     ],
+     "anchor": [
+      290.0,
+      293.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/howitzer_L7.webp",
+     "cell": [
+      612,
+      412
+     ],
+     "cols": 4,
+     "size": [
+      2448,
+      3296
+     ],
+     "anchor": [
+      306.0,
+      311.0
+     ]
     }
    ]
   },
@@ -178,6 +212,40 @@
      "anchor": [
       179.0,
       156.0
+     ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/zis3_L6.webp",
+     "cell": [
+      394,
+      239
+     ],
+     "cols": 4,
+     "size": [
+      1576,
+      1912
+     ],
+     "anchor": [
+      197.0,
+      176.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/zis3_L7.webp",
+     "cell": [
+      422,
+      259
+     ],
+     "cols": 4,
+     "size": [
+      1688,
+      2072
+     ],
+     "anchor": [
+      211.0,
+      190.0
      ]
     }
    ]
@@ -268,6 +336,40 @@
       102.0,
       129.0
      ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/crossbow_L6.webp",
+     "cell": [
+      266,
+      155
+     ],
+     "cols": 4,
+     "size": [
+      1064,
+      1240
+     ],
+     "anchor": [
+      133.0,
+      137.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/crossbow_L7.webp",
+     "cell": [
+      298,
+      172
+     ],
+     "cols": 4,
+     "size": [
+      1192,
+      1376
+     ],
+     "anchor": [
+      149.0,
+      147.0
+     ]
     }
    ]
   },
@@ -356,6 +458,40 @@
      "anchor": [
       117.0,
       125.0
+     ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/greekfire_L6.webp",
+     "cell": [
+      172,
+      149
+     ],
+     "cols": 4,
+     "size": [
+      688,
+      1192
+     ],
+     "anchor": [
+      86.0,
+      119.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/greekfire_L7.webp",
+     "cell": [
+      176,
+      148
+     ],
+     "cols": 4,
+     "size": [
+      704,
+      1184
+     ],
+     "anchor": [
+      88.0,
+      120.0
      ]
     }
    ]
@@ -446,6 +582,40 @@
       235.0,
       199.0
      ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/railgun_L6.webp",
+     "cell": [
+      484,
+      278
+     ],
+     "cols": 4,
+     "size": [
+      1936,
+      2224
+     ],
+     "anchor": [
+      242.0,
+      184.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/railgun_L7.webp",
+     "cell": [
+      484,
+      278
+     ],
+     "cols": 4,
+     "size": [
+      1936,
+      2224
+     ],
+     "anchor": [
+      242.0,
+      184.0
+     ]
     }
    ]
   },
@@ -534,6 +704,40 @@
      "anchor": [
       145.0,
       175.0
+     ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/scorpion_L6.webp",
+     "cell": [
+      290,
+      266
+     ],
+     "cols": 4,
+     "size": [
+      1160,
+      2128
+     ],
+     "anchor": [
+      145.0,
+      196.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/scorpion_L7.webp",
+     "cell": [
+      290,
+      266
+     ],
+     "cols": 4,
+     "size": [
+      1160,
+      2128
+     ],
+     "anchor": [
+      145.0,
+      196.0
      ]
     }
    ]
@@ -624,6 +828,40 @@
       186.0,
       239.0
      ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/trebuchet_L6.webp",
+     "cell": [
+      372,
+      332
+     ],
+     "cols": 4,
+     "size": [
+      1488,
+      2656
+     ],
+     "anchor": [
+      186.0,
+      239.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/trebuchet_L7.webp",
+     "cell": [
+      372,
+      338
+     ],
+     "cols": 4,
+     "size": [
+      1488,
+      2704
+     ],
+     "anchor": [
+      186.0,
+      245.0
+     ]
     }
    ]
   },
@@ -700,6 +938,40 @@
     {
      "level": 5,
      "image": "portraits/zadnoper_L5.webp",
+     "cell": [
+      314,
+      315
+     ],
+     "cols": 4,
+     "size": [
+      1256,
+      2520
+     ],
+     "anchor": [
+      157.0,
+      210.0
+     ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/zadnoper_L6.webp",
+     "cell": [
+      314,
+      315
+     ],
+     "cols": 4,
+     "size": [
+      1256,
+      2520
+     ],
+     "anchor": [
+      157.0,
+      210.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/zadnoper_L7.webp",
      "cell": [
       314,
       315
@@ -802,6 +1074,40 @@
       62.0,
       138.0
      ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/flasher_L6.webp",
+     "cell": [
+      171,
+      168
+     ],
+     "cols": 4,
+     "size": [
+      684,
+      1344
+     ],
+     "anchor": [
+      86.0,
+      155.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/flasher_L7.webp",
+     "cell": [
+      194,
+      179
+     ],
+     "cols": 4,
+     "size": [
+      776,
+      1432
+     ],
+     "anchor": [
+      97.0,
+      159.0
+     ]
     }
    ]
   },
@@ -889,6 +1195,40 @@
      ],
      "anchor": [
       72.0,
+      264.0
+     ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/glass_L6.webp",
+     "cell": [
+      214,
+      289
+     ],
+     "cols": 4,
+     "size": [
+      856,
+      2312
+     ],
+     "anchor": [
+      107.0,
+      264.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/glass_L7.webp",
+     "cell": [
+      230,
+      292
+     ],
+     "cols": 4,
+     "size": [
+      920,
+      2336
+     ],
+     "anchor": [
+      115.0,
       264.0
      ]
     }
@@ -980,6 +1320,40 @@
       60.0,
       179.0
      ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/ricochet_L6.webp",
+     "cell": [
+      296,
+      211
+     ],
+     "cols": 4,
+     "size": [
+      1184,
+      1688
+     ],
+     "anchor": [
+      148.0,
+      141.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/ricochet_L7.webp",
+     "cell": [
+      356,
+      253
+     ],
+     "cols": 4,
+     "size": [
+      1424,
+      2024
+     ],
+     "anchor": [
+      178.0,
+      167.0
+     ]
     }
    ]
   },
@@ -1068,6 +1442,40 @@
      "anchor": [
       67.0,
       112.0
+     ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/rockets_L6.webp",
+     "cell": [
+      228,
+      132
+     ],
+     "cols": 4,
+     "size": [
+      912,
+      1056
+     ],
+     "anchor": [
+      114.0,
+      134.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/rockets_L7.webp",
+     "cell": [
+      228,
+      136
+     ],
+     "cols": 4,
+     "size": [
+      912,
+      1088
+     ],
+     "anchor": [
+      114.0,
+      134.0
      ]
     }
    ]
@@ -1158,6 +1566,40 @@
       59.0,
       89.0
      ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/tarkan_L6.webp",
+     "cell": [
+      244,
+      206
+     ],
+     "cols": 4,
+     "size": [
+      976,
+      1648
+     ],
+     "anchor": [
+      122.0,
+      198.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/tarkan_L7.webp",
+     "cell": [
+      244,
+      206
+     ],
+     "cols": 4,
+     "size": [
+      976,
+      1648
+     ],
+     "anchor": [
+      122.0,
+      198.0
+     ]
     }
    ]
   },
@@ -1246,6 +1688,40 @@
      "anchor": [
       137.0,
       251.0
+     ]
+    },
+    {
+     "level": 6,
+     "image": "portraits/bees_L6.webp",
+     "cell": [
+      478,
+      416
+     ],
+     "cols": 4,
+     "size": [
+      1912,
+      3328
+     ],
+     "anchor": [
+      226.0,
+      295.0
+     ]
+    },
+    {
+     "level": 7,
+     "image": "portraits/bees_L7.webp",
+     "cell": [
+      482,
+      463
+     ],
+     "cols": 4,
+     "size": [
+      1928,
+      3704
+     ],
+     "anchor": [
+      226.0,
+      342.0
      ]
     }
    ]

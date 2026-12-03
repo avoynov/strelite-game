@@ -38,7 +38,7 @@ from ..geo import Kit
 from .ballista import _beam, _gear, _keep_world
 from .trebuchet import _band, _ball
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 9.0
 TARGET_Z = 1.9
 SPRITE_FRAME_M = 10.0
@@ -69,6 +69,13 @@ STYLE = {
             skein="steel_cable", bolt="gold_trim", band_w=0.09, head="gold_trim", shaft="silver_satin",
             fletch="gold_trim", wheel="gold_trim", arm_l=2.0, arm_v=1.4, sight=True, quadrant="gold_trim",
             shield="silver_satin", ornament=True, tackle=True),
+    # 6-7 (SOP 7a): the silver scorpion / the husk of Pulmonoscorpius, see _scorpion_myth.py
+    6: dict(wood="iron_black", arm="silver", fit="silver", rope="steel_cable", skein="steel_cable",
+            bolt="silver", band_w=0.09, head="silver", shaft="black_gloss", fletch="silver", wheel="silver",
+            arm_l=2.0, arm_v=1.4, sight=True, quadrant="silver", shield="stone_jet", tackle=True, myth=6),
+    7: dict(wood="iron_black", arm="silver_satin", fit="gold_trim", rope="soul_core", skein="steel_cable",
+            bolt="silver", band_w=0.09, head="silver", shaft="black_gloss", fletch="silver", wheel="silver",
+            arm_l=2.0, arm_v=1.4, sight=True, quadrant="silver", shield="silver_satin", tackle=True, myth=7),
 }
 
 # Firing animation, one row per frame: arm sweep (deg back; COCK_DEG = cocked), slider shift
@@ -103,8 +110,15 @@ def build(style, level=1):
     s = STYLE[level]
     root = k.empty("scorpion")
     _RIG_LOADER.clear()
-    _trestle(k, root, level, s)
-    _bolt_rack(k, root, level, s)
+    myth = s.get("myth")
+    if myth:
+        from . import _scorpion_myth as sm
+        sm.base(k, root, level, s)
+        sm.ammo(k, root, level, s, lambda k_, g, tail, d: _bolt(k_, g, tail, d, level, s))
+        sm.skeletons(k, root, level)
+    else:
+        _trestle(k, root, level, s)
+        _bolt_rack(k, root, level, s)
     turret = k.empty("turret", (0, 0, 0), parent=root)
     turret["node"] = "turret"
     mp.set_reference(turret)
@@ -119,6 +133,11 @@ def build(style, level=1):
     m = k.empty("muzzle", (0, FRAME_Y + 0.4, _z(FRAME_Y + 0.4) + 0.12), parent=turret)
     m["marker"] = "muzzle"
     _rig(k, turret, level, s)
+    if myth:
+        sm.creature(k, turret, level, s, _z)
+    if level == 7:                       # dearer materials at VII (user 2026-12-01)
+        from . import _myth
+        _myth.remap7(root)
     return root, turret
 
 
@@ -324,7 +343,8 @@ def _loader(k, t, level, s):
     a rack on its column, and lays the next bolt in the channel; shown holding it above.
     Pine and iron (2), iron and brass (3), bronze (4), silver and gold (5)."""
     col, J, F = {2: ("timber_tarred", "iron_forged", "iron_forged"), 3: ("iron_black", "brass", "steel_worn"),
-                 4: ("iron_black", "bronze_old", "bronze_old"), 5: ("silver_satin", "gold_trim", "silver_satin")}[level]
+                 4: ("iron_black", "bronze_old", "bronze_old"), 5: ("silver_satin", "gold_trim", "silver_satin"),
+                 6: ("iron_black", "silver", "silver"), 7: ("silver_satin", "silver", "silver_satin")}[level]
     P = LOADER
     # its carriage on the ground: a cross of runners on small wheels (a skid at 2)
     for a in (0.6, 0.6 + math.pi / 2):
@@ -586,7 +606,7 @@ def _bolt(k, t, tail, d, level, s, length=BOLT_LEN):
     """A long bolt from its tail along d: a slim shaft, a long bodkin head and three vanes."""
     d = Vector(d).normalized()
     tail = Vector(tail)
-    hl = (0.22, 0.32, 0.36, 0.38, 0.36)[level - 1]
+    hl = (0.22, 0.32, 0.36, 0.38, 0.36, 0.38, 0.4)[level - 1]
     tip = tail + d * length
     k.tube("bolt_shaft", tail, tip - d * (hl - 0.04), 0.024, s["shaft"], parent=t, segs=8, bevel=False)
     rot = d.to_track_quat("Z", "Y").to_euler()
@@ -635,6 +655,9 @@ def _arm_parts(k, t, level, s, a0, d, L):
                                 parent=t, bevel=0.003))
     if s.get("ornament"):
         parts.append(_ball(k, t, a0 + d * (L + 0.06), 0.06, "gold_trim", subdiv=2))
+    if s.get("myth") and abs(d.z) < 0.5:                  # 6-7: the level arms are the pedipalps
+        from . import _scorpion_myth as sm
+        parts += sm.chela(k, t, a0 + d * L, d, level)
     return parts
 
 

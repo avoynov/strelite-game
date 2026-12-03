@@ -30,6 +30,10 @@ CAM = -2.5            # yaw that turns a +Y facing thing toward the camera (scre
 
 
 def build_level(k, root, rnd, level, supplies):
+    if level >= 10:                                   # levels 10-11 in hq_top.py
+        from . import hq_top
+        {10: hq_top.l10, 11: hq_top.l11}[level](k, root, rnd)
+        return
     fn = {("A", 6): _a6, ("A", 7): _a7, ("A", 8): _a8, ("A", 9): _a9,
           ("B", 6): _b6, ("B", 7): _b7, ("B", 8): _b8, ("B", 9): _b9}[(DIR, level)]
     fn(k, root, rnd)
@@ -736,7 +740,7 @@ def _b8(k, root, rnd):
     k.box("pediment_beam", (2.6, 0.5, 0.3), (x0 + door_x, y0 - 0.42, 3.58), "stone_white", parent=root, bevel=0.02)
     k.prism("pediment", [(-1.3, 0), (1.3, 0), (0, 0.8)], 0.4, "stone_white", y=y0 - 0.42, parent=root).location = (x0 + door_x, 0, 3.73)
     for zb in (2.75, h - 0.1):
-        k.box("gold_band", (x1 - x0 + 0.66, y1 - y0 + 0.66, 0.12), (0, 0, zb), "gold_trim", parent=root, bevel=0.005)
+        k.box("band_gold", (x1 - x0 + 0.66, y1 - y0 + 0.66, 0.12), (0, 0, zb), "gold_trim", parent=root, bevel=0.005)
     for xx in (x0, x1):                                           # pilasters on the camera faces
         pass
     for s in (0.05, 2.45, 4.75, 6.15):
@@ -864,8 +868,9 @@ def _b9(k, root, rnd):
                    0.02, "lapis", parent=root)
         tip = dz + Vector((0, 0, 1.75))
         k.cylinder("ct_spire", 0.05, 0.35, dz + Vector((0, 0, 1.4)), "gold_trim", segs=8, parent=root)
-        _ball(k, root, tip, 0.1, "magic_violet")
-        _magic(k, root, tip, gem + (tip - gem).normalized() * 0.8, "magic_violet", seed=40 + i, turns=1.4)
+        from .hq_top import magic_link, tag
+        tag(_ball(k, root, tip, 0.1, "magic_violet"), f"b9_{i}")
+        magic_link(k, root, tip, gem + (tip - gem).normalized() * 0.8, seed=40 + i, turns=1.4, group=f"b9_{i}")
     # portico with gold columns and pediment at the gate
     gx = x0 + door_x
     for sx in (-1, 1):

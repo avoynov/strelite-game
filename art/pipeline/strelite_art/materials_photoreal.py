@@ -157,6 +157,9 @@ SPEC = {
     "tar":           ("plain", dict(color=(0.013, 0.009, 0.005), rough=0.05, dust=0.0)),     # fresh liquid tar
     "tar_dull":      ("plain", dict(color=(0.035, 0.026, 0.017), rough=0.55, dust=0.35)),    # dried tar stain
     "silver_satin":  ("metal", dict(color=(0.86, 0.87, 0.88), rough=0.32, dust=0.15)),
+    # gun levels VII, art thread A (user 2026-12-01: VII shinier and dearer than VI's silver)
+    "a7_platinum":     ("metal", dict(color=(0.93, 0.94, 0.95), rough=0.05, dust=0.03)),   # mirror-polished platinum
+    "a7_platinum_bone": ("metal", dict(color=(0.92, 0.93, 0.94), rough=0.15, dust=0.05)),   # polished platinum cast of bone, soft enough to show its form
     "mirror_bronze": ("metal", dict(color=(0.90, 0.66, 0.42), rough=0.05, dust=0.08)),   # polished speculum
     "mirror_silver": ("metal", dict(color=(0.96, 0.96, 0.95), rough=0.02, dust=0.03)),   # silvered glass
     "gold_trim":     ("metal", dict(color=(1.0, 0.77, 0.40), rough=0.24, dust=0.1)),
@@ -204,7 +207,19 @@ SPEC = {
     "rune_glow":     ("glow", dict(color=(1.0, 0.36, 0.08), strength=28.0)),     # devilish ember runes
     "rune_gold":     ("glow", dict(color=(1.0, 0.72, 0.30), strength=22.0)),
     "soul_smoke":    ("glow", dict(color=(0.72, 0.86, 0.95), strength=4.0)),        # pale captured smoke
+    "c_imp_skin":    ("plain", dict(color=(0.16, 0.045, 0.03), rough=0.42, dust=0.15, sss=0.15)),   # thread C: imps, oxblood-black
+    "c_fur_dark":    ("plain", dict(color=(0.05, 0.04, 0.035), rough=0.85, dust=0.3)),             # thread C: karakonjul's shag
+    "c_soul_figure": ("glow", dict(color=(0.62, 0.86, 1.0), strength=3.2)),                       # thread C: samodivi, souls
     "soul_core":     ("glow", dict(color=(0.42, 0.7, 0.95), strength=2.2)),          # souls seen through bone ribs
+    # art B, levels 6-7 (b67_ prefix): the bat of the rockets
+    "b67_fur":       ("plain", dict(color=(0.016, 0.014, 0.015), rough=0.78, dust=0.05)),   # velvet black fur
+    "b67_membrane":  ("plain", dict(color=(0.022, 0.015, 0.017), rough=0.72, dust=0.05)),   # wing skin, matte
+    "b67_soul_veil": ("veil", dict(color=(0.42, 0.7, 0.95), strength=1.6, alpha=0.28)),     # ghost wing skin (7)
+    "b67_bone_gloss": ("bonegloss", dict(color=(0.86, 0.81, 0.70), vein=(0.62, 0.55, 0.45), rough=0.16)),  # lacquered bone (7)
+    "b67_platinum":  ("metal", dict(color=(0.80, 0.81, 0.83), rough=0.1, dust=0.05)),
+    "b67_bone_pearl": ("bonegloss", dict(color=(0.93, 0.89, 0.80), vein=(0.78, 0.70, 0.58), rough=0.1,
+                                         metallic=0.75)),   # 7: polished pearl bone, shinier than 6's silver
+    "b67_lamia_skin": ("scales", dict(color=(0.016, 0.016, 0.02), belly=(0.55, 0.56, 0.58), rough=0.22, size=42.0)),
     "crystal_core":  ("glow", dict(color=(1.0, 0.62, 0.32), strength=14.0)),
     "bee_blue":      ("glow", dict(color=(0.28, 0.62, 1.0), strength=9.0)),          # steel bees L3: glowing blue
     "magic_violet":  ("glow", dict(color=(0.7, 0.4, 1.0), strength=22.0)),            # maidens' magic (L5)
@@ -220,13 +235,36 @@ SPEC = {
     "granite_dark":  ("granite", dict(light=(0.44, 0.44, 0.43), dark=(0.3, 0.3, 0.3), grain=110)),
     "flint_white":   ("flint", dict(color=(0.8, 0.79, 0.75), alt=(0.6, 0.61, 0.6), rough=0.32, sss=0.12)),
     "basalt_black":  ("flint", dict(color=(0.035, 0.035, 0.037), alt=(0.07, 0.07, 0.07), rough=0.38, speck=True)),
+    "c_platinum":    ("metal", dict(color=(0.84, 0.84, 0.82), rough=0.07, dust=0.04)),      # thread C VII: platinum
+    "c_samodiva":    ("glow", dict(color=(0.3, 0.68, 1.0), strength=5.0, alpha=0.58)),                        # bees VII: samodivi
+    "c_soul_bee":    ("glow", dict(color=(0.22, 0.62, 1.0), strength=6.0)),                       # bees VII: soul bees
+    "c_linen_violet": ("cloth", dict(color=(0.30, 0.1, 0.46), alt=(0.24, 0.07, 0.38), dust=0.08, wrinkle=6.0)),  # bees VII
+    "c_herb":        ("plain", dict(color=(0.11, 0.2, 0.05), rough=0.6, dust=0.1)),                 # bees VI wreaths
+    "c_bone_polished": ("plain", dict(color=(0.84, 0.78, 0.64), rough=0.12, dust=0.04, sss=0.12)),  # VII lacquered bone
     "obsidian":      ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.03, coat=1.0)),
+    "b67_horse_eye": ("plain", dict(color=(0.022, 0.012, 0.008), rough=0.03, dust=0.0)),   # tarkan 6-7: a living dark-brown eye
+    "b67_gold_mirror": ("metal", dict(color=(1.0, 0.77, 0.40), rough=0.1, dust=0.03)),   # tarkan 7: polished gold horse
+    "b67_red_lacquer": ("plain", dict(color=(0.42, 0.012, 0.016), rough=0.12, dust=0.05)),   # rockets 7: red-lacquered warheads (user 2026-12-01)
+    "b67_obsidian_slab": ("flint", dict(color=(0.006, 0.006, 0.008), alt=(0.025, 0.024, 0.03), rough=0.22, coat=0.35)),  # 7: obsidian for big flat floors (a mirror floor shows the sky)
     "steel_polished": ("metal", dict(color=(0.56, 0.57, 0.59), rough=0.2, dust=0.25)),
     "linen_white":   ("cloth", dict(color=(0.8, 0.77, 0.7), alt=(0.74, 0.71, 0.64), dust=0.1, wrinkle=6.0)),
     "hair_brown":    ("plain", dict(color=(0.09, 0.05, 0.025), rough=0.45, dust=0.1)),
     "steel_dark":    ("metal", dict(color=(0.085, 0.09, 0.105), rough=0.2, dust=0.2)),   # dark polished steel
     "mirror":        ("metal", dict(color=(0.36, 0.38, 0.40), rough=0.05, dust=0.12)),
     "mirror_bronze": ("metal", dict(color=(0.42, 0.28, 0.15), rough=0.14, dust=0.3)),
+    # dark royal city (HQ/lab 6-11 dark variant, 2026-12-01): charcoal marble, sooty roofs, oxblood brick
+    "stone_dk_marble": ("stone", dict(light=(0.155, 0.15, 0.16), dark=(0.095, 0.09, 0.10), soil=0.15, rough=0.5)),
+    "stone_dk_pale": ("stone", dict(light=(0.21, 0.20, 0.205), dark=(0.14, 0.135, 0.14), soil=0.2)),
+    "stone_dk_brick": ("stone", dict(light=(0.30, 0.13, 0.10), dark=(0.21, 0.09, 0.07), soil=0.2)),
+    # ground by HQ tier (thread "Create HQ and lab 10-11 art", 2026-12-01): prefix gt_
+    "gt_marble_polished": ("stone", dict(light=(0.74, 0.72, 0.68), dark=(0.62, 0.60, 0.56), soil=0.1, rough=0.35)),
+    "gt_basalt":     ("stone", dict(light=(0.27, 0.26, 0.28), dark=(0.17, 0.165, 0.18), soil=0.1, rough=0.6)),
+    "gt_limestone":  ("stone", dict(light=(0.50, 0.46, 0.38), dark=(0.40, 0.37, 0.30), soil=0.4)),
+    "gt_marble_green": ("stone", dict(light=(0.40, 0.42, 0.39), dark=(0.32, 0.34, 0.31), soil=0.1, rough=0.4)),  # verde antico
+    "gt_marble_grey": ("stone", dict(light=(0.47, 0.46, 0.45), dark=(0.37, 0.36, 0.36), soil=0.1, rough=0.45)),
+    "gt_ash_stone":  ("stone", dict(light=(0.62, 0.57, 0.47), dark=(0.50, 0.46, 0.38), soil=0.2)),
+    "gt_violet_joint": ("glow", dict(color=(0.6, 0.35, 1.0), strength=0.9)),      # faint, still glow in joints
+    "gt_violet_rune": ("glow", dict(color=(0.7, 0.45, 1.0), strength=4.0)),
 }
 
 
@@ -571,13 +609,15 @@ def _glass(name, color, rough, ior=1.5):
     return mat
 
 
-def _glow(name, color, strength):
+def _glow(name, color, strength, alpha=1.0):
     """Something that glows by itself (runes, the heart of a crystal)."""
     mat = bpy.data.materials.new(f"{name}__photoreal")
     g = Graph(mat)
     bsdf = g.finish((color[0] * 0.3, color[1] * 0.3, color[2] * 0.3, 1), 0.4)
     bsdf.inputs["Emission Color"].default_value = (*color, 1)
     bsdf.inputs["Emission Strength"].default_value = strength
+    if alpha < 1.0:                                  # a ghostly, see-through glow (samodivi)
+        bsdf.inputs["Alpha"].default_value = alpha
     return mat
 
 
@@ -1040,7 +1080,30 @@ def _flint(name, color, alt, rough, sss=0.0, coat=0.0, speck=False):
     return mat
 
 
-_BUILDERS = {"painted": _painted, "metal": _metal, "plain": _plain, "wood": _wood, "timber": _timber,
+def _veil(name, color, strength, alpha):
+    """A see-through glowing skin (ghost wings): faint emission, mostly transparent."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    bsdf = g.finish((color[0] * 0.3, color[1] * 0.3, color[2] * 0.3, 1), 0.4, alpha=alpha)
+    bsdf.inputs["Emission Color"].default_value = (*color, 1)
+    bsdf.inputs["Emission Strength"].default_value = strength
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "BLENDED"
+    return mat
+
+
+def _bonegloss(name, color, vein, rough, metallic=0.0):
+    """Lacquered bone (level VII): warm ivory under a clear coat, faint marble-like veins."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    P = g.coords()
+    v = g.ramp(g.noise(P, 4, detail=6, rough=0.65, distortion=2.2), 0.47, 0.53)
+    col = g.mix(g.math("MULTIPLY", v, 0.55), rgb(color), rgb(vein))
+    g.finish(col, rough, metallic, height=g.noise(P, 90, detail=3), bump=0.08, bump_dist=0.001, coat=1.0)
+    return mat
+
+
+_BUILDERS = {"veil": _veil, "bonegloss": _bonegloss, "painted": _painted, "metal": _metal, "plain": _plain, "wood": _wood, "timber": _timber,
              "stone": _stone, "dirt": _dirt, "grass": _grass, "bore": _bore, "cloth": _cloth,
              "geotextile": _geotextile, "concrete": _concrete, "log": _log, "camo_net": _camo_net,
              "screen": _screen, "ember": _ember, "arc": _arc, "lamp": _lamp, "glass": _glass, "glow": _glow, "scales": _scales,
