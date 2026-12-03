@@ -31,13 +31,14 @@ export interface TowerArtLevel {
 /**
  * Idle clips: every `everyS` seconds (a random time in the range, start to
  * start) one clip plays once at `fps`, a random one (`random`) or the next in
- * turn (`inTurn`). Each clip is its own sheet, frames `names` with `FF` the
+ * turn (`inTurn`); or the first clip plays without end (`loop`). Each clip is its own sheet, frames `names` with `FF` the
  * two-digit frame; the frames hold only what moves and share the base's anchor.
  */
 export interface TowerIdleArt {
   fps: number;
   everyS: [number, number];
-  play: 'random' | 'inTurn';
+  /** `loop`: the one clip plays over and over with no gap (its last frame is the base frame). */
+  play: 'random' | 'inTurn' | 'loop';
   clips: { id: string; sheet: string; frames: number; names: string }[];
 }
 

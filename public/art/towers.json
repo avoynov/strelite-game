@@ -33678,7 +33678,9 @@
     "hq_L6",
     "hq_L7",
     "hq_L8",
-    "hq_L9"
+    "hq_L9",
+    "hq_L10",
+    "hq_L11"
    ],
    "tiles": 2,
    "footprintM": 4.0,
@@ -33693,21 +33695,39 @@
      "hq_L2_damaged",
      "hq_L3_damaged",
      "hq_L4_damaged",
-     "hq_L5_damaged"
+     "hq_L5_damaged",
+     "hq_L6_damaged",
+     "hq_L7_damaged",
+     "hq_L8_damaged",
+     "hq_L9_damaged",
+     "hq_L10_damaged",
+     "hq_L11_damaged"
     ],
     "rubble": [
      "hq_L1_rubble",
      "hq_L2_rubble",
      "hq_L3_rubble",
      "hq_L4_rubble",
-     "hq_L5_rubble"
+     "hq_L5_rubble",
+     "hq_L6_rubble",
+     "hq_L7_rubble",
+     "hq_L8_rubble",
+     "hq_L9_rubble",
+     "hq_L10_rubble",
+     "hq_L11_rubble"
     ],
     "occupied": [
      "hq_L1_occupied",
      "hq_L2_occupied",
      "hq_L3_occupied",
      "hq_L4_occupied",
-     "hq_L5_occupied"
+     "hq_L5_occupied",
+     "hq_L6_occupied",
+     "hq_L7_occupied",
+     "hq_L8_occupied",
+     "hq_L9_occupied",
+     "hq_L10_occupied",
+     "hq_L11_occupied"
     ]
    }
   },
@@ -33726,7 +33746,9 @@
     "lab_L6",
     "lab_L7",
     "lab_L8",
-    "lab_L9"
+    "lab_L9",
+    "lab_L10",
+    "lab_L11"
    ],
    "tiles": 2,
    "footprintM": 4.0,
@@ -33741,14 +33763,26 @@
      "lab_L2_damaged",
      "lab_L3_damaged",
      "lab_L4_damaged",
-     "lab_L5_damaged"
+     "lab_L5_damaged",
+     "lab_L6_damaged",
+     "lab_L7_damaged",
+     "lab_L8_damaged",
+     "lab_L9_damaged",
+     "lab_L10_damaged",
+     "lab_L11_damaged"
     ],
     "rubble": [
      "lab_L1_rubble",
      "lab_L2_rubble",
      "lab_L3_rubble",
      "lab_L4_rubble",
-     "lab_L5_rubble"
+     "lab_L5_rubble",
+     "lab_L6_rubble",
+     "lab_L7_rubble",
+     "lab_L8_rubble",
+     "lab_L9_rubble",
+     "lab_L10_rubble",
+     "lab_L11_rubble"
     ]
    }
   },

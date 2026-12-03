@@ -345,6 +345,23 @@ export class SpriteTowerView implements TowerView {
       const clip = idle.clips[i]!;
       return this.art.sheetTexture(clip.sheet, clip.names.replace('FF', String(n).padStart(2, '0')));
     };
+    if (idle.play === 'loop') {
+      // One clip without end, each gun from its own place in it so guns built together do not dance in step.
+      const clip = idle.clips[0]!;
+      if (this.idleNext < 0) {
+        this.idleNext = 0;
+        this.idleAge = (Math.random() * clip.frames) / idle.fps;
+      }
+      this.idleAge = (this.idleAge + dt) % (clip.frames / idle.fps);
+      const tex = frameOf(0, Math.min(clip.frames - 1, Math.floor(this.idleAge * idle.fps)));
+      // Until the sheet is in, the base alone shows.
+      this.idle.visible = !!tex;
+      if (tex) {
+        this.idle.texture = tex;
+        this.idle.anchor.set(tex.defaultAnchor?.x ?? 0.5, tex.defaultAnchor?.y ?? 0.5);
+      }
+      return;
+    }
     const wait = () => idle.everyS[0] + Math.random() * (idle.everyS[1] - idle.everyS[0]);
     const pick = (after: number) => (idle.play === 'random' ? Math.floor(Math.random() * idle.clips.length) : (after + 1) % idle.clips.length);
     if (this.idleNext < 0) {
