@@ -248,12 +248,17 @@ class Tier:
         self._road(stones=1.8).build(scene)
 
     # 3 Царски път
-    def _courses(self, tag, heights, lengths, joint, gone=0.0, crack=0.0, chip=0.0, sunk=0.0, chip_size=(0.12, 0.22)):
+    def _courses(self, tag, heights, lengths, joint, gone=0.0, crack=0.0, chip=0.0, sunk=0.0, chip_size=(0.12, 0.22),
+                 row_lengths=None, cut=None):
         """Blocks laid in courses along world X, one period of courses repeated: heights is the
         choice of course widths, lengths the (min, max) block length. A few blocks are gone,
         cracked through (two pieces, one sunk), chipped at a corner, or sunk.
-        Returns blocks, keys, sink, holes, and the course geometry (for carved signs)."""
+        row_lengths(course index, rng) -> (min, max) overrides lengths per course; cut(x0, x1, y0, y1)
+        returns the squares (x0, x1, y0, y1) a block must leave room for (inlaid motifs): such a
+        block is cut to the parts outside them, as a mason trims stones round an inlay.
+        Returns blocks, keys, sink, holes, and the whole blocks (for carved signs)."""
         P = self.period or 48.0
+        cut_fn = cut
         r = random.Random(f"{self.seed}{tag}")
         hs = []                                        # one period of courses: heights sum to P
         while sum(hs) < P:
@@ -261,12 +266,13 @@ class Tier:
         hs = [v * P / sum(hs) for v in hs]
         rows = []
         y = 0.0
-        for hh in hs:
+        for ri, hh in enumerate(hs):
+            lo_hi = row_lengths(ri, r) if row_lengths else lengths
             ws = []
             while sum(ws) < P:
-                ws.append(r.uniform(*lengths))
+                ws.append(r.uniform(*lo_hi))
             ws = [v * P / sum(ws) for v in ws]
-            rows.append((y, hh, ws, r.uniform(0, lengths[0])))
+            rows.append((y, hh, ws, r.uniform(0, lo_hi[0])))
             y += hh
         blocks, keys, sink, holes, whole = [], [], [], [], []
         for ox, oy in _copies(self.bounds, P, 1.5):
@@ -279,6 +285,34 @@ class Tier:
                     c = centre(p)
                     if not self.inside(*c):
                         continue
+                    if cut_fn:
+                        bx0, bx1 = p[0][0], p[1][0]
+                        by0, by1 = p[0][1], p[2][1]
+                        squares = cut_fn(bx0, bx1, by0, by1)
+                        if squares:
+                            parts = [(bx0, bx1, by0, by1)]
+                            for sx0, sx1, sy0, sy1 in squares:
+                                nxt = []
+                                for (a0, a1, b0, b1) in parts:
+                                    if a1 <= sx0 or a0 >= sx1 or b1 <= sy0 or b0 >= sy1:
+                                        nxt.append((a0, a1, b0, b1))
+                                        continue
+                                    if a0 < sx0:
+                                        nxt.append((a0, sx0 - joint, b0, b1))
+                                    if a1 > sx1:
+                                        nxt.append((sx1 + joint, a1, b0, b1))
+                                    m0, m1 = max(a0, sx0), min(a1, sx1)
+                                    if b0 < sy0:
+                                        nxt.append((m0, m1, b0, sy0 - joint))
+                                    if b1 > sy1:
+                                        nxt.append((m0, m1, sy1 + joint, b1))
+                                parts = nxt
+                            for pi_, (a0, a1, b0, b1) in enumerate(parts):
+                                if a1 - a0 > 0.12 and b1 - b0 > 0.12:
+                                    blocks.append([(a0, b0), (a1, b0), (a1, b1), (a0, b1)])
+                                    keys.append((ri, si, "cut", pi_))
+                                    sink.append(0.0)
+                            continue
                     cr = _cell_rnd(f"{self.seed}{tag}", key)
                     roll = cr.random()
                     if roll < gone:
@@ -352,22 +386,89 @@ class Tier:
 
     def t4_field(self, k, scene):
         """Pliska: the same white limestone quadras its palaces, walls and Great Basilica were built
-        of (dressed cuboids of 300-400 kg, courses 0.5-0.65 m), laid flat with their dressed face
-        up, in the red joints of lime mortar with crushed brick. Mason's signs are cut on a few
-        (Škorpil: on walls, gates and floor slabs). Old: a few blocks cracked or chipped."""
+        of (dressed cuboids of 300-400 kg, courses 0.5-0.65 m), laid flat in red joints of lime
+        mortar with crushed brick. As the builders did, courses go by turns lengthwise (long
+        stretchers) and breadthwise (short headers), never strictly, joints staggered.
+        Rare, set with care: the plan of Pliska's square sanctuaries, two squares one inside the
+        other, inlaid in the paving (2-3 per tile), a sign cut in the middle stone; mason's signs
+        on a few blocks. Old: a few blocks cracked or chipped."""
+        P = self.period or 48.0
+        r = random.Random(f"{self.seed}motif")
+        motifs = []                                    # centres of the nested squares in one period
+        while len(motifs) < 3:
+            m = (r.uniform(0, P), r.uniform(0, P))
+            if all(min(abs(m[0] - q[0]), P - abs(m[0] - q[0])) > 14 or
+                   min(abs(m[1] - q[1]), P - abs(m[1] - q[1])) > 14 for q in motifs):
+                motifs.append(m)
+        OUT = 2.7                                      # half side of the outer square
+        cent = [(mx + ox, my + oy) for ox, oy in _copies(self.bounds, P, OUT + 1) for mx, my in motifs]
+
+        def in_motif(x0, x1, y0, y1):
+            return [(cx - OUT, cx + OUT, cy - OUT, cy + OUT) for cx, cy in cent
+                    if x1 > cx - OUT and x0 < cx + OUT and y1 > cy - OUT and y0 < cy + OUT]
+
+        def lengths(ri, rr):                           # by turns lengthwise and breadthwise, not strictly
+            return (0.75, 1.05) if (ri % 2 == 0) != (rr.random() < 0.15) else (0.42, 0.62)
         blocks, keys, sink, holes, whole = self._courses(
             "t4", (0.5, 0.55, 0.6, 0.65), (0.6, 1.05), 0.07, gone=0.0, crack=0.012, chip=0.008, sunk=0.01,
-            chip_size=(0.08, 0.16))
+            chip_size=(0.08, 0.16), row_lengths=lengths, cut=in_motif)
         add_flags(k, "paving_quadra", blocks, "gt_quadra", 41, keys, h=0.08, dh=0.006, sink=sink, tilt=0.005,
                   bevel=0.012)
+        # the nested squares: an outer frame of long blocks, a ring of square slabs, an inner frame,
+        # and one big stone in the middle
+        mb, mk = [], []
+        J = 0.07
+        for n, (cx, cy) in enumerate(cent):
+            if not self.inside(cx, cy):
+                continue
+            key = n % len(motifs)
+
+            def frame(half, width, count, tag):
+                side = 2 * half
+                L = side / count
+                for i in range(count):
+                    a = -half + (i + 0.5) * L
+                    for (x, y, w, h) in ((cx + a, cy - half + width / 2, L, width),        # bottom row
+                                         (cx + a, cy + half - width / 2, L, width)):       # top row
+                        mb.append(rect(x, y, w - J, h - J))
+                        mk.append((key, tag, "h", i, y > cy))
+                inner = side - 2 * width
+                Li = inner / max(1, count - 1)
+                for i in range(max(1, count - 1)):
+                    b = -half + width + (i + 0.5) * Li
+                    for x in (cx - half + width / 2, cx + half - width / 2):           # left and right
+                        mb.append(rect(x, cy + b, width - J, Li - J))
+                        mk.append((key, tag, "v", i, x > cx))
+            frame(OUT, 0.6, 5, "outer")
+            ring = OUT - 0.6
+            s_ = (2 * ring) / 7                        # square slabs between the frames
+            for i in range(7):
+                for j in range(7):
+                    x, y = cx - ring + (i + 0.5) * s_, cy - ring + (j + 0.5) * s_
+                    if abs(x - cx) < 1.35 and abs(y - cy) < 1.35:
+                        continue
+                    mb.append(rect(x, y, s_ - J, s_ - J))
+                    mk.append((key, "ring", i, j))
+            frame(1.35, 0.45, 3, "inner")
+            mb.append(rect(cx, cy, 1.8 - J, 1.8 - J))
+            mk.append((key, "centre"))
+            z = 0.08 + 0.004                          # IYI cut in the middle stone
+            S = 0.7
+            for dx in (-0.42, 0.42):
+                k.box("mason_sign", (0.035, S, 0.006), (cx + dx * S, cy, z), "gt_carved", bevel=False)
+            k.box("mason_sign", (0.035, S * 0.5, 0.006), (cx, cy - S * 0.25, z), "gt_carved", bevel=False)
+            for sgn in (-1, 1):
+                k.box("mason_sign", (0.035, S * 0.62, 0.006), (cx + sgn * S * 0.14, cy + S * 0.22, z), "gt_carved",
+                      rot=(0, 0, -sgn * 0.45), bevel=False)
+        add_flags(k, "paving_motif", mb, "gt_quadra_old", 45, mk, h=0.08, dh=0.004, tilt=0.003, bevel=0.012)
         z = 0.08 + 0.004
         for (cx, cy), w, hh, key in whole:             # mason's signs, cut shallow (dark lines), on a few blocks
             cr = _cell_rnd(f"{self.seed}sign", key)
-            if cr.random() > 0.03:
+            if cr.random() > 0.02 or w < 0.7:
                 continue
             S = hh * 0.5
             x = cx + cr.uniform(-w / 2 + S * 0.7, w / 2 - S * 0.7)
-            kind = cr.choice(("iyi", "iyi", "y", "cross"))
+            kind = cr.choice(("iyi", "y", "cross"))
 
             def line(dx, dy, length, ang):
                 k.box("mason_sign", (0.025, length, 0.006), (x + dx, cy + dy, z), "gt_carved", rot=(0, 0, ang),

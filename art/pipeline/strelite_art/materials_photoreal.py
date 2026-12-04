@@ -238,6 +238,7 @@ SPEC = {
     "gt_marble_green": ("stone", dict(light=(0.40, 0.48, 0.41), dark=(0.32, 0.39, 0.33), soil=0.1, rough=0.4)),  # verde antico
     "gt_ashlar":     ("gt_ashlar", dict(light=(0.55, 0.51, 0.44), dark=(0.49, 0.46, 0.40), warm=(0.58, 0.50, 0.39))),
     "gt_quadra":     ("gt_ashlar", dict(light=(0.70, 0.68, 0.62), dark=(0.64, 0.62, 0.56), warm=(0.70, 0.65, 0.55), rough=0.85)),  # Pliska white limestone
+    "gt_quadra_old": ("gt_ashlar", dict(light=(0.66, 0.63, 0.56), dark=(0.61, 0.58, 0.51), warm=(0.67, 0.61, 0.51), rough=0.88)),  # the motif: a shade older
     "gt_brick_road": ("gt_ashlar", dict(light=(0.45, 0.32, 0.26), dark=(0.38, 0.27, 0.22), warm=(0.48, 0.35, 0.27), rough=0.9)),
     "gt_lime_white": ("gt_ashlar", dict(light=(0.80, 0.78, 0.72), dark=(0.74, 0.72, 0.66), warm=(0.80, 0.75, 0.66), rough=0.7)),
     "gt_red_mortar": ("plain", dict(color=(0.56, 0.36, 0.30), rough=0.95, dust=0.15)),     # lime + crushed brick
