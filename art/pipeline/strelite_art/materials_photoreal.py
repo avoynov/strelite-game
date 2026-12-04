@@ -237,6 +237,11 @@ SPEC = {
     "gt_limestone":  ("stone", dict(light=(0.50, 0.46, 0.38), dark=(0.40, 0.37, 0.30), soil=0.4)),
     "gt_marble_green": ("stone", dict(light=(0.40, 0.48, 0.41), dark=(0.32, 0.39, 0.33), soil=0.1, rough=0.4)),  # verde antico
     "gt_ashlar":     ("gt_ashlar", dict(light=(0.55, 0.51, 0.44), dark=(0.49, 0.46, 0.40), warm=(0.58, 0.50, 0.39))),
+    "gt_quadra":     ("gt_ashlar", dict(light=(0.63, 0.60, 0.53), dark=(0.57, 0.54, 0.47), warm=(0.64, 0.58, 0.47), rough=0.85)),
+    "gt_lime_white": ("gt_ashlar", dict(light=(0.80, 0.78, 0.72), dark=(0.74, 0.72, 0.66), warm=(0.80, 0.75, 0.66), rough=0.7)),
+    "gt_red_mortar": ("plain", dict(color=(0.56, 0.36, 0.30), rough=0.95, dust=0.15)),     # lime + crushed brick
+    "gt_white_mortar": ("plain", dict(color=(0.62, 0.60, 0.55), rough=0.95, dust=0.4)),
+    "gt_carved":     ("plain", dict(color=(0.30, 0.28, 0.24), rough=0.95, dust=0.2)),     # shadow of a cut line
     "gt_marble_white": ("gt_marble", dict(base=(0.60, 0.59, 0.56), vein=(0.40, 0.40, 0.41), vein2=(0.50, 0.49, 0.48))),
     "gt_marble_bardiglio": ("gt_marble", dict(base=(0.53, 0.53, 0.53), vein=(0.40, 0.40, 0.42), scale=0.2)),
     "gt_marble_ivory": ("stone", dict(light=(0.58, 0.55, 0.48), dark=(0.48, 0.45, 0.39), soil=0.1, rough=0.4)),

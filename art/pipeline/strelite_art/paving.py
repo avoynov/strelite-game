@@ -2,10 +2,10 @@
 
   1 Поле            HQ 1-3   today's field and road tiles (not built here)
   2 Укрепен лагер   HQ 4-5   drier trampled grass, gravel and old stones; a coarse gravel road
-  3 Царски път      HQ 6-7   dressed limestone paving with brick bands, worn, grass in the joints;
+  3 Царски път      HQ 6-7   well-laid medieval ashlar in courses, a few blocks cracked or gone;
                              a road of small setts
-  4 Мраморен двор   HQ 8-9   marble slabs in a checker framed by gilt bronze strips, lapis lozenges;
-                             a road of large polished marble flags
+  4 Каменен двор    HQ 8-9   Pliska / Veliki Preslav: big limestone quadras in wide pinkish-red joints;
+                             a road of pale limestone flags in white mortar
   5 Земя на легендите HQ 10-11 dark basalt flags, gold veins, a faint violet glow in the joints,
                              carved reliefs; a road of pale ash setts (light, so enemies read on it)
 
@@ -248,26 +248,27 @@ class Tier:
         self._road(stones=1.8).build(scene)
 
     # 3 Царски път
-    def t3_field(self, k, scene):
-        """Well-laid medieval ashlar in courses of different heights; here and there a block is
-        cracked through, chipped at a corner, sunk, or gone (soil and grass in the hole)."""
-        joint = 0.045
+    def _courses(self, tag, heights, lengths, joint, gone=0.0, crack=0.0, chip=0.0, sunk=0.0, chip_size=(0.12, 0.22)):
+        """Blocks laid in courses along world X, one period of courses repeated: heights is the
+        choice of course widths, lengths the (min, max) block length. A few blocks are gone,
+        cracked through (two pieces, one sunk), chipped at a corner, or sunk.
+        Returns blocks, keys, sink, holes, and the course geometry (for carved signs)."""
         P = self.period or 48.0
-        r = random.Random(self.seed * 7 + 3)
+        r = random.Random(f"{self.seed}{tag}")
         hs = []                                        # one period of courses: heights sum to P
         while sum(hs) < P:
-            hs.append(r.choice((0.42, 0.48, 0.55, 0.62)))
+            hs.append(r.choice(heights))
         hs = [v * P / sum(hs) for v in hs]
         rows = []
         y = 0.0
         for hh in hs:
             ws = []
             while sum(ws) < P:
-                ws.append(r.uniform(0.6, 1.35))
+                ws.append(r.uniform(*lengths))
             ws = [v * P / sum(ws) for v in ws]
-            rows.append((y, hh, ws, r.uniform(0, 1.0)))
+            rows.append((y, hh, ws, r.uniform(0, lengths[0])))
             y += hh
-        blocks, keys, sink, tilt_keys, holes = [], [], [], [], []
+        blocks, keys, sink, holes, whole = [], [], [], [], []
         for ox, oy in _copies(self.bounds, P, 1.5):
             for ri, (y, hh, ws, shift) in enumerate(rows):
                 x = -shift
@@ -278,12 +279,12 @@ class Tier:
                     c = centre(p)
                     if not self.inside(*c):
                         continue
-                    cr = _cell_rnd(f"{self.seed}t3", key)
+                    cr = _cell_rnd(f"{self.seed}{tag}", key)
                     roll = cr.random()
-                    if roll < 0.012:                   # gone
+                    if roll < gone:
                         holes.append(c)
                         continue
-                    if roll < 0.025:                   # cracked through: two pieces, one sunk
+                    if roll < gone + crack:            # cracked through: two pieces, one sunk
                         a = cr.uniform(0, math.pi)
                         na, nb = math.cos(a), math.sin(a)
                         cc = na * c[0] + nb * c[1] + cr.uniform(-0.1, 0.1)
@@ -293,11 +294,11 @@ class Tier:
                                 keys.append((ri, si, sgn))
                                 sink.append(0.012 if sgn > 0 else 0.0)
                         continue
-                    if roll < 0.05:                    # a corner knocked off
+                    if roll < gone + crack + chip:     # a corner knocked off
                         i = cr.randrange(len(p))
                         q, nq = p[i], p[(i + 1) % len(p)]
                         pq = p[i - 1]
-                        cut = cr.uniform(0.12, 0.22)
+                        cut = cr.uniform(*chip_size)
                         u = (nq[0] - q[0], nq[1] - q[1])
                         v = (pq[0] - q[0], pq[1] - q[1])
                         lu, lv = math.hypot(*u), math.hypot(*v)
@@ -306,12 +307,15 @@ class Tier:
                         na, nb = -(a2[1] - a1[1]), a2[0] - a1[0]       # normal of the cut line
                         if na * (q[0] - a1[0]) + nb * (q[1] - a1[1]) < 0:
                             na, nb = -na, -nb
-                        p = clip(p, -na, -nb, -(na * a1[0] + nb * a1[1]))
+                        p = clip(p, na, nb, na * a1[0] + nb * a1[1])         # keep the side away from the corner
+                    else:
+                        whole.append((c, w - joint, hh - joint, key))
                     blocks.append(p)
                     keys.append(key)
-                    sink.append(0.02 if roll > 0.985 else 0.0)
-        add_flags(k, "paving_ashlar", blocks, "gt_ashlar", 3, keys, h=0.07, dh=0.008, sink=sink, tilt=0.008,
-                  bevel=0.018)
+                    sink.append(0.02 if roll > 1.0 - sunk else 0.0)
+        return blocks, keys, sink, holes, whole
+
+    def _soil_in_holes(self, scene, holes, joint_grass=0.025, half=(0.5, 0.3)):
         grid = {}
         for c in holes:
             grid.setdefault((int(math.floor(c[0])), int(math.floor(c[1]))), []).append(c)
@@ -322,12 +326,21 @@ class Tier:
             for dx in (-1, 0, 1):
                 for dy in (-1, 0, 1):
                     for c in grid.get((gx + dx, gy + dy), ()):
-                        if abs(x - c[0]) < 0.5 and abs(y - c[1]) < 0.3:
+                        if abs(x - c[0]) < half[0] and abs(y - c[1]) < half[1]:
                             return True
-            return gr.random() < 0.025
+            return gr.random() < joint_grass
         soil = self._field(0.5, stones=0.2, keep=keep, grass_mul=0.5)
         soil.h = (soil.h * 0.3 - 0.02).astype(np.float32)       # stays under the blocks (top 0.07)
         soil.build(scene)
+
+    def t3_field(self, k, scene):
+        """Well-laid medieval ashlar in courses of different heights; here and there a block is
+        cracked through, chipped at a corner, sunk, or gone (soil and grass in the hole)."""
+        blocks, keys, sink, holes, _ = self._courses("t3", (0.42, 0.48, 0.55, 0.62), (0.6, 1.35), 0.045,
+                                                     gone=0.012, crack=0.013, chip=0.025, sunk=0.015)
+        add_flags(k, "paving_ashlar", blocks, "gt_ashlar", 3, keys, h=0.07, dh=0.008, sink=sink, tilt=0.008,
+                  bevel=0.018)
+        self._soil_in_holes(scene, holes)
 
     def t3_road(self, k, scene):
         self._road(stones=0.6).build(scene)
@@ -338,47 +351,38 @@ class Tier:
     # 4 Мраморен двор
 
     def t4_field(self, k, scene):
-        """Clean marble: large white slabs with real veins, and a barely-there pattern of grey
-        bardiglio bands framing every 4 x 4 slabs."""
-        joint = 0.006
-        P = self.period or 48.0
-        N = max(4, 4 * round(P / 2.1 / 4))             # slabs per period, a multiple of the band module
-        s = P / N
-        band = 0.22
-        x0, x1, y0, y1 = self.bounds
-        slabs, keys, bands, bkeys = [], [], [], []
-        for i in range(int(math.floor(x0 / s)) - 1, int(math.ceil(x1 / s)) + 2):
-            for j in range(int(math.floor(y0 / s)) - 1, int(math.ceil(y1 / s)) + 2):
-                cx, cy = (i + 0.5) * s, (j + 0.5) * s
-                if not self.inside(cx, cy):
-                    continue
-                lx = band / 2 if i % 4 == 0 else 0.0           # room for the band on the slab's low side
-                ly = band / 2 if j % 4 == 0 else 0.0
-                hx = band / 2 if i % 4 == 3 else 0.0
-                hy = band / 2 if j % 4 == 3 else 0.0
-                slabs.append([(i * s + lx + joint / 2, j * s + ly + joint / 2),
-                              ((i + 1) * s - hx - joint / 2, j * s + ly + joint / 2),
-                              ((i + 1) * s - hx - joint / 2, (j + 1) * s - hy - joint / 2),
-                              (i * s + lx + joint / 2, (j + 1) * s - hy - joint / 2)])
-                keys.append((i % N, j % N))
-                if i % 4 == 0:
-                    bands.append(rect(i * s, cy, band - joint, s - joint))
-                    bkeys.append(("x", i % N, j % N))
-                if j % 4 == 0:
-                    bands.append(rect(cx, j * s, s - joint, band - joint))
-                    bkeys.append(("y", i % N, j % N))
-        add_flags(k, "marble", slabs, "gt_marble_white", 41, keys, h=0.07, dh=0.002, tilt=0.0015, bevel=0.004)
-        add_flags(k, "marble_band", bands, "gt_marble_bardiglio", 42, bkeys, h=0.07, dh=0.002, tilt=0.0,
-                  bevel=0.004)
-        L = x1 - x0 + 4
-        k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "stone_dk_pale", bevel=False)
+        """Pliska and Veliki Preslav: big dressed limestone quadras laid in courses 0.5-0.65 m and
+        0.9-1.3 m wide, blocks up to 2.4 m long, set in the wide, pinkish-red joints of lime mortar
+        with crushed brick that mark proto-Bulgarian ashlar work. Old and worn: a few blocks
+        cracked or chipped; on a rare one the IYI sign is cut."""
+        blocks, keys, sink, holes, whole = self._courses(
+            "t4", (0.55, 0.62, 0.95, 1.1, 1.25), (1.1, 2.4), 0.1, gone=0.0, crack=0.012, chip=0.015, sunk=0.01,
+            chip_size=(0.15, 0.3))
+        add_flags(k, "paving_quadra", blocks, "gt_quadra", 41, keys, h=0.08, dh=0.008, sink=sink, tilt=0.006,
+                  bevel=0.025)
+        for (cx, cy), w, hh, key in whole:             # the IYI sign, cut shallow (dark lines) on a rare block
+            cr = _cell_rnd(f"{self.seed}iyi", key)
+            if cr.random() > 0.02 or hh < 0.5 or w < 1.0:
+                continue
+            S = min(hh, 0.8) * 0.55
+            z = 0.08 + 0.004
+            x = cx + cr.uniform(-w / 2 + S, w / 2 - S)
+            for dx in (-0.42, 0.42):                   # the two uprights
+                k.box("iyi", (0.03, S, 0.006), (x + dx * S, cy, z), "gt_carved", bevel=False)
+            k.box("iyi", (0.03, S * 0.5, 0.006), (x, cy - S * 0.25, z), "gt_carved", bevel=False)   # Y stem
+            for sgn in (-1, 1):                        # Y arms
+                k.box("iyi", (0.03, S * 0.62, 0.006), (x + sgn * S * 0.14, cy + S * 0.22, z), "gt_carved",
+                      rot=(0, 0, -sgn * 0.45), bevel=False)
+        L = self.bounds[1] - self.bounds[0] + 4
+        k.box("joint_bed", (L, L, 0.12), (0, 0, 0.0), "gt_red_mortar", bevel=False)     # flush-ish: the colour shows
 
     def t4_road(self, k, scene):
-        cells = self._vor(0.85, 0.3, 11, 0.02)
-        add_flags(k, "road_marble", [c for c, _ in cells], "gt_marble_polished", 11, [q for _, q in cells],
-                  h=0.075, dh=0.006, tilt=0.004, bevel=0.01)
+        """Pale, smooth-worn limestone flags in white mortar: brighter than the courtyard so the road reads."""
+        cells = self._vor(0.85, 0.3, 11, 0.03)
+        add_flags(k, "road_lime", [c for c, _ in cells], "gt_lime_white", 11, [q for _, q in cells],
+                  h=0.075, dh=0.006, tilt=0.004, bevel=0.02)
         L = self.bounds[1] - self.bounds[0] + 4
-        k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "iron_black", bevel=False)
+        k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "gt_white_mortar", bevel=False)
 
     # 5 Земя на легендите
     def t5_field(self, k, scene):
