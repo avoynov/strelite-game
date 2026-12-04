@@ -219,6 +219,8 @@ class Tier:
         return voronoi(self.inside, self.bounds, step, jitter, seed, joint, self.period)
 
     def build(self, k, scene):
+        from . import materials_photoreal as mp
+        mp.GROUND_PERIOD[0] = self.period
         getattr(self, f"t{self.tier}_{self.kind}")(k, scene)
 
     # 2 Укрепен лагер
@@ -247,27 +249,27 @@ class Tier:
 
     # 3 Царски път
     def t3_field(self, k, scene):
-        joint = 0.035
+        """Well-laid medieval ashlar in courses of different heights; here and there a block is
+        cracked through, chipped at a corner, sunk, or gone (soil and grass in the hole)."""
+        joint = 0.045
         P = self.period or 48.0
         r = random.Random(self.seed * 7 + 3)
-        hs = []                                        # one period of rows: heights sum to P
+        hs = []                                        # one period of courses: heights sum to P
         while sum(hs) < P:
-            hs.append(0.24 if len(hs) % 7 == 6 else r.choice((0.55, 0.6, 0.65)))
+            hs.append(r.choice((0.42, 0.48, 0.55, 0.62)))
         hs = [v * P / sum(hs) for v in hs]
         rows = []
         y = 0.0
-        for ri, hh in enumerate(hs):
-            band = ri % 7 == 6
+        for hh in hs:
             ws = []
             while sum(ws) < P:
-                ws.append(0.26 if band else r.uniform(0.7, 1.15))
+                ws.append(r.uniform(0.6, 1.35))
             ws = [v * P / sum(ws) for v in ws]
-            rows.append((y, hh, band, ws, r.uniform(0, 1.0)))
+            rows.append((y, hh, ws, r.uniform(0, 1.0)))
             y += hh
-        lime, bricks, lkeys, bkeys, sink, holes = [], [], [], [], [], []
-        offs = _copies(self.bounds, P, 1.5)
-        for ox, oy in offs:
-            for ri, (y, hh, band, ws, shift) in enumerate(rows):
+        blocks, keys, sink, tilt_keys, holes = [], [], [], [], []
+        for ox, oy in _copies(self.bounds, P, 1.5):
+            for ri, (y, hh, ws, shift) in enumerate(rows):
                 x = -shift
                 for si, w in enumerate(ws):
                     key = (ri, si)
@@ -276,34 +278,55 @@ class Tier:
                     c = centre(p)
                     if not self.inside(*c):
                         continue
-                    if band:
-                        bricks.append(p)
-                        bkeys.append(key)
-                        continue
                     cr = _cell_rnd(f"{self.seed}t3", key)
-                    if cr.random() < 1 / 40:
+                    roll = cr.random()
+                    if roll < 0.012:                   # gone
                         holes.append(c)
                         continue
-                    lime.append(p)
-                    lkeys.append(key)
-                    sink.append(0.03 if cr.random() < 0.08 else 0.0)
-        add_flags(k, "paving_lime", lime, "gt_limestone", 3, lkeys, h=0.07, sink=sink, tilt=0.01)
-        add_flags(k, "paving_brick", bricks, "stone_red", 4, bkeys, h=0.065)
+                    if roll < 0.025:                   # cracked through: two pieces, one sunk
+                        a = cr.uniform(0, math.pi)
+                        na, nb = math.cos(a), math.sin(a)
+                        cc = na * c[0] + nb * c[1] + cr.uniform(-0.1, 0.1)
+                        for part, sgn in ((clip(p, na, nb, cc - 0.006), 1), (clip(p, -na, -nb, -cc - 0.006), -1)):
+                            if len(part) >= 3:
+                                blocks.append(part)
+                                keys.append((ri, si, sgn))
+                                sink.append(0.012 if sgn > 0 else 0.0)
+                        continue
+                    if roll < 0.05:                    # a corner knocked off
+                        i = cr.randrange(len(p))
+                        q, nq = p[i], p[(i + 1) % len(p)]
+                        pq = p[i - 1]
+                        cut = cr.uniform(0.12, 0.22)
+                        u = (nq[0] - q[0], nq[1] - q[1])
+                        v = (pq[0] - q[0], pq[1] - q[1])
+                        lu, lv = math.hypot(*u), math.hypot(*v)
+                        a1 = (q[0] + u[0] / lu * cut, q[1] + u[1] / lu * cut)
+                        a2 = (q[0] + v[0] / lv * cut, q[1] + v[1] / lv * cut)
+                        na, nb = -(a2[1] - a1[1]), a2[0] - a1[0]       # normal of the cut line
+                        if na * (q[0] - a1[0]) + nb * (q[1] - a1[1]) < 0:
+                            na, nb = -na, -nb
+                        p = clip(p, -na, -nb, -(na * a1[0] + nb * a1[1]))
+                    blocks.append(p)
+                    keys.append(key)
+                    sink.append(0.02 if roll > 0.985 else 0.0)
+        add_flags(k, "paving_ashlar", blocks, "gt_ashlar", 3, keys, h=0.07, dh=0.008, sink=sink, tilt=0.008,
+                  bevel=0.018)
         grid = {}
         for c in holes:
             grid.setdefault((int(math.floor(c[0])), int(math.floor(c[1]))), []).append(c)
         gr = random.Random(self.seed + 33)
 
-        def keep(x, y):                                # grass only in the joints and the holes
+        def keep(x, y):                                # grass only in the holes and, sparsely, the joints
             gx, gy = int(math.floor(x)), int(math.floor(y))
             for dx in (-1, 0, 1):
                 for dy in (-1, 0, 1):
                     for c in grid.get((gx + dx, gy + dy), ()):
-                        if abs(x - c[0]) < 0.45 and abs(y - c[1]) < 0.3:
+                        if abs(x - c[0]) < 0.5 and abs(y - c[1]) < 0.3:
                             return True
-            return gr.random() < 0.07
-        soil = self._field(0.55, stones=0.2, keep=keep, grass_mul=0.5)
-        soil.h = (soil.h * 0.3 - 0.02).astype(np.float32)       # stays under the flags (top 0.07)
+            return gr.random() < 0.025
+        soil = self._field(0.5, stones=0.2, keep=keep, grass_mul=0.5)
+        soil.h = (soil.h * 0.3 - 0.02).astype(np.float32)       # stays under the blocks (top 0.07)
         soil.build(scene)
 
     def t3_road(self, k, scene):
@@ -313,43 +336,42 @@ class Tier:
                   h=0.08, dh=0.018, tilt=0.04, bevel=0.03)
 
     # 4 Мраморен двор
+
     def t4_field(self, k, scene):
-        joint = 0.012
+        """Clean marble: large white slabs with real veins, and a barely-there pattern of grey
+        bardiglio bands framing every 4 x 4 slabs."""
+        joint = 0.006
         P = self.period or 48.0
-        N = _even(P, 1.8)                              # slabs per period, even for the checker
+        N = max(4, 4 * round(P / 2.1 / 4))             # slabs per period, a multiple of the band module
         s = P / N
-        M = 2 * s                                      # module framed by gilt bronze strips
+        band = 0.22
         x0, x1, y0, y1 = self.bounds
-        light, dark, lk, dk = [], [], [], []
+        slabs, keys, bands, bkeys = [], [], [], []
         for i in range(int(math.floor(x0 / s)) - 1, int(math.ceil(x1 / s)) + 2):
             for j in range(int(math.floor(y0 / s)) - 1, int(math.ceil(y1 / s)) + 2):
                 cx, cy = (i + 0.5) * s, (j + 0.5) * s
                 if not self.inside(cx, cy):
                     continue
-                key = (i % N, j % N)
-                if (i + j) % 2 == 0:
-                    light.append(rect(cx, cy, s - joint, s - joint))
-                    lk.append(key)
-                else:
-                    dark.append(rect(cx, cy, s - joint, s - joint))
-                    dk.append(key)
-        strips, studs, sk, tk = [], [], [], []
+                lx = band / 2 if i % 4 == 0 else 0.0           # room for the band on the slab's low side
+                ly = band / 2 if j % 4 == 0 else 0.0
+                hx = band / 2 if i % 4 == 3 else 0.0
+                hy = band / 2 if j % 4 == 3 else 0.0
+                slabs.append([(i * s + lx + joint / 2, j * s + ly + joint / 2),
+                              ((i + 1) * s - hx - joint / 2, j * s + ly + joint / 2),
+                              ((i + 1) * s - hx - joint / 2, (j + 1) * s - hy - joint / 2),
+                              (i * s + lx + joint / 2, (j + 1) * s - hy - joint / 2)])
+                keys.append((i % N, j % N))
+                if i % 4 == 0:
+                    bands.append(rect(i * s, cy, band - joint, s - joint))
+                    bkeys.append(("x", i % N, j % N))
+                if j % 4 == 0:
+                    bands.append(rect(cx, j * s, s - joint, band - joint))
+                    bkeys.append(("y", i % N, j % N))
+        add_flags(k, "marble", slabs, "gt_marble_white", 41, keys, h=0.07, dh=0.002, tilt=0.0015, bevel=0.004)
+        add_flags(k, "marble_band", bands, "gt_marble_bardiglio", 42, bkeys, h=0.07, dh=0.002, tilt=0.0,
+                  bevel=0.004)
         L = x1 - x0 + 4
-        NM = N // 2
-        for i in range(int(math.floor(x0 / M)) - 1, int(math.ceil(x1 / M)) + 2):
-            strips += [rect(i * M, 0, 0.22, L), rect(0, i * M, L, 0.22)]
-            sk += [("x", i % NM), ("y", i % NM)]
-            for j in range(int(math.floor(y0 / M)) - 1, int(math.ceil(y1 / M)) + 2):
-                cx, cy = i * M, j * M                  # lapis lozenge where the strips cross
-                if self.inside(cx, cy):
-                    d = 0.42
-                    studs.append([(cx - d, cy), (cx, cy - d), (cx + d, cy), (cx, cy + d)])
-                    tk.append((i % NM, j % NM))
-        add_flags(k, "marble", light, "gt_marble_ivory", 41, lk, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
-        add_flags(k, "marble_green", dark, "gt_marble_green", 42, dk, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
-        add_flags(k, "marble_gold", strips, "gt_gold_inlay", 43, sk, h=0.076, dh=0.0, tilt=0.0, bevel=0.012)
-        add_flags(k, "marble_lapis", studs, "lapis", 44, tk, h=0.078, dh=0.0, tilt=0.0, bevel=0.005)
-        k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "iron_black", bevel=False)
+        k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "stone_dk_pale", bevel=False)
 
     def t4_road(self, k, scene):
         cells = self._vor(0.85, 0.3, 11, 0.02)

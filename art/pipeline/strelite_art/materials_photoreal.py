@@ -232,10 +232,13 @@ SPEC = {
     "stone_dk_pale": ("stone", dict(light=(0.21, 0.20, 0.205), dark=(0.14, 0.135, 0.14), soil=0.2)),
     "stone_dk_brick": ("stone", dict(light=(0.30, 0.13, 0.10), dark=(0.21, 0.09, 0.07), soil=0.2)),
     # ground by HQ tier (thread "Create HQ and lab 10-11 art", 2026-12-01): prefix gt_
-    "gt_marble_polished": ("stone", dict(light=(0.74, 0.72, 0.68), dark=(0.62, 0.60, 0.56), soil=0.1, rough=0.35)),
+    "gt_marble_polished": ("stone", dict(light=(0.80, 0.78, 0.74), dark=(0.70, 0.68, 0.64), soil=0.1, rough=0.35)),
     "gt_basalt":     ("stone", dict(light=(0.27, 0.26, 0.28), dark=(0.17, 0.165, 0.18), soil=0.1, rough=0.6)),
     "gt_limestone":  ("stone", dict(light=(0.50, 0.46, 0.38), dark=(0.40, 0.37, 0.30), soil=0.4)),
     "gt_marble_green": ("stone", dict(light=(0.40, 0.48, 0.41), dark=(0.32, 0.39, 0.33), soil=0.1, rough=0.4)),  # verde antico
+    "gt_ashlar":     ("gt_ashlar", dict(light=(0.55, 0.51, 0.44), dark=(0.49, 0.46, 0.40), warm=(0.58, 0.50, 0.39))),
+    "gt_marble_white": ("gt_marble", dict(base=(0.60, 0.59, 0.56), vein=(0.40, 0.40, 0.41), vein2=(0.50, 0.49, 0.48))),
+    "gt_marble_bardiglio": ("gt_marble", dict(base=(0.53, 0.53, 0.53), vein=(0.40, 0.40, 0.42), scale=0.2)),
     "gt_marble_ivory": ("stone", dict(light=(0.58, 0.55, 0.48), dark=(0.48, 0.45, 0.39), soil=0.1, rough=0.4)),
     "gt_gold_inlay": ("stone", dict(light=(0.86, 0.63, 0.26), dark=(0.70, 0.50, 0.19), soil=0.0, rough=0.3)),  # reads gold from any angle
     "gt_marble_grey": ("stone", dict(light=(0.47, 0.46, 0.45), dark=(0.37, 0.36, 0.36), soil=0.1, rough=0.45)),
@@ -1006,6 +1009,80 @@ def _scales(name, color, belly, rough=0.32, size=26.0):
     return mat
 
 
+GROUND_PERIOD = [None]      # set by paving.Tier: pattern space wraps with it, so seamless tiles stay seamless
+
+
+def _gt_space(g, per_flag=True):
+    """Pattern space of the paved ground: world metres, wrapped with the tile's period, and shifted
+    by each flag's own random number so no two flags share the same veins."""
+    P = g.coords()
+    if GROUND_PERIOD[0]:
+        w = g.node("ShaderNodeVectorMath", operation="WRAP")
+        g.L.new(P, w.inputs[0])
+        w.inputs[1].default_value = (GROUND_PERIOD[0], GROUND_PERIOD[0], 1000.0)
+        w.inputs[2].default_value = (0.0, 0.0, -1000.0)
+        P = w.outputs["Vector"]
+    if not per_flag:
+        return P
+    c = g.node("ShaderNodeCombineXYZ")
+    g.set(c.inputs[0], g.rnd())
+    g.set(c.inputs[1], g.math("FRACT", g.math("MULTIPLY", g.rnd(), 7.31)))
+    ma = g.node("ShaderNodeVectorMath", operation="MULTIPLY_ADD")
+    g.L.new(c.outputs[0], ma.inputs[0])
+    ma.inputs[1].default_value = (137.0, 211.0, 0.0)
+    g.L.new(P, ma.inputs[2])
+    return ma.outputs["Vector"]
+
+
+def _gt_ashlar(name, light, dark, warm, rough=0.82):
+    """Dressed building stone of a medieval paving: each block its own tone (some warmer),
+    tooled surface, weathering darker in broad patches."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    P = _gt_space(g)
+    W = _gt_space(g, per_flag=False)
+    r = g.rnd()
+    col = g.mix(r, rgb(light), rgb(dark))
+    col = g.mix(g.math("MULTIPLY", g.ramp(g.math("FRACT", g.math("MULTIPLY", r, 13.7)), 0.62, 0.9), 0.35), col, rgb(warm))
+    n = g.noise(P, 9, detail=6, rough=0.65)
+    fine = g.noise(P, 48, detail=4, rough=0.7)
+    col = g.mix(1.0, col, g.math("ADD", 0.86, g.math("MULTIPLY", n, 0.28)), "MULTIPLY")
+    pits = g.ramp(fine, 0.62, 0.7)
+    col = g.mix(g.math("MULTIPLY", pits, 0.25), col, rgb(dark))
+    weather = g.ramp(g.noise(W, 0.22, detail=3), 0.5, 0.72)
+    col = g.mix(g.math("MULTIPLY", weather, 0.22), col, rgb((0.30, 0.28, 0.23)))
+    g.finish(col, rough, 0.0, height=g.math("ADD", n, g.math("MULTIPLY", fine, 0.3)), bump=0.5, bump_dist=0.004)
+    return mat
+
+
+def _gt_marble(name, base, vein, vein2=None, rough=0.32, scale=0.13):
+    """Real marble: a calm ground with soft clouds, long thin veins and finer secondary veins,
+    different on every slab."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    P = _gt_space(g)
+    r = g.rnd()
+    col = g.mix(g.math("MULTIPLY", r, 0.5), rgb(base), rgb(tuple(c * 0.9 for c in base)))
+    cloud = g.noise(P, 1.4, detail=4, rough=0.55)
+    col = g.mix(1.0, col, g.math("ADD", 0.94, g.math("MULTIPLY", cloud, 0.12)), "MULTIPLY")
+
+    def veins(sc, width, distortion, detail, direction):
+        w = g.node("ShaderNodeTexWave", wave_type="BANDS", bands_direction=direction, wave_profile="SIN")
+        g.L.new(P, w.inputs["Vector"])
+        w.inputs["Scale"].default_value = sc
+        w.inputs["Distortion"].default_value = distortion
+        w.inputs["Detail"].default_value = detail
+        w.inputs["Detail Scale"].default_value = 1.2
+        return g.ramp(w.outputs["Fac"], 1.0 - width, 1.0)
+    fade = g.ramp(g.noise(P, 0.35, detail=2), 0.38, 0.62)                       # veins come and go
+    col = g.mix(g.math("MULTIPLY", g.math("MULTIPLY", veins(scale, 0.02, 5.0, 3, "DIAGONAL"), fade), 0.4), col,
+                rgb(vein))                                                         # long, flowing
+    col = g.mix(g.math("MULTIPLY", g.math("MULTIPLY", veins(scale * 1.7, 0.012, 7.0, 2, "X"), g.math("SUBTRACT", 1.0, fade)),
+                       0.18), col, rgb(vein2 or vein))
+    g.finish(col, rough, 0.0, height=cloud, bump=0.05, bump_dist=0.002)
+    return mat
+
+
 def _granite(name, light, dark, speck=(0.07, 0.07, 0.08), grain=140, rough=0.72, dust=0.35):
     """Real grey granite: broad mottling, mineral grains (dark mica, pale quartz and feldspar)
     and a fine pitted surface; dirt settles in the hollows."""
@@ -1059,7 +1136,7 @@ _BUILDERS = {"painted": _painted, "metal": _metal, "plain": _plain, "wood": _woo
              "stone": _stone, "dirt": _dirt, "grass": _grass, "bore": _bore, "cloth": _cloth,
              "geotextile": _geotextile, "concrete": _concrete, "log": _log, "camo_net": _camo_net,
              "screen": _screen, "ember": _ember, "arc": _arc, "lamp": _lamp, "glass": _glass, "glow": _glow, "scales": _scales,
-             "granite": _granite, "flint": _flint}
+             "granite": _granite, "flint": _flint, "gt_ashlar": _gt_ashlar, "gt_marble": _gt_marble}
 
 
 def build(name):
