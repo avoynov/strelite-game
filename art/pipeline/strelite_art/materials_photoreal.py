@@ -272,6 +272,10 @@ SPEC = {
     "gt_marble_white": ("gt_marble", dict(base=(0.60, 0.59, 0.56), vein=(0.40, 0.40, 0.41), vein2=(0.50, 0.49, 0.48))),
     "gt_marble_bardiglio": ("gt_marble", dict(base=(0.53, 0.53, 0.53), vein=(0.40, 0.40, 0.42), scale=0.2)),
     "gt_marble_ivory": ("stone", dict(light=(0.58, 0.55, 0.48), dark=(0.48, 0.45, 0.39), soil=0.1, rough=0.4)),
+    "gt_granite":    ("gt_ashlar", dict(light=(0.35, 0.35, 0.36), dark=(0.29, 0.29, 0.30), warm=(0.35, 0.34, 0.33), rough=0.6)),  # tier 5: grey-black granite quadras
+    "gt_granite_old": ("gt_ashlar", dict(light=(0.32, 0.32, 0.33), dark=(0.27, 0.27, 0.28), warm=(0.32, 0.31, 0.30), rough=0.62)),
+    "gt_lapis":      ("stone", dict(light=(0.11, 0.15, 0.32), dark=(0.07, 0.10, 0.24), soil=0.0, rough=0.35)),
+    "gt_gold_mortar": ("plain", dict(color=(0.52, 0.42, 0.24), rough=0.5, dust=0.1)),      # gilded joints
     "gt_gold_inlay": ("stone", dict(light=(0.86, 0.63, 0.26), dark=(0.70, 0.50, 0.19), soil=0.0, rough=0.3)),  # reads gold from any angle
     "gt_marble_grey": ("stone", dict(light=(0.47, 0.46, 0.45), dark=(0.37, 0.36, 0.36), soil=0.1, rough=0.45)),
     "gt_ash_stone":  ("stone", dict(light=(0.62, 0.57, 0.47), dark=(0.50, 0.46, 0.38), soil=0.2)),

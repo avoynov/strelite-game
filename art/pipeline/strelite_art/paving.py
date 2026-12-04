@@ -385,6 +385,9 @@ class Tier:
     # 4 Мраморен двор
 
     def t4_field(self, k, scene):
+        self._pliska(k, "gt_quadra", "gt_quadra_old", "gt_carved", "gt_quadra_old", "gt_red_mortar", 41)
+
+    def _pliska(self, k, stone, old, sign, centre, bed, seed):
         """Pliska: the same white limestone quadras its palaces, walls and Great Basilica were built
         of (dressed cuboids of 300-400 kg, courses 0.5-0.65 m), laid flat in red joints of lime
         mortar with crushed brick. As the builders did, courses go by turns lengthwise (long
@@ -412,11 +415,11 @@ class Tier:
         blocks, keys, sink, holes, whole = self._courses(
             "t4", (0.5, 0.55, 0.6, 0.65), (0.6, 1.05), 0.07, gone=0.0, crack=0.012, chip=0.008, sunk=0.01,
             chip_size=(0.08, 0.16), row_lengths=lengths, cut=in_motif)
-        add_flags(k, "paving_quadra", blocks, "gt_quadra", 41, keys, h=0.08, dh=0.006, sink=sink, tilt=0.005,
+        add_flags(k, "paving_quadra", blocks, stone, seed, keys, h=0.08, dh=0.006, sink=sink, tilt=0.005,
                   bevel=0.012)
         # the nested squares: an outer frame of long blocks, a ring of square slabs, an inner frame,
         # and one big stone in the middle
-        mb, mk = [], []
+        mb, mk, cb, ck = [], [], [], []
         J = 0.07
         for n, (cx, cy) in enumerate(cent):
             if not self.inside(cx, cy):
@@ -450,17 +453,18 @@ class Tier:
                     mb.append(rect(x, y, s_ - J, s_ - J))
                     mk.append((key, "ring", i, j))
             frame(1.35, 0.45, 3, "inner")
-            mb.append(rect(cx, cy, 1.8 - J, 1.8 - J))
-            mk.append((key, "centre"))
+            cb.append(rect(cx, cy, 1.8 - J, 1.8 - J))
+            ck.append((key, "centre"))
             z = 0.08 + 0.004                          # IYI cut in the middle stone
             S = 0.7
             for dx in (-0.42, 0.42):
-                k.box("mason_sign", (0.035, S, 0.006), (cx + dx * S, cy, z), "gt_carved", bevel=False)
-            k.box("mason_sign", (0.035, S * 0.5, 0.006), (cx, cy - S * 0.25, z), "gt_carved", bevel=False)
+                k.box("mason_sign", (0.035, S, 0.006), (cx + dx * S, cy, z), sign, bevel=False)
+            k.box("mason_sign", (0.035, S * 0.5, 0.006), (cx, cy - S * 0.25, z), sign, bevel=False)
             for sgn in (-1, 1):
-                k.box("mason_sign", (0.035, S * 0.62, 0.006), (cx + sgn * S * 0.14, cy + S * 0.22, z), "gt_carved",
+                k.box("mason_sign", (0.035, S * 0.62, 0.006), (cx + sgn * S * 0.14, cy + S * 0.22, z), sign,
                       rot=(0, 0, -sgn * 0.45), bevel=False)
-        add_flags(k, "paving_motif", mb, "gt_quadra_old", 45, mk, h=0.08, dh=0.004, tilt=0.003, bevel=0.012)
+        add_flags(k, "paving_motif", mb, old, seed + 4, mk, h=0.08, dh=0.004, tilt=0.003, bevel=0.012)
+        add_flags(k, "paving_centre", cb, centre, seed + 6, ck, h=0.08, dh=0.0, tilt=0.0, bevel=0.012)
         z = 0.08 + 0.004
         for (cx, cy), w, hh, key in whole:             # mason's signs, cut shallow (dark lines), on a few blocks
             cr = _cell_rnd(f"{self.seed}sign", key)
@@ -471,7 +475,7 @@ class Tier:
             kind = cr.choice(("iyi", "y", "cross"))
 
             def line(dx, dy, length, ang):
-                k.box("mason_sign", (0.025, length, 0.006), (x + dx, cy + dy, z), "gt_carved", rot=(0, 0, ang),
+                k.box("mason_sign", (0.025, length, 0.006), (x + dx, cy + dy, z), sign, rot=(0, 0, ang),
                       bevel=False)
             if kind in ("iyi", "y"):
                 line(0, -S * 0.25, S * 0.5, 0)                         # Y stem
@@ -484,15 +488,17 @@ class Tier:
                 line(0, 0, S, 0)
                 line(0, 0, S, math.pi / 2)
         L = self.bounds[1] - self.bounds[0] + 4
-        k.box("joint_bed", (L, L, 0.1), (0, 0, 0.0), "gt_red_mortar", bevel=False)      # top 0.05: the colour shows
+        k.box("joint_bed", (L, L, 0.1), (0, 0, 0.0), bed, bevel=False)      # top 0.05: the colour shows
 
     def t4_road(self, k, scene):
+        self._weave(k, "gt_brick_road", "gt_white_mortar", 0.012)
+
+    def _weave(self, k, mat, bed, j):
         """Brick in basket weave (Pliska fired brick: the bands of its walls, gate arches and floors),
         darker than the white stone so the road reads; the weave has no direction."""
         P = self.period or 48.0
         N = max(2, 2 * round(P / 0.64 / 2))            # weave cells per period (even: the weave alternates)
         c = P / N
-        j = 0.012
         x0, x1, y0, y1 = self.bounds
         bricks, keys = [], []
         for i in range(int(math.floor(x0 / c)) - 1, int(math.ceil(x1 / c)) + 2):
@@ -507,51 +513,17 @@ class Tier:
                     else:
                         bricks.append(rect(cx, cy + off, c - j, c / 2 - j))
                     keys.append((i % N, jj % N, b))
-        add_flags(k, "road_brick", bricks, "gt_brick_road", 11, keys, h=0.07, dh=0.006, tilt=0.01, bevel=0.012)
+        add_flags(k, "road_brick", bricks, mat, 11, keys, h=0.07, dh=0.006, tilt=0.01, bevel=0.012)
         L = x1 - x0 + 4
-        k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "gt_white_mortar", bevel=False)
+        k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), bed, bevel=False)
 
     # 5 Земя на легендите
     def t5_field(self, k, scene):
-        cells = self._vor(1.15, 0.36, 13, 0.05)
-        add_flags(k, "basalt", [c for c, _ in cells], "gt_basalt", 13, [q for _, q in cells],
-                  h=0.09, dh=0.015, tilt=0.008, bevel=0.02)
-        L = self.bounds[1] - self.bounds[0] + 4
-        k.box("joint_glow", (L, L, 0.03), (0, 0, 0.0), "gt_violet_joint", bevel=False)
-        P = self.period or (self.bounds[1] - self.bounds[0])
-        offs = _copies(self.bounds, P, 3.0) if self.period else [(self.bounds[0], self.bounds[2])]
-        r = random.Random(self.seed * 7 + 5)
-        veins = []                                     # gold veins running across the flags
-        for _ in range(int(P * P / 90)):
-            x, y = r.uniform(0, P), r.uniform(0, P)
-            a = r.uniform(0, math.pi)
-            pts = []
-            for t in range(16):
-                a += r.uniform(-0.22, 0.22)
-                x += math.cos(a) * 0.35
-                y += math.sin(a) * 0.35
-                pts.append((x, y))
-            veins.append(pts)
-        reliefs = [(r.uniform(0, P), r.uniform(0, P)) for _ in range(int(P * P / 260))]
-        for ox, oy in offs:
-            for pts in veins:
-                q = [(x + ox, y + oy, 0.1) for x, y in pts]
-                if all(self.inside(p[0], p[1]) for p in q):
-                    k.hose("gold_vein", q, 0.016, "gt_gold_inlay")
-            for x, y in reliefs:               # ancient reliefs: carved discs with a gold ring and runes
-                x, y = x + ox, y + oy
-                if not self.inside(x, y):
-                    continue
-                k.cylinder("relief", 0.7, 0.1, (x, y, 0.0), "gt_basalt", segs=32, bevel=0.01)
-                k.torus("relief_gold", 0.55, 0.02, (x, y, 0.1), "gold_trim", segs=32, tube_segs=4)
-                for i in range(8):
-                    ang = 2 * math.pi * i / 8
-                    k.box("relief_rune", (0.18, 0.04, 0.02), (x + 0.36 * math.cos(ang), y + 0.36 * math.sin(ang), 0.1),
-                          "gt_violet_rune", rot=(0, 0, ang), bevel=False)
+        """Dark Pliska: the same courses and nested squares as tier 4, cut from grey-black granite
+        and laid in gilded joints; signs gilded, the middle stone of each square lapis. Mid-dark on
+        purpose: the guns (steel, brass, glass) and HQ 11 (dark marble, lapis, gold) must still read."""
+        self._pliska(k, "gt_granite", "gt_granite_old", "gt_gold_inlay", "gt_lapis", "gt_gold_mortar", 51)
 
     def t5_road(self, k, scene):
-        cells = self._vor(0.42, 0.36, 15, 0.03)
-        add_flags(k, "road_ash", [c for c, _ in cells], "gt_ash_stone", 15, [q for _, q in cells],
-                  h=0.09, dh=0.012, tilt=0.02, bevel=0.025)
-        L = self.bounds[1] - self.bounds[0] + 4
-        k.box("joint_glow", (L, L, 0.03), (0, 0, 0.0), "gt_violet_joint", bevel=False)
+        """The white Pliska limestone of tier 4, now as the road, in basket weave on gilded joints."""
+        self._weave(k, "gt_quadra", "gt_gold_mortar", 0.02)
