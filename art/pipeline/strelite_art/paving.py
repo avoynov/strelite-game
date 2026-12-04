@@ -520,9 +520,9 @@ class Tier:
     # 5 Земя на легендите
     def t5_field(self, k, scene):
         """Dark Pliska: the same courses and nested squares as tier 4, cut from grey-black granite
-        and laid in gilded joints; signs gilded, the middle stone of each square lapis. Mid-dark on
-        purpose: the guns (steel, brass, glass) and HQ 11 (dark marble, lapis, gold) must still read."""
-        self._pliska(k, "gt_granite", "gt_granite_old", "gt_gold_inlay", "gt_lapis", "gt_gold_mortar", 51)
+        and laid in gilded joints; signs gilded, the middle stone of each square amethyst (the violet of HQ 9-11 and the bees). Mid-dark on
+        purpose: the guns (steel, brass, glass) and HQ 11 (dark marble, gold, violet) must still read."""
+        self._pliska(k, "gt_granite", "gt_granite_old", "gt_gold_inlay", "gt_amethyst", "gt_gold_mortar", 51)
 
     def t5_road(self, k, scene):
         """The white Pliska limestone of tier 4, now as the road, in basket weave on gilded joints."""
