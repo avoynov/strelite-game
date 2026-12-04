@@ -25,6 +25,8 @@ export interface TowerView {
   setFiring(on: boolean): void;
   /** Siege mode: show the gun wrecked, or whole again. Returns true when the art draws the wreck itself. */
   setWreck?(on: boolean): boolean;
+  /** Paved ground under the gun: its base shows without the soil patch, where the art has that. */
+  setPaved?(on: boolean): void;
   /** Advance the view's own animations by `dt` seconds. */
   update(dt: number): void;
   /** Where shots leave the barrel at the current aim: grid cells and metres above the ground. */

@@ -9,6 +9,7 @@ import {
   fireSheet,
   frameForAim,
   frameName,
+  groundTier,
   moveFrameName,
   releaseDelay,
   spriteScale,
@@ -188,6 +189,40 @@ describe('movement loops', () => {
         expect(frames[frameName(e.frames, d)]).toBeTruthy();
         for (let f = 0; f < e.move.frames; f++) expect(frames[moveFrameName(e.move, d, (f + 0.5) * (e.move.cycleM ?? 0), (f + 0.5) / (e.move.fps ?? 1), 0)]).toBeTruthy();
       }
+    }
+  });
+
+  it.skipIf(!existsSync(join(ART, 'towers.json')))('lays the ground of the headquarters tier, with every texture and bare frame it names', () => {
+    const manifest = JSON.parse(readFileSync(join(ART, 'towers.json'), 'utf8')) as TowerArtManifest;
+    const tiers = manifest.ground?.tiers ?? [];
+    expect(tiers.length).toBeGreaterThan(1);
+    // Headquarters levels are 0-based in the game, `fromHq` 1-based.
+    expect(groundTier(manifest, 0)?.fromHq).toBe(1);
+    for (const t of tiers) {
+      expect(groundTier(manifest, t.fromHq - 1)).toBe(t);
+      if (t.fromHq > 1) expect(groundTier(manifest, t.fromHq - 2)?.fromHq).toBeLessThan(t.fromHq);
+      for (const name of [t.field, t.road]) {
+        const def = manifest.ground?.[name];
+        expect(def && !Array.isArray(def), name).toBe(true);
+        if (def && !Array.isArray(def)) for (const d of ['1x', '2x']) expect(existsSync(join(ART, `${def.image}@${d}.webp`)), `${def.image}@${d}`).toBe(true);
+      }
+    }
+    expect(groundTier({ ground: {} }, 5)).toBeNull();
+    // Paved tiers draw bare frames: every one named must be in its sheet.
+    const frames = (sheet: string) => (JSON.parse(readFileSync(join(ART, `${sheet}@1x.json`), 'utf8')) as { frames: Record<string, unknown> }).frames;
+    for (const [id, tower] of Object.entries(manifest.towers)) {
+      for (const lv of tower.levels) if (lv.baseBare) expect(frames(lv.baseBare.sheet)[lv.baseBare.frame], `${id} ${lv.baseBare.frame}`).toBeTruthy();
+    }
+    for (const b of Object.values(manifest.buildings ?? {})) {
+      if (!b?.bare) continue;
+      const f = frames(b.bare.sheet);
+      expect(b.bare.levels.length).toBe(b.levels.length);
+      for (const n of b.bare.levels) expect(f[n], n).toBeTruthy();
+    }
+    for (const tr of Object.values(manifest.traps ?? {})) {
+      if (!tr.paved) continue;
+      const f = frames(tr.paved.sheet);
+      for (const n of [...tr.paved.armed, tr.paved.spent]) expect(f[n], n).toBeTruthy();
     }
   });
 });

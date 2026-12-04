@@ -26,6 +26,8 @@ export interface TowerArtLevel {
   states?: { wreck?: { sheet: string; frame: string } };
   /** Little clips played now and then while the gun stands (steel bees), drawn over it. */
   idle?: TowerIdleArt;
+  /** The base without its soil patch, drawn instead of `base` on paved ground (same anchor). */
+  baseBare?: { sheet: string; frame: string };
 }
 
 /**
@@ -113,6 +115,26 @@ export interface GroundArtDef {
   metres: number;
 }
 
+/**
+ * The ground of a headquarters tier: from headquarters level `fromHq`
+ * (1-based) the field and road are the named entries of `ground`; on `paved`
+ * tiers guns, buildings and traps are drawn without their soil patches.
+ */
+export interface GroundTier {
+  tier: number;
+  fromHq: number;
+  field: string;
+  road: string;
+  paved: boolean;
+}
+
+/** The ground tier for a headquarters level (0-based, as in the game); null when the art has no tiers. */
+export function groundTier(manifest: Pick<TowerArtManifest, 'ground'> | null | undefined, hqLevel: number): GroundTier | null {
+  let pick: GroundTier | null = null;
+  for (const t of manifest?.ground?.tiers ?? []) if (t.fromHq <= hqLevel + 1 && (!pick || t.fromHq > pick.fromHq)) pick = t;
+  return pick;
+}
+
 /** A moving unit rendered in `directions` headings, frames `${frames}_NN`. */
 export interface EnemyArtDef {
   name: { bg: string; en: string };
@@ -162,6 +184,8 @@ export interface BuildingArtDef {
   tiles: number;
   /** Per level, like `levels`: hit hard (below half health), in ruins, and (headquarters) held by the enemy. */
   states?: { sheet: string; damaged?: string[]; rubble?: string[]; occupied?: string[] };
+  /** Per level, like `levels`, without the soil patch: whole buildings on paved ground. */
+  bare?: { sheet: string; levels: string[] };
 }
 
 /**
@@ -229,8 +253,12 @@ export interface TowerArtManifest {
   /** Number of aim frames per tower level. */
   directions: number;
   towers: Record<string, TowerArtDef>;
-  /** Seamless ground textures: `field` under everything, `road` cut to the road's shape. */
-  ground?: { field?: GroundArtDef; road?: GroundArtDef };
+  /**
+   * Seamless ground textures: `field` under everything, `road` cut to the
+   * road's shape; with `tiers`, other entries (by name) take over as the
+   * headquarters rises.
+   */
+  ground?: { field?: GroundArtDef; road?: GroundArtDef; tiers?: GroundTier[] } & { [name: string]: GroundArtDef | GroundTier[] | undefined };
   enemies?: Record<string, EnemyArtDef>;
   /** The player's own units, laid out like enemies (the raiders who provoke an attack). */
   allies?: Record<string, EnemyArtDef>;
@@ -259,6 +287,8 @@ export interface TrapArtDef {
   /** Metres across each frame (its `sourceSize`), drawn at the towers' `pxPerMetre`. */
   frameM?: number;
   footprintM?: number;
+  /** On paved ground: the same frames with a rim of torn setts instead of soil. */
+  paved?: { sheet: string; armed: string[]; spent: string };
 }
 
 /**

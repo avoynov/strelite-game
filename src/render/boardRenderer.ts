@@ -13,7 +13,7 @@ import { PALETTE } from './palette';
 import { roadCentreLines, stripOutline } from './road';
 import { PlaceholderTowerView } from './towers/placeholderTowerView';
 import { SpriteTowerView, type Density, type TowerArt } from './towers/spriteTowerView';
-import { frameForAim, shotEffects, spriteScale, type ProjectileArtDef } from './towers/towerArt';
+import { frameForAim, groundTier, shotEffects, spriteScale, type GroundArtDef, type GroundTier, type ProjectileArtDef } from './towers/towerArt';
 import type { TowerView } from './towers/towerView';
 
 /** What the build menu has picked: a gun, fences (siege mode) or a kind of trap. */
@@ -152,6 +152,10 @@ export class BoardRenderer {
   private readonly trapSprites = new Map<number, { trap: Sprite; pool: Sprite | null }>();
   private groundSprite: TilingSprite | null = null;
   private groundDensity: Density = 1;
+  /** Field and road images the ground was last asked for, and the road's def. */
+  private groundKey = '';
+  private groundTierNow: GroundTier | null = null;
+  private roadDef: GroundArtDef | undefined;
   private roadTexture: Texture | null = null;
   private readonly bounds: Rect;
   private screenW = 0;
@@ -283,12 +287,33 @@ export class BoardRenderer {
     void this.loadGround();
   }
 
-  /** Swap the flat stand-in ground and road for the rendered, seamless textures once they exist. */
-  private async loadGround(): Promise<void> {
+  /** The ground tier the headquarters stands at (null: the art has one ground for all). */
+  private tier(): GroundTier | null {
+    return groundTier(this.art?.manifest, this.game.hqLevelNow());
+  }
+
+  /** Whether the ground is paved now (guns, buildings and traps then show without soil patches). */
+  private paved(): boolean {
+    return !!this.tier()?.paved;
+  }
+
+  /** A named ground texture of the art, or the plain field / road. */
+  private groundDef(name: string | undefined, fallback: 'field' | 'road'): GroundArtDef | undefined {
     const ground = this.art?.manifest.ground;
-    if (!this.art || !ground?.field) return;
+    const def = name ? ground?.[name] : undefined;
+    return def && !Array.isArray(def) ? def : ground?.[fallback];
+  }
+
+  /** Swap the flat stand-in ground and road for the rendered, seamless textures of the headquarters' tier once they exist. */
+  private async loadGround(): Promise<void> {
+    const tier = this.tier();
+    const fieldDef = this.groundDef(tier?.field, 'field');
+    const roadDef = this.groundDef(tier?.road, 'road');
+    if (!this.art || !fieldDef) return;
     const density = this.art.density;
-    if (this.groundSprite && density === this.groundDensity) return;
+    const key = `${fieldDef.image} ${roadDef?.image}`;
+    if (this.groundSprite && density === this.groundDensity && key === this.groundKey) return;
+    this.groundKey = key;
     const load = async (image: string | undefined): Promise<Texture | null> => {
       if (!image) return null;
       try {
@@ -299,14 +324,16 @@ export class BoardRenderer {
         return null;
       }
     };
-    const [field, road] = await Promise.all([load(ground.field.image), load(ground.road?.image)]);
-    if (this.root.destroyed || density !== this.art.density || !field) return;
+    const [field, road] = await Promise.all([load(fieldDef.image), load(roadDef?.image)]);
+    // A newer request (another tier, or the zoom) has taken over.
+    if (this.root.destroyed || density !== this.art.density || key !== this.groundKey || !field) return;
+    this.roadDef = roadDef;
     this.groundDensity = density;
     this.roadTexture = road;
     if (this.groundSprite) {
       this.groundSprite.texture = field;
     } else {
-      const scale = spriteScale(TILE_W, METRES_PER_TILE, ground.field.sizePx1x[0] / ground.field.metres);
+      const scale = spriteScale(TILE_W, METRES_PER_TILE, fieldDef.sizePx1x[0] / fieldDef.metres);
       this.groundSprite = new TilingSprite({ texture: field, tileScale: { x: scale, y: scale } });
       this.groundLayer.removeChildren().forEach((c) => c.destroy());
       this.groundLayer.addChild(this.groundSprite);
@@ -325,7 +352,7 @@ export class BoardRenderer {
     g.clear();
     const r = this.visibleWorld();
     const reach = Math.ceil(Math.max(r.w, r.h) / TILE_W) + 2;
-    const def = this.art?.manifest.ground?.road;
+    const def = this.roadDef;
     const scale = def ? spriteScale(TILE_W, METRES_PER_TILE, def.sizePx1x[0] / def.metres) : 1;
     const matrix = new Matrix().scale(scale, scale);
     for (const line of roadCentreLines(this.game, reach)) {
@@ -571,7 +598,7 @@ export class BoardRenderer {
         this.buildingViews.set(b.kind, view);
       }
       const state: BuildingState = b.kind === 'hq' && occupied && b.hp <= 0 ? 'occupied' : b.hp <= 0 ? 'rubble' : b.hp < b.maxHp / 2 ? 'damaged' : 'ok';
-      view.update(b.level, state);
+      view.update(b.level, state, this.paved());
       // Hit hard: a breach burns under a column of smoke; ruins only smoke.
       if (state !== 'ok') {
         this.effects?.hold(`smoke:${b.kind}`, 'smoke_plume', b.x, b.y, { size: 1.4, zBias: 1.5 });
@@ -736,6 +763,7 @@ export class BoardRenderer {
 
   private syncTowers(dt: number): void {
     const seen = new Set<number>();
+    const paved = this.paved();
     for (const t of this.game.towers) {
       seen.add(t.id);
       let entry = this.towerViews.get(t.id);
@@ -747,6 +775,7 @@ export class BoardRenderer {
         entry.level = t.level;
         entry.view.setLevel(t.level + 1);
       }
+      entry.view.setPaved?.(paved);
       entry.view.setAim(t.aim);
       entry.view.setFiring(t.firing);
       entry.view.update(isWreck(t) ? 0 : dt);
@@ -877,7 +906,11 @@ export class BoardRenderer {
     const def = this.art?.manifest.traps?.[tr.kind];
     if (!def || !this.art) return { trap: false, pool: false };
     const level = Math.min(this.game.trapLevel(tr.kind), def.armed.length);
-    const tex = this.art.sheetTexture(def.sheet, tr.armed ? def.armed[level - 1]! : def.spent);
+    // Paved ground: the trap with a rim of torn setts, once that sheet is in.
+    const paved = this.paved() ? def.paved : undefined;
+    const tex =
+      (paved && this.art.sheetTexture(paved.sheet, tr.armed ? paved.armed[Math.min(level, paved.armed.length) - 1]! : paved.spent)) ||
+      this.art.sheetTexture(def.sheet, tr.armed ? def.armed[level - 1]! : def.spent);
     const poolTex = tr.patch > 0 && def.pool ? this.art.sheetTexture(def.sheet, def.pool) : undefined;
     if (!tex) return { trap: false, pool: false };
     seen.add(tr.id);
@@ -1202,6 +1235,12 @@ export class BoardRenderer {
    */
   render(alpha: number, selection: Selection | null, armed: Armed | null, dtSeconds: number): void {
     this.applyCamera();
+    // The headquarters has gone up (or down) a tier: lay the new ground.
+    const tier = this.tier();
+    if (tier !== this.groundTierNow) {
+      this.groundTierNow = tier;
+      void this.loadGround();
+    }
     this.syncTowers(dtSeconds);
     this.syncFences();
     if (this.game.hq) this.syncBuildings();
