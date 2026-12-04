@@ -4,8 +4,8 @@
   2 Укрепен лагер   HQ 4-5   drier trampled grass, gravel and old stones; a coarse gravel road
   3 Царски път      HQ 6-7   well-laid medieval ashlar in courses, a few blocks cracked or gone;
                              a road of small setts
-  4 Каменен двор    HQ 8-9   Pliska / Veliki Preslav: big limestone quadras in wide pinkish-red joints;
-                             a road of pale limestone flags in white mortar
+  4 Каменен двор    HQ 8-9   Pliska: its white limestone building quadras in red mortar joints, mason's
+                             signs on a few; a road of brick in basket weave
   5 Земя на легендите HQ 10-11 dark basalt flags, gold veins, a faint violet glow in the joints,
                              carved reliefs; a road of pale ash setts (light, so enemies read on it)
 
@@ -312,7 +312,7 @@ class Tier:
                         whole.append((c, w - joint, hh - joint, key))
                     blocks.append(p)
                     keys.append(key)
-                    sink.append(0.02 if roll > 1.0 - sunk else 0.0)
+                    sink.append(0.012 if roll > 1.0 - sunk else 0.0)
         return blocks, keys, sink, holes, whole
 
     def _soil_in_holes(self, scene, holes, joint_grass=0.025, half=(0.5, 0.3)):
@@ -351,37 +351,63 @@ class Tier:
     # 4 Мраморен двор
 
     def t4_field(self, k, scene):
-        """Pliska and Veliki Preslav: big dressed limestone quadras laid in courses 0.5-0.65 m and
-        0.9-1.3 m wide, blocks up to 2.4 m long, set in the wide, pinkish-red joints of lime mortar
-        with crushed brick that mark proto-Bulgarian ashlar work. Old and worn: a few blocks
-        cracked or chipped; on a rare one the IYI sign is cut."""
+        """Pliska: the same white limestone quadras its palaces, walls and Great Basilica were built
+        of (dressed cuboids of 300-400 kg, courses 0.5-0.65 m), laid flat with their dressed face
+        up, in the red joints of lime mortar with crushed brick. Mason's signs are cut on a few
+        (Škorpil: on walls, gates and floor slabs). Old: a few blocks cracked or chipped."""
         blocks, keys, sink, holes, whole = self._courses(
-            "t4", (0.55, 0.62, 0.95, 1.1, 1.25), (1.1, 2.4), 0.1, gone=0.0, crack=0.012, chip=0.015, sunk=0.01,
-            chip_size=(0.15, 0.3))
-        add_flags(k, "paving_quadra", blocks, "gt_quadra", 41, keys, h=0.08, dh=0.008, sink=sink, tilt=0.006,
-                  bevel=0.025)
-        for (cx, cy), w, hh, key in whole:             # the IYI sign, cut shallow (dark lines) on a rare block
-            cr = _cell_rnd(f"{self.seed}iyi", key)
-            if cr.random() > 0.02 or hh < 0.5 or w < 1.0:
+            "t4", (0.5, 0.55, 0.6, 0.65), (0.6, 1.05), 0.07, gone=0.0, crack=0.012, chip=0.008, sunk=0.01,
+            chip_size=(0.08, 0.16))
+        add_flags(k, "paving_quadra", blocks, "gt_quadra", 41, keys, h=0.08, dh=0.006, sink=sink, tilt=0.005,
+                  bevel=0.012)
+        z = 0.08 + 0.004
+        for (cx, cy), w, hh, key in whole:             # mason's signs, cut shallow (dark lines), on a few blocks
+            cr = _cell_rnd(f"{self.seed}sign", key)
+            if cr.random() > 0.03:
                 continue
-            S = min(hh, 0.8) * 0.55
-            z = 0.08 + 0.004
-            x = cx + cr.uniform(-w / 2 + S, w / 2 - S)
-            for dx in (-0.42, 0.42):                   # the two uprights
-                k.box("iyi", (0.03, S, 0.006), (x + dx * S, cy, z), "gt_carved", bevel=False)
-            k.box("iyi", (0.03, S * 0.5, 0.006), (x, cy - S * 0.25, z), "gt_carved", bevel=False)   # Y stem
-            for sgn in (-1, 1):                        # Y arms
-                k.box("iyi", (0.03, S * 0.62, 0.006), (x + sgn * S * 0.14, cy + S * 0.22, z), "gt_carved",
-                      rot=(0, 0, -sgn * 0.45), bevel=False)
+            S = hh * 0.5
+            x = cx + cr.uniform(-w / 2 + S * 0.7, w / 2 - S * 0.7)
+            kind = cr.choice(("iyi", "iyi", "y", "cross"))
+
+            def line(dx, dy, length, ang):
+                k.box("mason_sign", (0.025, length, 0.006), (x + dx, cy + dy, z), "gt_carved", rot=(0, 0, ang),
+                      bevel=False)
+            if kind in ("iyi", "y"):
+                line(0, -S * 0.25, S * 0.5, 0)                         # Y stem
+                for sgn in (-1, 1):
+                    line(sgn * S * 0.14, S * 0.22, S * 0.6, -sgn * 0.45)  # Y arms
+            if kind == "iyi":
+                for sgn in (-1, 1):
+                    line(sgn * S * 0.42, 0, S, 0)                      # the two uprights
+            if kind == "cross":
+                line(0, 0, S, 0)
+                line(0, 0, S, math.pi / 2)
         L = self.bounds[1] - self.bounds[0] + 4
-        k.box("joint_bed", (L, L, 0.12), (0, 0, 0.0), "gt_red_mortar", bevel=False)     # flush-ish: the colour shows
+        k.box("joint_bed", (L, L, 0.1), (0, 0, 0.0), "gt_red_mortar", bevel=False)      # top 0.05: the colour shows
 
     def t4_road(self, k, scene):
-        """Pale, smooth-worn limestone flags in white mortar: brighter than the courtyard so the road reads."""
-        cells = self._vor(0.85, 0.3, 11, 0.03)
-        add_flags(k, "road_lime", [c for c, _ in cells], "gt_lime_white", 11, [q for _, q in cells],
-                  h=0.075, dh=0.006, tilt=0.004, bevel=0.02)
-        L = self.bounds[1] - self.bounds[0] + 4
+        """Brick in basket weave (Pliska fired brick: the bands of its walls, gate arches and floors),
+        darker than the white stone so the road reads; the weave has no direction."""
+        P = self.period or 48.0
+        N = max(2, 2 * round(P / 0.64 / 2))            # weave cells per period (even: the weave alternates)
+        c = P / N
+        j = 0.012
+        x0, x1, y0, y1 = self.bounds
+        bricks, keys = [], []
+        for i in range(int(math.floor(x0 / c)) - 1, int(math.ceil(x1 / c)) + 2):
+            for jj in range(int(math.floor(y0 / c)) - 1, int(math.ceil(y1 / c)) + 2):
+                cx, cy = (i + 0.5) * c, (jj + 0.5) * c
+                if not self.inside(cx, cy):
+                    continue
+                for b in (0, 1):                       # two bricks per cell, turned 90 deg in every other cell
+                    off = (b - 0.5) * c / 2
+                    if (i + jj) % 2:
+                        bricks.append(rect(cx + off, cy, c / 2 - j, c - j))
+                    else:
+                        bricks.append(rect(cx, cy + off, c - j, c / 2 - j))
+                    keys.append((i % N, jj % N, b))
+        add_flags(k, "road_brick", bricks, "gt_brick_road", 11, keys, h=0.07, dh=0.006, tilt=0.01, bevel=0.012)
+        L = x1 - x0 + 4
         k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "gt_white_mortar", bevel=False)
 
     # 5 Земя на легендите
