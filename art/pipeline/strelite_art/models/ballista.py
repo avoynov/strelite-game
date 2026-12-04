@@ -37,7 +37,7 @@ from .. import materials_photoreal as mp
 from ..geo import Kit
 from .trebuchet import _band, _ball  # noqa: F401  (same joint language as the trebuchet)
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 8.0
 TARGET_Z = 1.2
 SPRITE_FRAME_M = 9.0
@@ -68,7 +68,16 @@ STYLE = {
             skein="steel_cable", bolt="gold_trim", band_w=0.08, head="gold_trim", shaft="silver_satin",
             fletch="gold_trim", drum="gold_trim", chain="gold_trim", mag=8, caps="gold_trim", ornament=True,
             gears=2, crossbeam=True, springs=True),
+    # 6-7 (SOP 7a): the falcon of Krali Marko, then the Haast's eagle in bone and soul
+    6: dict(wood="iron_black", arm="iron_black", fit="silver", rope="steel_cable", skein="steel_cable",
+            bolt="silver", band_w=0.08, head="black_gloss", shaft="iron_black", fletch="silver", drum="silver",
+            chain="silver", mag=6, caps="silver", gears=2, crossbeam=True, springs=True, myth=6),
+    7: dict(wood="iron_black", arm="iron_black", fit="gold_trim", rope="soul_core", skein="steel_cable",
+            bolt="silver", band_w=0.08, head="black_gloss", shaft="iron_black", fletch="silver_satin",
+            drum="silver", chain="silver", mag=6, caps="gold_trim", gears=2, crossbeam=True, springs=True, myth=7),
 }
+TURRET_SCALE = {6: 1.1, 7: 1.22}      # the creature is drawn bigger so it reads at zoom (SOP 7a rule 6)
+YOKE_Z = 1.1                          # the turret is scaled about this height
 
 # Firing animation, one row per frame: arm sweep (deg back; 40 = cocked), slider shift
 # forward (m), string on the claw, bolt shift forward (m, None = gone), windlass turn (deg).
@@ -95,8 +104,15 @@ def build(style, level=1):
     k = Kit(style)
     s = STYLE[level]
     root = k.empty("ballista")
-    _tripod(k, root, level, s)
-    _bolt_crate(k, root, level, s)
+    myth = s.get("myth", 0)
+    if myth:
+        from . import _ballista_myth as bm
+        bm.base(k, root, level, s)
+        bm.ammo(k, root, level, s)
+        bm.skeletons(k, root, level)
+    else:
+        _tripod(k, root, level, s)
+        _bolt_crate(k, root, level, s)
     turret = k.empty("turret", (0, 0, 0), parent=root)
     turret["node"] = "turret"
     mp.set_reference(turret)
@@ -104,10 +120,20 @@ def build(style, level=1):
     _stock(k, turret, level, s)
     _capitulum(k, turret, level, s)
     _windlass(k, turret, level, s)
-    _quiver(k, turret, level, s)
-    m = k.empty("muzzle", (0, 1.25, Z + 0.12), parent=turret)
+    if not myth:
+        _quiver(k, turret, level, s)
+    m = k.empty("muzzle", (0, 1.25 if not myth else 1.45, Z + 0.12), parent=turret)
     m["marker"] = "muzzle"
     _rig(k, turret, level, s)
+    if myth:
+        bm.creature(k, turret, level, s)
+        sc = TURRET_SCALE[level]
+        turret.scale = (sc, sc, sc)
+        turret.location = (0, 0, YOKE_Z * (1 - sc))
+        bpy.context.view_layer.update()
+    if level == 7:                       # dearer materials at VII (user 2026-12-01)
+        from . import _myth
+        _myth.remap7(root)
     return root, turret
 
 
@@ -371,6 +397,10 @@ def _rig(k, t, level, s):
             for f in (0.3, 0.7):
                 _keep_world(k.beam("spring_clamp", a0 + d * f + fwd * 0.03, a0 + d * (f + 0.05) + fwd * 0.03,
                                    (0.2, 0.15), "gold_trim", parent=t, bevel=0.004), piv)
+        if s.get("myth"):
+            from . import _ballista_myth as bm
+            for o in bm.wing(k, t, level, s, sx, a0, d):
+                _keep_world(o, piv)
         arms[sx] = piv
     slider = k.empty("slider", (0, 0, 0), parent=t)
     zs = _z(CLAW_Y0) + 0.06
@@ -469,6 +499,9 @@ def _rig(k, t, level, s):
 
 
 def _hopper(k, t, level, s, zs):
+    if s.get("myth"):
+        from . import _ballista_myth as bm
+        return bm.drum_magazine(k, t, level, s, zs)
     """The bolt hopper over the trough: bolts stacked one above the other, heads out at the
     front and fletching out at the back, so the stack reads from any side."""
     W = s["wood"]

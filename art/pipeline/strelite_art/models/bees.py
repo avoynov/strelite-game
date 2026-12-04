@@ -32,10 +32,10 @@ from ..geo import Kit
 from .trebuchet import _ball, ground_spot
 from ._glasskit import limb
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 12.0
 TARGET_Z = 1.2
-SPRITE_FRAME_M = 13.0
+SPRITE_FRAME_M = 16.0     # 6-7 float high in their rings (levels 1-5 were baked at 13 m; each level is trimmed and anchored)
 FOOTPRINT_M = 5.6        # 3x3 tiles of 4 m
 
 RB = 2.55                # radius at the rim
@@ -59,7 +59,10 @@ STYLE = {
 # body per level: rim height, swell, plinth top, rim lip radius; 2-3 are especially massive
 GEOM = {1: dict(zb=1.0, dome=0.8, pz=0.24, lip=0.15), 2: dict(zb=1.35, dome=0.85, pz=0.56, lip=0.2),
         3: dict(zb=1.35, dome=0.85, pz=0.56, lip=0.2), 4: dict(zb=1.0, dome=0.8, pz=0.24, lip=0.15),
-        5: dict(zb=1.0, dome=0.8, pz=0.24, lip=0.15)}
+        5: dict(zb=1.0, dome=0.8, pz=0.24, lip=0.15),
+        # 6-7 (user 2026-12-01): bigger, the swell rounder (no point) so it reaches much higher
+        6: dict(zb=1.25, dome=1.55, pz=0.56, lip=0.2, se=0.72), 7: dict(zb=1.3, dome=1.75, pz=0.56, lip=0.22, se=0.68)}
+SE = 1.3                 # shape of the swell: lower is rounder (6-7)
 PZ, LIP = 0.24, 0.15
 # levels 4-5: two directions to choose from (sketches, user 2026-11-23); BEES_DIR=A or B
 DIR = os.environ.get("BEES_DIR", "B")         # B chosen 2026-11-23
@@ -72,7 +75,15 @@ STYLE_DIR = {
                    omph="gold_trim", band="gold_trim", beads=True, petal="gold_trim"),
     ("B", 5): dict(bowl="gold_trim", boss="bee_violet", tip="silver", foot="stone_white", rim="silver",
                    omph="gold_trim", band="silver", beads=True, petal="bee_violet"),
+    # 6-7 keep L5's white-violet harmony on a dark ground (user 2026-12-01 16:50, 17:22): a white porcelain
+    # dome with violet bees in black obsidian sockets, black rim; silver (6) or gold (7) bands
+    ("B", 6): dict(bowl="porcelain", boss="bee_violet", tip="silver", foot="stone_jet", rim="obsidian",
+                   omph="obsidian", band="silver", beads=True, petal="bee_violet"),
+    ("B", 7): dict(bowl="porcelain", boss="bee_violet", tip="gold_trim", foot="stone_jet", rim="obsidian",
+                   omph="obsidian", band="gold_trim", beads=True, petal="bee_violet"),
 }
+for _l in (6, 7):
+    STYLE_DIR[("A", _l)] = STYLE_DIR[("B", _l)]
 # (lift above the ground, scale, tilt toward the camera) of the phiale per direction and level
 POSE = {("A", 4): (1.9, 0.8, 0.0), ("A", 5): (1.6, 0.8, 0.0), ("B", 4): (2.3, 0.78, 0.18),
         ("B", 5): (2.3, 0.8, 0.0)}
@@ -84,11 +95,14 @@ def style_for(level, d=None):
 
 
 def build(style, level=1):
-    global ZB, DOME, PZ, LIP
+    global ZB, DOME, PZ, LIP, SE
     G = GEOM[level]
-    ZB, DOME, PZ, LIP = G["zb"], G["dome"], G["pz"], G["lip"]
+    ZB, DOME, PZ, LIP, SE = G["zb"], G["dome"], G["pz"], G["lip"], G.get("se", 1.3)
     k = Kit(style)
     s = style_for(level)
+    if level >= 6:
+        from ._beeshoro import build_horo
+        return build_horo(k, level, s)
     root = k.empty("bees")
     mp.set_reference(root)
     turret = k.empty("turret", (0, 0, 0), parent=root)     # nothing turns; kept for the renderer
@@ -120,7 +134,7 @@ def ground(level):
 def surf(r):
     """Height of the top at radius r: a gentle swell, rounder in the middle, flatter to the rim."""
     t = min(1.0, r / RB)
-    return ZB + DOME * (1 - t * t) ** 1.3
+    return ZB + DOME * (1 - t * t) ** SE
 
 
 def _slope(r):
@@ -203,7 +217,12 @@ def _omphalos(k, root, level, s):
     o = _ball(k, root, (0, 0, z), 0.5, s["omph"], subdiv=4)
     o.scale = (1.0, 1.0, 0.62)
     k.torus("omph_collar", 0.53, 0.05, (0, 0, z + 0.02), s["rim"], parent=root, segs=48, tube_segs=6)
-    if level <= 2:
+    if level >= 6:                                   # 6-7: a low round navel, no point
+        o.scale = (1.0, 1.0, 0.36)
+        for i in range(16):
+            a = 2 * math.pi * i / 16
+            _ball(k, root, (0.4 * math.cos(a), 0.4 * math.sin(a), z + 0.07), 0.04, s["petal"], subdiv=1)
+    elif level <= 2:
         k.cylinder("omph_cap", 0.14, 0.05, (0, 0, z + 0.3), s["omph"], segs=24, parent=root)
     else:
         for i in range(12):                          # a rosette of petals on the navel
@@ -585,16 +604,19 @@ def _set_hand(p, sd, pt, fy, fz, curl=0.25):
             fb.rotation_quaternion = mh._q_local(fb, Matrix.Rotation(curl * (1 + 0.3 * j), 3, fb.bone.x_axis))
 
 
-def _maiden(k, root, c, yaw, pose="W", seed=0):
+def _maiden(k, root, c, yaw, pose="W", seed=0, mats=None, h=None, fold_seed=None, hem=None):
     """A young woman in a long white linen chiton with a gold girdle, hair up in a knot, dancing
     the horo at c (her front turned to `yaw`), in one of the HORO holds and steps. She does not
-    touch the phiale: her magic holds it up (see _magic)."""
+    touch the phiale: her magic holds it up (see _magic). hem (a fraction of her height): the skirt ends
+    at mid-calf and her shins and bare feet show (the horo of 6-7, user 2026-12-02); None = to the ground."""
     import numpy as np
     from .. import mhuman as mh
     e = k.empty("maiden", c, parent=root)
     e.rotation_euler = (0, 0, yaw - math.pi / 2)                   # her +Y looks along yaw
-    h = 1.66 + 0.03 * ((seed * 7) % 3 - 1)
-    p = mh.Person(k, e, name=f"maiden{seed}", height=h, shape=dict(sex="female", weight=0.42), skin="skin_fair")
+    h = h or 1.66 + 0.03 * ((seed * 7) % 3 - 1)
+    m = dict(skin="skin_fair", linen="linen_white", gold="gold_trim", hair="hair_brown", eye=None)
+    m.update(mats or {})
+    p = mh.Person(k, e, name=f"maiden{seed}", height=h, shape=dict(sex="female", weight=0.42), skin=m["skin"])
     V = p.body.verts
     p._kd()
     dom = np.array([p._dom.get(i, ("", 0))[0] for i in range(len(V))])
@@ -603,11 +625,14 @@ def _maiden(k, root, c, yaw, pose="W", seed=0):
     under_arm = 0.79 * h
     trunk = np.isin(dom, ["DEF-spine.001", "DEF-spine.002", "DEF-spine.003"])
     bodice = trunk & (z > waist - 0.03) & (z < under_arm)
-    p.shell("bodice", bodice, "linen_white", 0.008, iters=3)
+    p.shell("bodice", bodice, m["linen"], 0.008, iters=3)
     belt = trunk & (z > waist - 0.035) & (z < waist + 0.03)
-    p.shell("girdle", belt, "gold_trim", 0.016, iters=2, cover=False)
+    p.shell("girdle", belt, m["gold"], 0.016, iters=2, cover=False)
     # the skirt: a long gathered linen cone from the waist to the ground, its folds deepening at the hem
     legs = (z < waist + 0.02) & ~np.isin(dom, ["DEF-foot.L", "DEF-foot.R", "DEF-toe.L", "DEF-toe.R"])
+    if hem:                                                    # knees, shins and ankles stay: the feet join the legs
+        legs &= z > 0.42 * h
+    hem_z = (hem or 0.0) * h
     p.covered |= legs
     arm = np.array([any(t in n for t in ("arm", "hand", "f_", "thumb", "palm", "shoulder")) for n in dom])
 
@@ -620,36 +645,43 @@ def _maiden(k, root, c, yaw, pose="W", seed=0):
     verts, faces = [], []
     for j in range(rows + 1):
         t = j / rows                                           # 0 at the waist, 1 at the hem
-        zz = (waist + 0.01) * (1 - t)
+        zz = hem_z + (waist + 0.01 - hem_z) * (1 - t)
         if t < 0.14:                                           # waist -> hips, close to the body
             u = t / 0.14
             sx, sy, yc = wx + (hx - wx) * u + 0.012, wy + (hy - wy) * u + 0.012, cy + (hcy - cy) * u
         else:                                                  # hips -> hem, falling a little wider
             u = (t - 0.14) / 0.86
-            sx, sy, yc = (hx + 0.015) * (1 + 0.32 * u ** 1.3), (hy + 0.015) * (1 + 0.5 * u ** 1.3), hcy
+            fx, fy = (0.62, 0.75) if hem else (0.32, 0.5)      # a mid-calf skirt flares wider: room for the steps
+            sx, sy, yc = (hx + 0.015) * (1 + fx * u ** 1.3), (hy + 0.015) * (1 + fy * u ** 1.3), hcy
         fold = 0.003 + 0.022 * t ** 1.3
         for i in range(nseg):
             a = 2 * math.pi * i / nseg
-            f = fold * (0.6 * math.sin(9 * a + seed) + 0.4 * math.sin(14 * a + 2 * seed))
+            fs = seed if fold_seed is None else fold_seed
+            f = fold * (0.6 * math.sin(9 * a + fs) + 0.4 * math.sin(14 * a + 2 * fs))
             verts.append(((sx + f) * math.cos(a), yc + (sy + f) * math.sin(a), max(zz, 0.0)))
     for j in range(rows):
         for i in range(nseg):
             a0, a1 = j * nseg + i, j * nseg + (i + 1) % nseg
             faces.append((a0, a1, a1 + nseg, a0 + nseg))
     sk = k.mesh(f"maiden{seed}_skirt", verts, faces)
-    k._finish(sk, "linen_white", smooth=True, bevel=False, parent=p.g, outline=False)
+    k._finish(sk, m["linen"], smooth=True, bevel=False, parent=p.g, outline=False)
+    if hem:                                                    # the skirt moves with her legs as she steps
+        p.skin_near(sk, k=12)
     # hair: a close cap over the scalp, gathered into a knot at the back
     eye = p.body.J("l-eye")
     head = dom == "DEF-spine.006"
     cap = head & ((z > eye.z + 0.035) | ((V[:, 1] > eye.y + 0.085) & (z > eye.z - 0.07)))
-    p.shell("hair", cap, "hair_brown", 0.012, iters=5, cover=True)
+    p.shell("hair", cap, m["hair"], 0.012, iters=5, cover=True)
     hj = p.J("head")
     for off, r in (((0, -0.1, 0.1), 0.065), ((0, -0.07, 0.15), 0.05)):
-        b = _ball(k, p.rig, p.to_arm(hj + Vector(off)), r, "hair_brown", subdiv=2)
+        b = _ball(k, p.rig, p.to_arm(hj + Vector(off)), r, m["hair"], subdiv=2)
         p.attach(b, "DEF-spine.006")
-    band = _ball(k, p.rig, p.to_arm(hj + Vector((0, -0.04, 0.115))), 0.012, "gold_trim", subdiv=1)
+    band = _ball(k, p.rig, p.to_arm(hj + Vector((0, -0.04, 0.115))), 0.012, m["gold"], subdiv=1)
     p.attach(band, "DEF-spine.006")
-    p.eyes()
+    if m["eye"]:
+        p.eyes(white=m["eye"], iris=m["eye"])
+    else:
+        p.eyes()
     p.hide_covered()
     p.finish_skin(1)
     # pose: a horo hold and step, head lifted a little toward the phiale she holds up
@@ -684,6 +716,7 @@ def _maiden(k, root, c, yaw, pose="W", seed=0):
         pb = B[f"DEF-hand.{sd}"]
         hands.append(rig.matrix_world @ ((pb.head + pb.tail) * 0.5))
     p.hands = hands
+    p.e = e
     return p
 
 

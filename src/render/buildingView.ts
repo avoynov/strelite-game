@@ -192,16 +192,24 @@ export class BuildingView {
     this.node.destroy({ children: true });
   }
 
+  /** Whether the art has this level's own frame for a state. */
+  private hasState(state: 'damaged' | 'occupied'): boolean {
+    return !!this.art?.manifest.buildings?.[this.kind]?.states?.[state]?.[this.level];
+  }
+
   /** The rendered frame for the level and state, when the manifest has one. */
   private texture() {
     const def = this.art?.manifest.buildings?.[this.kind];
     if (!def) return undefined;
     const pick = (list: string[] | undefined) => list?.[Math.min(this.level, list.length - 1)];
     if (this.state !== 'ok') {
-      const frame = pick(def.states?.[this.state]);
-      // No rendered state yet: ruins and an enemy flag are drawn; damage shows on the whole building.
+      // Damage and an enemy flag belong to their own level (levels past the rendered
+      // states fall back to the tinted level frame); a heap of rubble serves any level.
+      const list = def.states?.[this.state];
+      const frame = this.state === 'rubble' ? pick(list) : list?.[this.level];
       if (frame) return this.art!.sheetTexture(def.states!.sheet, frame);
-      if (this.state !== 'damaged') return undefined;
+      // No rendered state: ruins are drawn; damage tints the building and an enemy flag goes on top.
+      if (this.state === 'rubble' || (this.state === 'occupied' && !def.states?.occupied?.length)) return undefined;
     }
     const frame = pick(def.levels);
     return frame ? this.art!.sheetTexture(def.sheet, frame) : undefined;
@@ -218,9 +226,9 @@ export class BuildingView {
       // The frame is anchored at the building's ground centre (below the frame's middle).
       sprite.anchor.set(tex.defaultAnchor?.x ?? 0.5, tex.defaultAnchor?.y ?? 0.5);
       sprite.scale.set(this.scale);
-      if (this.state === 'damaged' && !this.art?.manifest.buildings?.[this.kind]?.states?.damaged) sprite.tint = 0xb8aca0;
+      if (this.state === 'damaged' && !this.hasState('damaged')) sprite.tint = 0xb8aca0;
       this.node.addChild(sprite);
-      if (this.state === 'occupied' && !this.art?.manifest.buildings?.[this.kind]?.states?.occupied) {
+      if (this.state === 'occupied' && !this.hasState('occupied')) {
         const g = new Graphics();
         flag(g, isoX(0, 0), isoY(0, 0, 1.6), true);
         this.node.addChild(g);

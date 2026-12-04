@@ -16,19 +16,20 @@ describe('research sets', () => {
     expect([...GUN_ORDER].sort()).toEqual([...TOWER_IDS].sort());
   });
 
-  it('the starting guns count as one piece done, so the tree never starts at zero', () => {
+  it('a gun set holds its levels IV to VII and its effects (the gun itself comes with the headquarters)', () => {
     // The crossbow's set also holds its sight (aiming at the most vulnerable target).
-    expect(setProgress(set('crossbow'), [])).toEqual({ done: 1, total: 5 });
-    expect(setProgress(set('zis3'), [])).toEqual({ done: 1, total: 4 });
-    expect(setProgress(set('howitzer'), [])).toEqual({ done: 0, total: 4 });
-    expect(treeProgress([])).toEqual({ done: 2, total: RESEARCH.length + 2 });
-    expect(treeProgress(RESEARCH.map((r) => r.id))).toEqual({ done: RESEARCH.length + 2, total: RESEARCH.length + 2 });
+    expect(set('crossbow').items).toEqual(['lvl4.crossbow', 'lvl5.crossbow', 'lvl6.crossbow', 'lvl7.crossbow', 'fx.crossbow', 'aim.crossbow']);
+    expect(setProgress(set('zis3'), [])).toEqual({ done: 0, total: 5 });
+    expect(setProgress(set('flasher'), [])).toEqual({ done: 0, total: 8 });
+    expect(treeProgress([])).toEqual({ done: 0, total: RESEARCH.length });
+    expect(treeProgress(RESEARCH.map((r) => r.id))).toEqual({ done: RESEARCH.length, total: RESEARCH.length });
   });
 
   it('a set is complete only with every piece', () => {
-    expect(completeSets(['lvl4.crossbow', 'lvl5.crossbow'])).toEqual([]);
-    expect(completeSets(['lvl4.crossbow', 'lvl5.crossbow', 'fx.crossbow'])).toEqual([]);
-    expect(completeSets(['lvl4.crossbow', 'lvl5.crossbow', 'fx.crossbow', 'aim.crossbow'])).toEqual(['crossbow']);
+    const levels = ['lvl4.crossbow', 'lvl5.crossbow', 'lvl6.crossbow', 'lvl7.crossbow'];
+    expect(completeSets(levels)).toEqual([]);
+    expect(completeSets([...levels, 'fx.crossbow'])).toEqual([]);
+    expect(completeSets([...levels, 'fx.crossbow', 'aim.crossbow'])).toEqual(['crossbow']);
     expect(setOf('boost.reload1')?.id).toBe('fortress');
   });
 
@@ -54,10 +55,10 @@ describe('research sets', () => {
     expect(completeSets(done, hq3)).not.toContain('crossbow');
     expect(upgrades(done, TOWER_IDS, hq3).gun.crossbow.damage).toBe(1);
     // The whole tree grows with the levels, and nothing finished ever leaves it.
-    const sizes = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((hq) => treeProgress([], { ...hq0, hq }).total);
+    const sizes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((hq) => treeProgress([], { ...hq0, hq }).total);
     for (let i = 1; i < sizes.length; i++) expect(sizes[i]!).toBeGreaterThan(sizes[i - 1]!);
-    expect(sizes[8]).toBe(treeProgress([]).total);
-    expect(treeProgress(['gun.railgun'], hq0).done).toBe(3);
+    expect(sizes[10]).toBe(treeProgress([]).total);
+    expect(treeProgress(['lvl4.railgun'], hq0).done).toBe(1);
     // A set with nothing in the tree yet earns no medal.
     expect(completeSets([], hq0)).not.toContain('railgun');
   });

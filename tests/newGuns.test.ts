@@ -126,19 +126,37 @@ describe('new guns', () => {
   });
 });
 
-describe('harpoon levels VI and VII', () => {
-  it('open by research after level V, in the last act, and grow clearly', () => {
+describe('levels VI and VII', () => {
+  it('open by research after level V, in the acts of their headquarters, and grow clearly', () => {
     const six = RESEARCH.find((r) => r.id === 'lvl6.harpoon')!;
     const seven = RESEARCH.find((r) => r.id === 'lvl7.harpoon')!;
     expect(six.requires).toEqual(['lvl5.harpoon']);
     expect(seven.requires).toEqual(['lvl6.harpoon']);
-    expect(six.hq).toBe(9);
+    expect(six.hq).toBe(11);
     expect(RESEARCH_SETS.find((s) => s.id === 'harpoon')!.items).toEqual(expect.arrayContaining(['lvl6.harpoon', 'lvl7.harpoon']));
     const all = upgrades(RESEARCH.map((r) => r.id), TOWER_IDS);
     expect(all.maxLevel.harpoon).toBe(7);
-    expect(all.maxLevel.bees).toBe(5);
+    expect(all.maxLevel.bees).toBe(7);
     const l = TOWERS.harpoon.levels;
     expect(l[6]!.pct! - l[5]!.pct!).toBeGreaterThan(0.01);
     expect(l[6]!.fireInterval).toBeLessThan(l[5]!.fireInterval);
+    // Every gun: VI hits ×1.10 and fires faster than V, VII ×1.18 of VI; each reaches further.
+    for (const id of TOWER_IDS) {
+      const [v, vi, vii] = [TOWERS[id].levels[4]!, TOWERS[id].levels[5]!, TOWERS[id].levels[6]!];
+      if (v.damage > 0) {
+        expect(vi.damage / v.damage, id).toBeCloseTo(1.1, 1);
+        expect(vii.damage / vi.damage, id).toBeCloseTo(1.18, 1);
+      }
+      expect(vi.fireInterval, id).toBeLessThan(v.fireInterval);
+      expect(vii.fireInterval, id).toBeLessThan(vi.fireInterval);
+      expect(vi.range, id).toBeGreaterThan(v.range);
+      expect(vii.range, id).toBeGreaterThan(vi.range);
+    }
+    // The steel bees stay the strongest gun at VII: most damage a second of every gun that deals damage.
+    const dps = (id: (typeof TOWER_IDS)[number]) => {
+      const l = TOWERS[id].levels[6]!;
+      return ((l.damage * (l.darts ?? 1)) / l.fireInterval) * (1 + (l.splash ?? 0));
+    };
+    for (const id of TOWER_IDS) if (id !== 'bees') expect(dps('bees'), id).toBeGreaterThan(dps(id));
   });
 });

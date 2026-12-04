@@ -7,7 +7,7 @@ import { upgrades } from '../src/sim/research';
 
 function scenario(groups: Partial<WaveGroup>[]): Game {
   const g = new Game(buildPathMap(MEADOW), {
-    level: 80,
+    level: 159,
     upgrades: upgrades([], TOWER_IDS),
     waves: () => ({
       groups: groups.map((gr) => ({ enemy: 'infantry', count: 1, hp: ENEMIES[gr.enemy ?? 'infantry'].baseHp, interval: 1, delay: 0, reward: 1, ...gr })),
