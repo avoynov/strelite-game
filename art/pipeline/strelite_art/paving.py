@@ -302,7 +302,9 @@ class Tier:
                         if abs(x - c[0]) < 0.45 and abs(y - c[1]) < 0.3:
                             return True
             return gr.random() < 0.07
-        self._field(0.55, stones=0.2, keep=keep, grass_mul=0.5).build(scene)
+        soil = self._field(0.55, stones=0.2, keep=keep, grass_mul=0.5)
+        soil.h = (soil.h * 0.3 - 0.02).astype(np.float32)       # stays under the flags (top 0.07)
+        soil.build(scene)
 
     def t3_road(self, k, scene):
         self._road(stones=0.6).build(scene)
@@ -314,7 +316,7 @@ class Tier:
     def t4_field(self, k, scene):
         joint = 0.012
         P = self.period or 48.0
-        N = _even(P, 1.2)                              # slabs per period, even for the checker
+        N = _even(P, 1.8)                              # slabs per period, even for the checker
         s = P / N
         M = 2 * s                                      # module framed by gilt bronze strips
         x0, x1, y0, y1 = self.bounds
@@ -335,17 +337,17 @@ class Tier:
         L = x1 - x0 + 4
         NM = N // 2
         for i in range(int(math.floor(x0 / M)) - 1, int(math.ceil(x1 / M)) + 2):
-            strips += [rect(i * M, 0, 0.09, L), rect(0, i * M, L, 0.09)]
+            strips += [rect(i * M, 0, 0.22, L), rect(0, i * M, L, 0.22)]
             sk += [("x", i % NM), ("y", i % NM)]
             for j in range(int(math.floor(y0 / M)) - 1, int(math.ceil(y1 / M)) + 2):
                 cx, cy = i * M, j * M                  # lapis lozenge where the strips cross
                 if self.inside(cx, cy):
-                    d = 0.3
+                    d = 0.42
                     studs.append([(cx - d, cy), (cx, cy - d), (cx + d, cy), (cx, cy + d)])
                     tk.append((i % NM, j % NM))
-        add_flags(k, "marble", light, "gt_marble_grey", 41, lk, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
+        add_flags(k, "marble", light, "gt_marble_ivory", 41, lk, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
         add_flags(k, "marble_green", dark, "gt_marble_green", 42, dk, h=0.07, dh=0.004, tilt=0.002, bevel=0.006)
-        add_flags(k, "marble_gold", strips, "gold_trim", 43, sk, h=0.074, dh=0.0, tilt=0.0, bevel=0.003)
+        add_flags(k, "marble_gold", strips, "gt_gold_inlay", 43, sk, h=0.076, dh=0.0, tilt=0.0, bevel=0.012)
         add_flags(k, "marble_lapis", studs, "lapis", 44, tk, h=0.078, dh=0.0, tilt=0.0, bevel=0.005)
         k.box("joint_bed", (L, L, 0.04), (0, 0, 0.0), "iron_black", bevel=False)
 
@@ -367,12 +369,12 @@ class Tier:
         offs = _copies(self.bounds, P, 3.0) if self.period else [(self.bounds[0], self.bounds[2])]
         r = random.Random(self.seed * 7 + 5)
         veins = []                                     # gold veins running across the flags
-        for _ in range(int(P * P / 60)):
+        for _ in range(int(P * P / 90)):
             x, y = r.uniform(0, P), r.uniform(0, P)
             a = r.uniform(0, math.pi)
             pts = []
-            for t in range(9):
-                a += r.uniform(-0.5, 0.5)
+            for t in range(16):
+                a += r.uniform(-0.22, 0.22)
                 x += math.cos(a) * 0.35
                 y += math.sin(a) * 0.35
                 pts.append((x, y))
@@ -382,7 +384,7 @@ class Tier:
             for pts in veins:
                 q = [(x + ox, y + oy, 0.1) for x, y in pts]
                 if all(self.inside(p[0], p[1]) for p in q):
-                    k.hose("gold_vein", q, 0.012, "gold_trim")
+                    k.hose("gold_vein", q, 0.016, "gt_gold_inlay")
             for x, y in reliefs:               # ancient reliefs: carved discs with a gold ring and runes
                 x, y = x + ox, y + oy
                 if not self.inside(x, y):

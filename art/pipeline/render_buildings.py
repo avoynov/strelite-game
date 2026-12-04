@@ -41,9 +41,10 @@ def render(a):
                 continue
             materials.clear_cache()
             patch = model.ground(level)
+            bare = state == "bare"      # paved ground (HQ tiers 3-5): no soil patch, shadow only
             scene = stage.build_stage("photoreal", size_x, a.samples, frame_m=w_m * 1.6, ground="patch",
                                       target_z=0.0, projection="ortho",
-                                      catcher_hole=patch.r_solid - Patch.CATCHER_INSET)
+                                      catcher_hole=0.0 if bare else patch.r_solid - Patch.CATCHER_INSET)
             cam = scene.camera
             cam.data.sensor_fit = "HORIZONTAL"
             cam.data.ortho_scale = w_m
@@ -53,7 +54,7 @@ def render(a):
             scene.render.film_transparent = True
             scene.cycles.seed = 1
             model.build("photoreal", level)
-            if state != "normal":
+            if state not in ("normal", "bare"):
                 from strelite_art import damage
                 seed = 1000 * level + sum(map(ord, name))
                 if state == "occupied":
@@ -62,7 +63,8 @@ def render(a):
                              footprint=model.FOOTPRINT_M, hook=getattr(model, "damage_hook", None),
                              hit=getattr(model, "DAMAGE_HIT", {}).get(level))
             materials_photoreal.stamp(scene)
-            patch.build(scene)
+            if not bare:
+                patch.build(scene)
             scene.render.filepath = path
             t = time.time()
             bpy.ops.render.render(write_still=True)
@@ -71,7 +73,8 @@ def render(a):
         meta = {"model": name, "pxPerMetre": a.ppm, "frame": [size_x, size_y], "anchorPx": [size_x / 2, anchor_y],
                 "tiles": model.TILES, "footprintM": model.FOOTPRINT_M, "levels": sorted(a.levels),
                 "name": model.NAMES,
-                "states": sorted({st for st in a.states if st != "normal"} - ({"occupied"} if name != "hq" else set()))}
+                "states": sorted({st for st in a.states if st not in ("normal", "bare")}
+                                 - ({"occupied"} if name != "hq" else set()))}
         with open(os.path.join(out_dir, "meta.json"), "w") as f:
             json.dump(meta, f, indent=1)
 
@@ -132,6 +135,9 @@ def pack(a):
                    f"{name}_states")
             entry["states"] = {"sheet": f"buildings/{name}_states",
                                **{st: [f"{name}_L{lv}_{st}" for lv in levels] for st in states}}
+        if all(os.path.exists(os.path.join(d, f"L{lv}_bare.png")) for lv in levels):
+            _atlas(a, d, meta, [(f"{name}_L{lv}_bare", f"L{lv}_bare.png") for lv in levels], f"{name}_bare")
+            entry["bare"] = {"sheet": f"buildings/{name}_bare", "levels": [f"{name}_L{lv}_bare" for lv in levels]}
         entries[name] = entry
     manifest["buildingsNote"] = (
         "buildings/<id>@1x|@2x.json, frame <id>_L<n> for level n (1-based; the game's level index 0 = L1). "
@@ -140,7 +146,8 @@ def pack(a):
         "sort with the guns. Damage: states.sheet (buildings/<id>_states@1x|@2x) holds states.damaged[n-1] (below half "
         "health: a breach in the front-right corner), states.rubble[n-1] (destroyed) and, for hq only, "
         "states.occupied[n-1] (taken by the Iron Concord); same frame size and anchor as the level frames. "
-        "Put effects fire_burn + smoke_plume on damaged ones.")
+        "Put effects fire_burn + smoke_plume on damaged ones. bare (buildings/<id>_bare): the level frames "
+        "without the soil patch (shadow only), drawn instead of them on paved ground (ground.tiers paved: true).")
     with open(path, "w") as f:
         json.dump(manifest, f, indent=1, ensure_ascii=False)
         f.write("\n")
@@ -177,7 +184,7 @@ if __name__ == "__main__":
     ap.add_argument("--samples", type=int, default=32)
     ap.add_argument("--ppm", type=float, default=32.0)
     ap.add_argument("--resume", action="store_true")
-    ap.add_argument("--states", nargs="+", default=["normal"], help="normal damaged rubble occupied (hq only)")
+    ap.add_argument("--states", nargs="+", default=["normal"], help="normal damaged rubble occupied (hq only) bare (no soil patch, for paved ground)")
     ap.add_argument("--out", default=os.path.join(HERE, "..", "out"))
     ap.add_argument("--dst", default=os.path.join(HERE, "..", "..", "public", "art"))
     ap.add_argument("--pack", action="store_true")

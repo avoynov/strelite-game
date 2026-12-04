@@ -28,6 +28,9 @@ jobs:
           if q.get("branch") != os.environ["GITHUB_REF_NAME"]:      # carried here by a merge: not ours
               q = {}
           jobs = [{"kind": "tower", "model": m, "level": l} for m, ls in q.get("towers", {}).items() for l in ls]
+          jobs += [{"kind": "bare", "model": m, "level": 0, "levels": " ".join(map(str, ls))}
+                   for m, ls in q.get("bare", {}).items()]                    # bases without the soil patch
+          jobs += [{"kind": "ground", "model": "tier", "level": t} for t in q.get("ground", [])]   # HQ ground tiers 2-5
           jobs += [{"kind": "proj", "model": m, "level": 0} for m in q.get("projectiles", [])]
           jobs += [{"kind": "enemy", "model": m, "level": 0} for m in q.get("enemies", [])]
           jobs += [{"kind": "portrait", "model": m, "level": l} for m, ls in q.get("portraits", {}).items() for l in ls]
@@ -66,6 +69,7 @@ jobs:
           MODEL: ${{ matrix.model }}
           LEVEL: ${{ matrix.level }}
           STATES: ${{ matrix.states }}
+          LEVELS: ${{ matrix.levels }}
         run: |
           set -euo pipefail
           run() { "$@" > render.log 2>&1 || { tail -60 render.log; exit 1; }; grep -cE '^\[(render|round)' render.log || true; }
@@ -73,6 +77,13 @@ jobs:
             run python3 render_sprites.py --model "$MODEL" --style photoreal --levels "$LEVEL" --dirs 32 \
               --fire --fire-dirs 32 --fire-samples 20 --ground patch --ppm 32 --samples 32 --out ../out
             python3 pack_atlas.py --src ../out --dst ../../public/art --models "$MODEL" --levels "$LEVEL"
+          elif [ "$KIND" = bare ]; then
+            run python3 render_sprites.py --model "$MODEL" --style photoreal --levels $LEVELS --ground bare \
+              --ppm 32 --samples 32 --out ../out
+            python3 pack_atlas.py --bare --src ../out --dst ../../public/art --models "$MODEL" --levels $LEVELS
+          elif [ "$KIND" = ground ]; then
+            run python3 render_ground.py --tier "$LEVEL" --kind field --metres 64 --ppm 32 --samples 32
+            run python3 render_ground.py --tier "$LEVEL" --kind road --metres 32 --ppm 32 --samples 32
           elif [ "$KIND" = portrait ]; then
             run python3 render_portraits.py --model "$MODEL" --levels "$LEVEL" --dirs 32 --ppm 44 --samples 24 \
               --out ../out

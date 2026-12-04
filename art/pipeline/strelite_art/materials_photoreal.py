@@ -235,10 +235,12 @@ SPEC = {
     "gt_marble_polished": ("stone", dict(light=(0.74, 0.72, 0.68), dark=(0.62, 0.60, 0.56), soil=0.1, rough=0.35)),
     "gt_basalt":     ("stone", dict(light=(0.27, 0.26, 0.28), dark=(0.17, 0.165, 0.18), soil=0.1, rough=0.6)),
     "gt_limestone":  ("stone", dict(light=(0.50, 0.46, 0.38), dark=(0.40, 0.37, 0.30), soil=0.4)),
-    "gt_marble_green": ("stone", dict(light=(0.40, 0.42, 0.39), dark=(0.32, 0.34, 0.31), soil=0.1, rough=0.4)),  # verde antico
+    "gt_marble_green": ("stone", dict(light=(0.40, 0.48, 0.41), dark=(0.32, 0.39, 0.33), soil=0.1, rough=0.4)),  # verde antico
+    "gt_marble_ivory": ("stone", dict(light=(0.58, 0.55, 0.48), dark=(0.48, 0.45, 0.39), soil=0.1, rough=0.4)),
+    "gt_gold_inlay": ("stone", dict(light=(0.86, 0.63, 0.26), dark=(0.70, 0.50, 0.19), soil=0.0, rough=0.3)),  # reads gold from any angle
     "gt_marble_grey": ("stone", dict(light=(0.47, 0.46, 0.45), dark=(0.37, 0.36, 0.36), soil=0.1, rough=0.45)),
     "gt_ash_stone":  ("stone", dict(light=(0.62, 0.57, 0.47), dark=(0.50, 0.46, 0.38), soil=0.2)),
-    "gt_violet_joint": ("glow", dict(color=(0.6, 0.35, 1.0), strength=0.9)),      # faint, still glow in joints
+    "gt_violet_joint": ("glow", dict(color=(0.6, 0.35, 1.0), strength=1.6)),      # faint, still glow in joints
     "gt_violet_rune": ("glow", dict(color=(0.7, 0.45, 1.0), strength=4.0)),
 }
 

@@ -150,6 +150,11 @@ def render_tower_layers(model, a, level):
         for o in gun:
             o.hide_render = True
         shoot("base_bare.png")
+        bpy.context.view_layer.update()
+        ndc0 = world_to_camera_view(scene, scene.camera, Vector((0, 0, 0)))
+        with open(os.path.join(out_dir, "meta_bare.json"), "w") as f:
+            json.dump({"anchorPx": [round(ndc0.x * size, 2), round((1 - ndc0.y) * size_y, 2)],
+                       "sizePx": [size, size_y], "pxPerMetre": a.ppm}, f)
         return
     only = a.only_dir
     if only is None or -1 in only:

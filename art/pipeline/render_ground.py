@@ -87,9 +87,10 @@ def _tier_entry(ground, tier, kind, name):
     """ground.tiers = [{tier, fromHq, field, road}], tier 1 being today's field and road."""
     from strelite_art.paving import TIER_HQ
     tiers = {t["tier"]: t for t in ground.get("tiers", [])}
-    tiers.setdefault(1, {"tier": 1, "fromHq": 1, "field": "field", "road": "road"})
+    tiers.setdefault(1, {"tier": 1, "fromHq": 1, "field": "field", "road": "road", "paved": False})
     e = tiers.setdefault(tier, {"tier": tier, "fromHq": TIER_HQ[tier], "field": "field", "road": "road"})
     e[kind] = name
+    e["paved"] = tier >= 3          # draw buildings' and guns' bare bases (no soil patch) on it
     ground["tiers"] = [tiers[t] for t in sorted(tiers)]
 
 
