@@ -275,12 +275,34 @@ def _bosses(k, root, level, s, reg=None):
                             mats=[(o, o.matrix_basis.copy()) for o in objs], parent=root))
 
 
+ROUND_DIRS = 16            # a bee in flight is drawn by its heading, not tumbling (user 2026-12-05)
+ROUND_FRAME_M = 2.0
+ROUND_SCALE = 2.6          # flying bees drawn larger than the bosses so they read in flight (user 2026-12-05)
+# wings per level: blades of the level's metal, or (5-7) violet light
+WING = {1: "steel_polished", 2: "steel_polished", 3: "silver", 4: "gold_trim", 5: "bee_violet", 6: "bee_violet",
+        7: "bee_violet"}
+
+
 def build_round(k, parent, level):
-    """One bee in flight along +Y: the almond boss of its level with its bright tip forward."""
+    """One bee in flight along +Y: the almond boss of its level, its bright tip forward, two pairs of
+    thin swept wings and a sting; drawn ROUND_SCALE times life size so it reads in the air."""
     s = style_for(level)
-    b = _ball(k, parent, (0, 0, 0), 0.12, s["boss"], subdiv=2)
-    b.scale = (0.8, 1.25, 0.55)
-    k.tube("bee_tip", (0, 0.1, 0), (0, 0.2, 0), 0.03, s["tip"], radius_end=0.0, parent=parent, segs=8, bevel=False)
+    g = k.empty("bee_fly", (0, 0, 0), parent=parent)
+    g.scale = (ROUND_SCALE,) * 3
+    b = _ball(k, g, (0, 0, 0), 0.12, s["boss"], subdiv=2)
+    b.scale = (0.75, 1.3, 0.6)
+    k.tube("bee_tip", (0, 0.11, 0.0), (0, 0.22, 0.0), 0.035, s["tip"], radius_end=0.0, parent=g, segs=8, bevel=False)
+    k.tube("bee_sting", (0, -0.14, 0.0), (0, -0.22, 0.0), 0.02, s["tip"], radius_end=0.0, parent=g, segs=6, bevel=False)
+    band = s.get("band") or s["tip"]
+    k.torus("bee_band", 0.088, 0.012, (0, -0.03, 0), band, rot=(math.pi / 2, 0, 0), parent=g, segs=16, tube_segs=4)
+    for sd in (1, -1):
+        for i, (ln, w, sw) in enumerate(((0.3, 0.11, 0.3), (0.2, 0.075, 0.75))):
+            a = -sd * sw                                  # swept back
+            c = Vector((sd * 0.07, 0.03 - i * 0.05, 0.06)) + Vector((math.cos(a), math.sin(a), 0)) * sd * ln * 0.5
+            c.z += ln * 0.5 * math.sin(0.3)               # raised in a shallow V
+            wg = _ball(k, g, c, 0.5, WING[level], subdiv=2)
+            wg.scale = (ln, w, 0.008)
+            wg.rotation_euler = Euler((0, -sd * 0.3, a), "YXZ") if False else (0, -sd * 0.3, a)
 
 
 # -- levels 4-5, direction A "Възлияние": the phiale lifted by figures, a rhyton pours glowing honey

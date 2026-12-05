@@ -357,6 +357,94 @@ def beam_frames(rng, n=7, length=14.0, height=1.4):
     return frames
 
 
+# -- steel bees: what a bee leaves behind as it lifts off its socket (user 2026-12-05) ------------------
+BEE_LAUNCH = {    # level -> (kind, size m, frames)
+    1: ("dust", 2.0, 12), 2: ("smoke", 2.2, 12), 3: ("sparks", 1.8, 10), 4: ("sun", 2.0, 10),
+    5: ("magic", 2.0, 12), 6: ("magic", 2.4, 12), 7: ("magic", 2.8, 14)}
+
+
+def _dots(img, xs, ys, r, inten):
+    H, W = img.shape
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    for px, py, w in zip(xs, ys, inten):
+        img += w * np.exp(-((x - px) ** 2 + (y - py) ** 2) / (r * r))
+
+
+def bee_launch_frames(rng, level):
+    """The puff, spark or magic where a bee lifts off its socket (anchor at the socket, centre)."""
+    kind, size, n = BEE_LAUNCH[level]
+    S = int(size * PPM) // 2 * 2
+    c = S / 2
+    frames = []
+    if kind in ("dust", "smoke"):                      # a low ring puff that rises a little and thins
+        base = fbm((S, S), rng, 5, 3)
+        for i in range(n):
+            t = i / (n - 1)
+            X, Y = grid(S, c, c - t * 0.25 * PPM)
+            R = 0.18 + 0.55 * t ** 0.55
+            d = np.hypot(X, Y * 1.6) / R + np.roll(base, int(t * 6), axis=0) * 0.5
+            dens = np.clip((1 - d) * 1.6, 0, 1) * (1 - t) ** 1.1 * (0.95 if kind == "dust" else 0.9)
+            lit = np.clip(0.55 - (X - Y) * 0.3 / R, 0, 1)
+            g = (0.62 + 0.25 * lit) if kind == "dust" else (0.2 + 0.18 * lit)
+            rgb = np.stack([g * 1.04, g * 1.0, g * (0.9 if kind == "dust" else 0.97)], -1)
+            frames.append(premul(rgb, dens))
+        return frames
+    # glowing kinds, additive: particles shot out and up from the socket
+    m = {"sparks": 16, "sun": 10, "magic": 22 + 6 * (level - 5)}[kind]
+    ang = rng.uniform(-math.pi, 0, m) if kind != "magic" else rng.uniform(0, 2 * math.pi, m)
+    spd = rng.uniform(0.5, 1.0, m) * (S * 0.45)
+    spin = rng.uniform(1.5, 3.0, m) * rng.choice([-1, 1], m)
+    for i in range(n):
+        t = (i + 1) / n
+        img = np.zeros((S, S), np.float32)
+        white = np.zeros((S, S), np.float32)
+        X, Y = grid(S, c, c)
+        R = np.hypot(X, Y)
+        if kind == "sparks":                           # orange streaks flung up and out, falling back
+            for a, v in zip(ang, spd):
+                x1 = c + math.cos(a) * v * t
+                y1 = c + math.sin(a) * v * t + 0.5 * S * 0.9 * t * t
+                x0 = c + math.cos(a) * v * max(0, t - 0.18)
+                y0 = c + math.sin(a) * v * max(0, t - 0.18) + 0.5 * S * 0.9 * max(0, t - 0.18) ** 2
+                _draw_path(img, [(x0, y0), (x1, y1)], 0.9, 0.9 * (1 - t) ** 0.8)
+            img += 1.2 * np.exp(-(R / 0.12) ** 2) * (1 - t) ** 2
+            hot = np.clip(img, 0, 1)
+            rgb = np.stack([np.ones_like(hot), 0.5 + 0.45 * hot, 0.15 + 0.6 * hot ** 2], -1)
+        elif kind == "sun":                            # a warm star flare with rays, glints flung out
+            th = np.arctan2(Y, X)
+            rays = np.clip(np.cos(th * 6 + t * 0.8), 0, 1) ** 24 * np.exp(-R / (0.35 * (1 - t) + 0.05))
+            core = np.exp(-(R / (0.16 * (1 - t) + 0.04)) ** 2)
+            ring = np.exp(-((R - 0.75 * t ** 0.7) / 0.05) ** 2) * (1 - t) * 0.6
+            img += (core * 1.3 + rays * 0.9) * (1 - t * 0.6) + ring
+            _dots(img, c + np.cos(ang) * spd * t, c + np.sin(ang) * spd * t, 1.6, np.full(m, 1.0 - t))
+            hot = np.clip(img, 0, 1)
+            rgb = np.stack([np.ones_like(hot), 0.78 + 0.22 * hot, 0.38 + 0.6 * hot ** 2], -1)
+        else:                                          # violet magic: a bloom, a ring wave, motes spiralling out
+            big = level - 4
+            glow = np.exp(-(R / (0.22 + 0.08 * big)) ** 2) * (1 - t) ** 1.5 * 1.3
+            ring = np.exp(-((R - (0.5 + 0.2 * big) * t ** 0.6) / 0.06) ** 2) * (1 - t) * (0.5 + 0.15 * big)
+            img += glow + ring
+            r_ = spd * t ** 0.7
+            a_ = ang + spin * t
+            xs, ys = c + np.cos(a_) * r_, c + np.sin(a_) * r_ * 0.6 - t * S * 0.18
+            tw = (1 - t) * (0.6 + 0.4 * np.sin(np.arange(m) * 2.1 + i * 1.7) ** 2)
+            _dots(img, xs, ys, 1.5, tw)
+            _dots(white, xs, ys, 0.8, tw)
+            hot = np.clip(img, 0, 1)
+            wh = np.clip(white + glow * 0.4, 0, 1)
+            if level == 7:                              # gold glints among the violet
+                gold = np.zeros_like(img)
+                _dots(gold, xs[::3], ys[::3], 1.4, tw[::3] * 1.2)
+                gold = np.clip(gold, 0, 1)
+            else:
+                gold = 0 * img
+            rgb = np.stack([0.62 + 0.38 * wh + 0.3 * gold, 0.3 + 0.7 * wh + 0.5 * gold,
+                            np.clip(1.0 - 0.6 * gold, 0, 1)], -1)
+            hot = np.clip(hot + gold, 0, 1)
+        frames.append(premul(np.clip(rgb, 0, 1), hot))
+    return frames
+
+
 def write(dst, name, frames, anchor, blend):
     os.makedirs(os.path.join(dst, "effects"), exist_ok=True)
     for tag, scale in (("@2x", 1.0), ("@1x", 0.5)):
@@ -413,6 +501,12 @@ def main():
         "rail_beam": write(a.dst, "rail_beam", beam_frames(rng), (0.0, 0.5), "add"),
         "smoke_plume": write(a.dst, "smoke_plume", plume_frames(rng), (0.32, 0.97), "normal"),
     }
+    for lv, (kind, _, _) in BEE_LAUNCH.items():          # appended last: the rng of the older effects stays the same
+        name = f"bee_launch_L{lv}"
+        fx[name] = write(a.dst, name, bee_launch_frames(rng, lv), (0.5, 0.5),
+                         "normal" if kind in ("dust", "smoke") else "add")
+        fx[name]["note"] = (f"steel bees L{lv}: plays once where a bee lifts off its socket ({kind}); "
+                            "anchor = the socket (towers.bees.levels[i].gone.fromPx)")
     fx["smoke_plume"].update(loop=True, fps=12, note="dark smoke column over a damaged building or gun; loop. "
                              "Pair with fire_burn at the breach; anchor = the base of the column")
     fx["fire_stream"].update(loop=True, lengthM=7.5, note="jet along +x from the nozzle: rotate to the nozzle's "
