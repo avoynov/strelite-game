@@ -69,7 +69,13 @@ interface ShotOrigin {
   t0: number;
   /** The round's own picture: sheet and frame prefix, when the art has one. */
   round?: { def: ProjectileArtDef; sheet: string; animation: string };
+  /** Steel bees: the level, for the bee's trail and glow in flight. */
+  bee?: number;
 }
+
+/** Steel bees in flight, per level: trail colour, and the glow of the bees that glow on the phiale (4-7). */
+const BEE_TRAIL = [0xdcdcd2, 0x8c8c8c, 0xc8d2e6, 0xffd873, 0xb873ff, 0xbf80ff, 0xd99cff];
+const BEE_GLOW = [0, 0, 0, 0xffd873, 0xb066ff, 0xb873ff, 0xc98cff];
 
 const FLOAT_LIFE = 0.9;
 const STRIKE_LIFE = 0.18;
@@ -420,7 +426,8 @@ export class BoardRenderer {
     if (!tower || !entry) return;
     entry.view.setAim(tower.aim);
     const delay = entry.view.fire(this.game.levelOf(tower).fireInterval);
-    const m = entry.view.muzzle();
+    const m = entry.view instanceof SpriteTowerView ? entry.view.shotFrom() : entry.view.muzzle();
+    const bee = this.art?.level(tower.def, tower.level + 1)?.gone ? tower.level + 1 : undefined;
     this.shotOrigins.set(projectileId, {
       dx: m.gx - tower.x,
       dy: m.gy - tower.y,
@@ -429,7 +436,13 @@ export class BoardRenderer {
       age: 0,
       t0: 0,
       round: this.roundArt(tower.def, tower.level + 1),
+      bee,
     });
+    if (bee) {
+      // The bee lifts off its own socket: dust, smoke, sparks or magic, by level.
+      this.effects?.play(`bee_launch_L${bee}`, m.gx, m.gy, { height: (m.heightM / METRES_PER_TILE) * RISE, zBias: depth(tower.x, tower.y) - depth(m.gx, m.gy) + 0.02 });
+      return;
+    }
     // Only what this gun's art asks for: powder guns flash and smoke, engines fire silently.
     const fx = this.effects;
     const wanted = this.shotFx(tower.def);
@@ -1066,6 +1079,16 @@ export class BoardRenderer {
         const dx = isoX(p.tx, p.ty) - x;
         const dy = isoY(p.tx, p.ty, hit) - y;
         const d = Math.hypot(dx, dy) || 1;
+        if (o.bee) {
+          // A short trail behind the bee, and a glow round the bees that glow.
+          const tx = isoX(p.px, p.py);
+          const ty = isoY(p.px, p.py, h);
+          const tl = Math.hypot(x - tx, y - ty) || 1;
+          const k = Math.min(1, 9 / tl);
+          g.moveTo(x - (x - tx) * k * 1.6, y - (y - ty) * k * 1.6).lineTo(x, y).stroke({ width: 2, color: BEE_TRAIL[o.bee - 1] ?? 0xffffff, alpha: 0.45, cap: 'round' });
+          const glow = BEE_GLOW[o.bee - 1];
+          if (glow) g.circle(x, y, 4).fill({ color: glow, alpha: 0.35 });
+        }
         if (o.round) {
           g.ellipse(isoX(gx, gy), isoY(gx, gy), 4, 2).fill({ color: 0x000000, alpha: 0.25 });
           if (this.drawRound(p.id, o, gx, gy, h, Math.atan2(p.ty - gy, p.tx - gx))) continue;

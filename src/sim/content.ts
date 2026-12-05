@@ -397,7 +397,12 @@ export const TOWERS = {
       { cost: 2200, fireInterval: 2.4, projectileSpeed: 17, pct: 0.13 },
     ]),
   },
-  /** Стоманени пчели: a burst of whistling darts, each on an enemy nobody else will kill first. */
+  /**
+   * Стоманени пчели: a burst of whistling darts, each on an enemy nobody else will kill first.
+   * Every bee in the phiale flies in each burst, so `darts` is exactly the bees the art lays in it
+   * (BEES_N in art/pipeline/strelite_art/models/bees.py; user 2026-12-05). Damage per bee is set so a
+   * burst hits as hard as the old 12-22 darts did.
+   */
   bees: {
     id: 'bees',
     size: 3,
@@ -406,7 +411,10 @@ export const TOWERS = {
     targeting: 'swarm',
     pierce: 0.25,
     hitsAir: true,
-    levels: levelsWith({ cost: 340, damage: 30, fireInterval: 3.5, range: 9.5, projectileSpeed: 13, darts: 12 }, [{}, { darts: 13 }, { darts: 14 }, { darts: 16 }, { darts: 18 }, { darts: 20 }, { darts: 22 }]),
+    levels: levelsWith({ cost: 340, damage: 30, fireInterval: 3.5, range: 9.5, projectileSpeed: 13, darts: 34 }, [
+      { damage: 10.6 }, { darts: 40, damage: 14.6 }, { darts: 48, damage: 19.2 }, { darts: 55, damage: 27.9 },
+      { darts: 64, damage: 46.4 }, { darts: 76, damage: 51 }, { darts: 89, damage: 60.2 },
+    ]),
   },
 } as const satisfies Record<string, TowerDef>;
 

@@ -341,6 +341,8 @@ const BOSS_STUN_GUARD = 3;
 const STUN_GUARD = 1.5;
 /** Darts: seconds between darts of a burst; seconds of the loop each makes before heading in; seconds one circles with nothing to strike before it drops. */
 const DART_GAP = 0.07;
+/** Darts: a whole burst leaves within this many seconds, however many bees the phiale holds. */
+const DART_BURST = 1.5;
 const DART_LOOP = 0.35;
 const DART_IDLE = 2;
 /** Rockets: a rocket whose target is gone bursts where it is. */
@@ -2295,7 +2297,7 @@ export class Game {
       p.idle = 0;
       this.addIncoming(p);
       t.burst--;
-      t.heat += DART_GAP;
+      t.heat += Math.min(DART_GAP, DART_BURST / Math.max(1, lvl.darts ?? 1));
     }
     if (t.burst <= 0) t.cooldown = lvl.fireInterval;
   }

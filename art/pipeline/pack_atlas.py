@@ -418,7 +418,9 @@ def main():
         model = GAME_ID.get(model, model)
         known = manifest.setdefault("towers", {}).setdefault(model, {"levels": []})
         merged = {lv["level"]: lv for lv in known.get("levels", [])}
-        merged.update({lv["level"]: lv for lv in entry["levels"]})
+        for lv in entry["levels"]:              # keep what other scripts added (idle, gone, baseBare, states)
+            old = merged.get(lv["level"], {})
+            merged[lv["level"]] = {**{k: v for k, v in old.items() if k not in lv}, **lv}
         entry["levels"] = [merged[k] for k in sorted(merged)]
         manifest["towers"][model] = entry
     with open(path, "w") as f:

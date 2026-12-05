@@ -261,31 +261,46 @@ def _bosses(k, root, level, s, reg=None):
     that swirl both ways about the omphalos; they grow toward the rim. A few sockets are empty and
     a few hold a new bee still rising from inside."""
     golden = math.pi * (3 - math.sqrt(5))
-    r0, r1, n = 0.74, 2.38, 230
+    full = reg is None                                  # the upturned top phiale (5, 7) keeps its dense 230
+    n = 230 if full else BEES_N[level]
+    grow = math.sqrt(230 / n) * (1.0 if full else BOSS_FILL)
+    r0, r1 = (0.74, 2.38) if full else (0.74 + 0.05 * grow, 2.38 - 0.06 * grow)
     for j in range(n):
         f = j / (n - 1)
-        r = r0 + (r1 - r0) * f ** 0.72
+        r = r0 + (r1 - r0) * f ** (0.72 if full else SPREAD)
         a = j * golden
-        size = 0.13 + 0.09 * f
+        size = (0.13 + 0.09 * f) * grow
         h = (j * 7) % 23
-        rise = -1 if h == 0 else (-0.6 if h == 5 else 0.0)
+        rise = (-1 if h == 0 else (-0.6 if h == 5 else 0.0)) if full else 0.0
         objs = _boss_at(k, root, r, a, size, s, level, rise)
         if reg is not None and objs and rise == 0.0:
             reg.append(dict(j=j, f=f, r=r, a=a, size=size, objs=[(o, o.location.copy()) for o in objs],
                             mats=[(o, o.matrix_basis.copy()) for o in objs], parent=root))
 
 
+# Every bee in the phiale flies off in each burst, so the bosses are exactly the burst (user 2026-12-05):
+# the game's darts per level must equal BEES_N (src/sim/content.ts). Few enough to see each socket
+# empty, enough that the sunflower spiral still reads.
+BEES_N = {1: 34, 2: 40, 3: 48, 4: 55, 5: 64, 6: 76, 7: 89}
+BOSS_FILL = float(os.environ.get("BEES_FILL", 1.05))   # boss size against the plain sqrt scaling
+SPREAD = float(os.environ.get("BEES_SPREAD", 0.55))     # rows spread evenly (0.5 = equal area per bee)
+
+
+def boss_mean(level):
+    n = BEES_N[level]
+    return (0.13 + 0.045) * math.sqrt(230 / n) * BOSS_FILL
+
+
 ROUND_DIRS = 16            # a bee in flight is drawn by its heading, its tip forward (user 2026-12-05)
 ROUND_FRAME_M = 1.4
-ROUND_SCALE = 1.8          # the very boss of the phiale, only drawn larger so it reads in the air
-ROUND_SIZE = 0.22          # the bosses grow to this size at the rim
+ROUND_MIN_M = 0.38         # a flying bee is its level's boss (mean size), never smaller than this so it reads
 
 
 def build_round(k, parent, level):
     """One bee in flight along +Y: exactly the almond boss of its level with its tip forward (no wings:
     the bees are the phiale's bosses, user 2026-12-05); glowing bosses glow in flight too."""
     s = style_for(level)
-    size = ROUND_SIZE * ROUND_SCALE
+    size = max(boss_mean(level), ROUND_MIN_M)
     b = _ball(k, parent, (0, 0, 0), size * 0.5, s["boss"], subdiv=2)
     b.scale = (0.8, 1.25, 0.55)
     tip = Vector((0, size * 0.48, size * 0.03))

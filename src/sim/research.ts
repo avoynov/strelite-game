@@ -263,7 +263,7 @@ const DRAFT: readonly Draft[] = [
   fx('fx.glass', 'glass', 7, 7000, [], { retarget: 8 }),
   fx('fx.glass.2', 'glass', 7, 9000, ['fx.glass'], { retarget: 6 }),
   fx('fx.harpoon', 'harpoon', 8, 8000, [], { spool: 1 }),
-  fx('fx.bees', 'bees', 9, 10000, [], { darts: 4, reload: 0.85 }),
+  fx('fx.bees', 'bees', 9, 10000, [], { damage: 1.2, reload: 0.85 }),   // not more darts: the phiale holds exactly the burst
 
   // Traps: each kind's levels II and III, then the set's effect.
   trapLvl('mine', 2, 2, 900),

@@ -1,7 +1,8 @@
 """Merge the outputs of the parallel render jobs (render-art workflow) into public/art.
 
 Each job uploads a fragment directory:
-  job.json        {"kind": "tower"|"bare"|"ground"|"proj"|"enemy"|"portrait"|"trap"|"building", "model": ..., "level": n}
+  job.json        {"kind": "tower"|"bare"|"ground"|"proj"|"enemy"|"portrait"|"trap"|"building"|"bees_idle"|"bees_gone",
+                   "model": ..., "level": n}
   towers.json     the manifest as that job left it
   portraits.json  the portraits manifest as that job left it (portrait jobs)
   files/...       every file under public/art the job added or changed (not the two manifests)
@@ -30,7 +31,9 @@ def constant(module, name):
 
 def merge_levels(known, new):
     by = {lv["level"]: lv for lv in known.get("levels", [])}
-    by.update({lv["level"]: lv for lv in new.get("levels", [])})
+    for lv in new.get("levels", []):            # keep what other jobs added (idle, gone, baseBare, states)
+        old = by.get(lv["level"], {})
+        by[lv["level"]] = {**{k: v for k, v in old.items() if k not in lv}, **lv}
     out = dict(known)
     out.update({k: v for k, v in new.items() if k != "levels"})
     out["levels"] = [by[k] for k in sorted(by)]
@@ -62,12 +65,17 @@ def main(frags, dst):
     path = os.path.join(dst, "towers.json")
     with open(path) as f:
         manifest = json.load(f)
+    todo = []
     for name in sorted(os.listdir(frags)):
         d = os.path.join(frags, name)
         if not os.path.exists(os.path.join(d, "job.json")):
             continue
         with open(os.path.join(d, "job.json")) as f:
-            job = json.load(f)
+            todo.append((d, json.load(f)))
+    # whole levels first; what other jobs add to a level (baseBare, bees' idle and gone) after, so a
+    # level packed in the same run does not put back the older additions its checkout carried
+    todo.sort(key=lambda dj: dj[1]["kind"] in ("bare", "bees_idle", "bees_gone"))
+    for d, job in todo:
         with open(os.path.join(d, "towers.json")) as f:
             frag = json.load(f)
         files = os.path.join(d, "files")
@@ -99,6 +107,17 @@ def main(frags, dst):
                 elif t["tier"] not in tiers:
                     tiers[t["tier"]] = t
             g["tiers"] = [tiers[k] for k in sorted(tiers)]
+            print(f"[merge] {job}")
+            continue
+        if job["kind"] in ("bees_idle", "bees_gone"):       # one bees level's idle clips or empty sockets
+            key = "idle" if job["kind"] == "bees_idle" else "gone"
+            src = {lv["level"]: lv for lv in frag["towers"]["bees"]["levels"]}[job["level"]]
+            for lv in manifest["towers"]["bees"]["levels"]:
+                if lv["level"] == job["level"] and key in src:
+                    lv[key] = src[key]
+            for note in ("beesIdleNote", "beesGoneNote"):
+                if note in frag:
+                    manifest[note] = frag[note]
             print(f"[merge] {job}")
             continue
         if job["kind"] == "bare":                           # adds levels[i].baseBare to known towers
