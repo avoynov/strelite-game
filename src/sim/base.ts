@@ -392,7 +392,7 @@ export function sanitizeBase(raw: unknown): BaseState {
  * (tests/base.test.ts). The base keeps what it built, so attacks do not get
  * weaker the way the one-off siege levels did.
  */
-export const BASE_TUNING = { hpFirst: 0.4, hpStep: 0, hpMin: 0.4 };
+export const BASE_TUNING = { hpFirst: 0.37, hpStep: 0, hpMin: 0.37 };
 
 export function baseHpFactor(attack: number): number {
   return Math.max(BASE_TUNING.hpMin, BASE_TUNING.hpFirst - BASE_TUNING.hpStep * (attack - 1));
