@@ -8,6 +8,8 @@ move, their sparks and shadows), solved so that overlay-over-base gives the rend
   L4  four jump figures (ripple, arms, rings, counter), played in turn, one every 8-9 s.
   L5  six slow figures (bloom, wave, vortex, breathe, fountain, then the stream), played in turn,
       one every 8-9 s (the stream takes 7 s).
+  L7  the maidens dance the pravo horo: one 6 s loop (three figures carry each to the next one's
+      place), played over and over (L6's silver dancers stand still).
 
   python3 render_bees_idle.py --levels 3 4 5 --samples 32            # frames into ../out/bees_idle
   python3 render_bees_idle.py --levels 3 4 5 --pack                  # atlas + towers.json idle entries
@@ -29,8 +31,8 @@ PPM = 32.0
 SPARK_BEES = 3            # spark clips at L3, each under a different bee the camera sees
 SPARK_FRAMES = 8
 JUMP_FRAMES = 16
-FPS = {3: 12, 4: 12, 5: 12}
-EVERY_S = {3: [6.0, 7.0], 4: [8.0, 9.0], 5: [8.0, 9.0]}
+FPS = {3: 12, 4: 12, 5: 12, 7: 10}
+EVERY_S = {3: [6.0, 7.0], 4: [8.0, 9.0], 5: [8.0, 9.0], 7: [6.0, 6.0]}   # 7: the horo loops without a pause
 
 
 def clips_for(level, model):
@@ -39,6 +41,9 @@ def clips_for(level, model):
         return [(f"spark{i + 1}", SPARK_FRAMES) for i in range(SPARK_BEES)]
     if level == 4:
         return [(p, JUMP_FRAMES) for p in model.PATTERNS]
+    if level == 7:                                   # the maidens dance the pravo horo (three figures, a loop)
+        from strelite_art.models import _beeshoro as H
+        return [("horo", int(round(H.HORO_S * FPS[7])))]
     out = []
     for fig in model.FLOWS:
         secs = model.STREAM_S if fig == "stream" else model.FLOW_S
@@ -116,6 +121,9 @@ def render(a):
                                 slot.material.cycles.emission_sampling = "NONE"
                 elif level == 4:
                     model.set_jump(cid, (f + 1) / (n + 1))
+                elif level == 7:                     # a loop: the last frame is the still again
+                    from strelite_art.models import _beeshoro as H
+                    H.set_horo((f + 1) / n)
                 elif cid == "stream":
                     model.set_stream((f + 1) / (n + 1))
                 else:
@@ -127,6 +135,9 @@ def render(a):
                 model.set_spark(k, sparks[ci], 0.0)
             elif level == 4:
                 model.set_jump(cid, 0.0)
+            elif level == 7:
+                from strelite_art.models import _beeshoro as H
+                H.set_horo(0.0)
             elif cid == "stream":
                 model.set_stream(0.0)
             else:
@@ -218,7 +229,7 @@ def pack(a):
                 with open(os.path.join(a.dst, "towers", f"{sheet_id}{tag}.json"), "w") as fh:
                     json.dump(sheet, fh, separators=(",", ":"))
                 print(f"[pack] {sheet_id}{tag}: {AW}x{AH}, {n} frames", flush=True)
-        play = "random" if level == 3 else "inTurn"
+        play = "random" if level == 3 else ("loop" if level == 7 else "inTurn")
         levels[level - 1]["idle"] = {
             "fps": meta["fps"], "everyS": meta["everyS"], "play": play,
             "clips": [{"id": cid, "sheet": f"towers/{name}_{cid}", "frames": n, "names": f"{name}_{cid}_FF",
@@ -230,7 +241,8 @@ def pack(a):
         "(a random time in the range, start to start) play one clip once at fps: play 'random' = a random "
         "clip each time (L3 sparks), 'inTurn' = the clips in order, looping (L4 jumps, L5 figures). "
         "Each clip has its own sheet towers/bees_L<n>_idle_<clip>@1x|@2x; frames <names> with FF = "
-        "00..frames-1 (also the sheet's animation <animation>).")
+        "00..frames-1 (also the sheet's animation <animation>). play 'loop' (L7 horo) = play the one clip "
+        "over and over without a gap; its last frame equals the base frame.")
     with open(path, "w") as fh:
         json.dump(manifest, fh, indent=1, ensure_ascii=False)
 

@@ -29,12 +29,13 @@ from ..geo import Kit
 from . import building as bd
 from . import defender
 
-LEVELS = (1, 2, 3, 4, 5, 6, 7, 8, 9)            # 6-9 in hq_hi.py
+LEVELS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)    # 6-9 in hq_hi.py, 10-11 in hq_top.py
 TILES = 2
 FOOTPRINT_M = 4.0                  # half the side of the 2 x 2 tile square
-SPRITE_WH_M = (15.0, 19.0)         # metres across, metres tall in the game render
+SPRITE_WH_M = (15.0, 21.0)         # metres across, metres tall in the game render
 ANCHOR_FROM_BOTTOM_M = 4.6         # ground point of the tile centre above the frame bottom
 NAMES = {"bg": "Щаб", "en": "Headquarters"}
+DAMAGE_HIT = {11: (2.0, -1.4, 3.0)}  # L11: the breach is in the throne hall; the floating citadel stays up
 
 
 def build(style, level=1):
@@ -44,6 +45,8 @@ def build(style, level=1):
     rnd = bd.rnd_for(400 + level)
     if level >= 6:
         from . import hq_hi
+        from .hq_top import apply_tone
+        apply_tone(k, level)
         hq_hi.build_level(k, root, rnd, level, _supplies)
     else:
         {1: _l1, 2: _l2, 3: _l3, 4: _l4, 5: _l5}[level](k, root, rnd)

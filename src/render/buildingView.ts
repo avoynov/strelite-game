@@ -160,6 +160,7 @@ export class BuildingView {
   private key = '';
   private level = 0;
   private state: BuildingState = 'ok';
+  private paved = false;
   private readonly off: (() => void) | undefined;
 
   /**
@@ -180,10 +181,14 @@ export class BuildingView {
     this.off = art?.onChange(() => this.draw());
   }
 
-  /** @param level 0-based, as in the base's state */
-  update(level: number, state: BuildingState = 'ok'): void {
+  /**
+   * @param level 0-based, as in the base's state
+   * @param paved paved ground: a whole building shows without its soil patch, where the art has that
+   */
+  update(level: number, state: BuildingState = 'ok', paved = false): void {
     this.level = level;
     this.state = state;
+    this.paved = paved;
     this.draw();
   }
 
@@ -211,6 +216,10 @@ export class BuildingView {
       // No rendered state: ruins are drawn; damage tints the building and an enemy flag goes on top.
       if (this.state === 'rubble' || (this.state === 'occupied' && !def.states?.occupied?.length)) return undefined;
     }
+    // Damage and ruins keep their own frames; only a whole building has a bare one.
+    const bare = this.paved && this.state === 'ok' ? pick(def.bare?.levels) : undefined;
+    const bareTex = bare ? this.art!.sheetTexture(def.bare!.sheet, bare) : undefined;
+    if (bareTex) return bareTex;
     const frame = pick(def.levels);
     return frame ? this.art!.sheetTexture(def.sheet, frame) : undefined;
   }

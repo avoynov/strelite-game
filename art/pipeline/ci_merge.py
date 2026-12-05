@@ -1,7 +1,7 @@
 """Merge the outputs of the parallel render jobs (render-art workflow) into public/art.
 
 Each job uploads a fragment directory:
-  job.json        {"kind": "tower"|"proj"|"enemy"|"portrait"|"trap"|"building", "model": ..., "level": n}
+  job.json        {"kind": "tower"|"bare"|"ground"|"proj"|"enemy"|"portrait"|"trap"|"building", "model": ..., "level": n}
   towers.json     the manifest as that job left it
   portraits.json  the portraits manifest as that job left it (portrait jobs)
   files/...       every file under public/art the job added or changed (not the two manifests)
@@ -85,6 +85,31 @@ def main(frags, dst):
             if note in frag:
                 manifest[note] = frag[note]
             print(f"[merge] {job}")
+            continue
+        if job["kind"] == "ground":                         # one HQ tier's field and road tiles
+            from_frag = frag.get("ground", {})
+            g = manifest.setdefault("ground", {})
+            tiers = {t["tier"]: t for t in g.get("tiers", [])}
+            for t in from_frag.get("tiers", []):
+                if t["tier"] == job["level"]:
+                    tiers[t["tier"]] = t
+                    for name in (t["field"], t["road"]):
+                        if name in from_frag:
+                            g[name] = from_frag[name]
+                elif t["tier"] not in tiers:
+                    tiers[t["tier"]] = t
+            g["tiers"] = [tiers[k] for k in sorted(tiers)]
+            print(f"[merge] {job}")
+            continue
+        if job["kind"] == "bare":                           # adds levels[i].baseBare to known towers
+            gid = constant("pack_atlas", "GAME_ID").get(job["model"], job["model"])
+            new = {lv["level"]: lv["baseBare"] for lv in frag["towers"].get(gid, {}).get("levels", [])
+                   if "baseBare" in lv}
+            for lv in manifest.get("towers", {}).get(gid, {}).get("levels", []):
+                if lv["level"] in new:
+                    lv["baseBare"] = new[lv["level"]]
+            manifest["baseBareNote"] = frag.get("baseBareNote")
+            print(f"[merge] {job} levels {sorted(new)}")
             continue
         ids = constant("pack_enemies" if job["kind"] == "enemy" else "pack_atlas", "GAME_ID")
         model = ids.get(job["model"], job["model"])

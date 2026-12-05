@@ -331,6 +331,42 @@ def pack_level(src, dst, model, level, check=True):
     }
 
 
+def pack_bare(src, dst, model, level):
+    """The base without its soil patch (render_sprites.py --ground bare), for paved ground (HQ
+    tiers 3-5): its own one-frame sheet <model>_L<n>_bare@1x|@2x, frame <model>_L<n>_base_bare,
+    anchored at the tower's ground point like <base>. Draw it instead of <base>."""
+    d = os.path.join(src, model, "photoreal", f"L{level}")
+    with open(os.path.join(d, "meta_bare.json")) as f:
+        meta = json.load(f)
+    prefix = f"{model}_L{level}"
+    for tag, scale in (("@2x", 1.0), ("@1x", 0.5)):
+        base = load_premultiplied(os.path.join(d, "base_bare.png"), scale)
+        write_sheet(dst, f"{prefix}_bare", tag, [(f"{prefix}_base_bare", base)],
+                    [c * scale for c in meta["anchorPx"]], {})
+    print(f"[pack] {prefix}_bare", flush=True)
+    return {"sheet": f"towers/{prefix}_bare", "frame": f"{prefix}_base_bare"}
+
+
+def main_bare(a):
+    """--bare: add levels[i].baseBare to towers already in the manifest."""
+    path = os.path.join(a.dst, "towers.json")
+    with open(path) as f:
+        manifest = json.load(f)
+    for model in a.models:
+        gid = GAME_ID.get(model, model)
+        for level in a.levels:
+            if not os.path.exists(os.path.join(a.src, model, "photoreal", f"L{level}", "meta_bare.json")):
+                continue
+            info = pack_bare(a.src, a.dst, model, level)
+            for lv in manifest.get("towers", {}).get(gid, {}).get("levels", []):
+                if lv["level"] == level:
+                    lv["baseBare"] = info
+    manifest["baseBareNote"] = ("levels[i].baseBare: the base without its soil patch (shadow only), drawn "
+                                "instead of <base> on paved ground (ground.tiers with paved: true)")
+    with open(path, "w") as f:
+        json.dump(manifest, f, indent=1, ensure_ascii=False)
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser()
@@ -339,7 +375,10 @@ def main():
     ap.add_argument("--models", nargs="+", default=["howitzer", "zis3"])
     ap.add_argument("--levels", type=int, nargs="+", default=[1, 2, 3])
     ap.add_argument("--no-check", action="store_true")
+    ap.add_argument("--bare", action="store_true", help="pack only base_bare.png (render_sprites --ground bare)")
     a = ap.parse_args()
+    if a.bare:
+        return main_bare(a)
     towers, ppm1, dirs = {}, None, None
     for model in a.models:
         levels = []

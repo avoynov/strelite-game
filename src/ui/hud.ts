@@ -100,6 +100,10 @@ export interface HudCallbacks {
   pause(): void;
   /** A build, upgrade or repair went through. */
   done?(): void;
+  /** The grounds the art has (by tier), which the headquarters has unlocked, and the one laid now. */
+  grounds?(): { tier: number; fromHq: number; open: boolean; on: boolean }[];
+  /** Lay a ground the headquarters has unlocked. */
+  setGround?(tier: number): void;
 }
 
 const SPEEDS = [1, 2, 3];
@@ -581,7 +585,8 @@ export class Hud {
       const s = base.strength();
       main = `<span class="strength${s.you >= s.enemy ? ' ahead' : ''}">${t('base.strength', { a: s.you, b: s.enemy })}</span>
         <button class="btn primary" data-action="provoke" title="${escapeHtml(t('base.provokeHint'))}">${t('action.provoke')}</button>`;
-    } else if (what === 'muster' && !ruined && peace) {
+    }
+    if (what === 'hq' && !ruined && !st.occupied) main += this.groundHtml(); else if (what === 'muster' && !ruined && peace) {
       const m = base.missions();
       const st2 = base.stars();
       const toMedal = STARS.perMedal * (medalsFor(st2.total) + 1) - st2.total;
@@ -612,6 +617,20 @@ export class Hud {
             ${this.repairHtml(b)}
           </div>
         </div>`;
+  }
+
+  /** Headquarters: the grounds it has unlocked, to lay any of them (the next ones show the level that opens them). */
+  private groundHtml(): string {
+    const list = this.cb.grounds?.() ?? [];
+    if (list.length < 2) return '';
+    const btns = list
+      .map((gr) => {
+        const name = escapeHtml(t(`ground.t${gr.tier}` as MessageKey));
+        if (!gr.open) return `<button class="btn" disabled>${name}<span class="lab-time">${t('lab.hqShort', { n: gr.fromHq })}</span></button>`;
+        return `<button class="btn${gr.on ? ' primary' : ''}" data-action="ground" data-def="${gr.tier}" ${gr.on ? 'aria-pressed="true"' : ''}>${name}</button>`;
+      })
+      .join('');
+    return `<span class="muted-note">${t('ground.title')}</span>${btns}`;
   }
 
   private iconHtml(def: TowerId): string {
@@ -755,6 +774,9 @@ export class Hud {
         if (b) this.cb.setSelection({ kind: 'building', what: b.kind });
         break;
       }
+      case 'ground':
+        if (def) this.cb.setGround?.(Number(def));
+        break;
       case 'provoke': {
         const r = g.provoke();
         this.showResult(r);
