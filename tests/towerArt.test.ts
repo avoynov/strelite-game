@@ -192,15 +192,20 @@ describe('movement loops', () => {
     }
   });
 
-  it.skipIf(!existsSync(join(ART, 'towers.json')))('lays the ground of the headquarters tier, with every texture and bare frame it names', () => {
+  it.skipIf(!existsSync(join(ART, 'towers.json')))('lays the ground the player picked from those the headquarters unlocked, with every texture and bare frame it names', () => {
     const manifest = JSON.parse(readFileSync(join(ART, 'towers.json'), 'utf8')) as TowerArtManifest;
     const tiers = manifest.ground?.tiers ?? [];
     expect(tiers.length).toBeGreaterThan(1);
-    // Headquarters levels are 0-based in the game, `fromHq` 1-based.
-    expect(groundTier(manifest, 0)?.fromHq).toBe(1);
+    // Headquarters levels are 0-based in the game, `fromHq` 1-based. A headquarters only unlocks a
+    // ground: until the player picks one, the first stays; a pick it does not reach falls back.
+    const top = tiers.at(-1)!;
+    expect(groundTier(manifest, 10)?.tier).toBe(tiers[0]!.tier);
     for (const t of tiers) {
-      expect(groundTier(manifest, t.fromHq - 1)).toBe(t);
-      if (t.fromHq > 1) expect(groundTier(manifest, t.fromHq - 2)?.fromHq).toBeLessThan(t.fromHq);
+      expect(groundTier(manifest, t.fromHq - 1, t.tier)).toBe(t);
+      expect(groundTier(manifest, 10, t.tier)).toBe(t);
+      if (t.fromHq > 1) expect(groundTier(manifest, t.fromHq - 2, t.tier)?.fromHq).toBeLessThan(t.fromHq);
+      // The headquarters lost (a lower one): the highest ground it still has.
+      expect(groundTier(manifest, t.fromHq - 1, top.tier)).toBe(t);
       for (const name of [t.field, t.road]) {
         const def = manifest.ground?.[name];
         expect(def && !Array.isArray(def), name).toBe(true);

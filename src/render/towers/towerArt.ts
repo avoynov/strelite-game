@@ -128,11 +128,18 @@ export interface GroundTier {
   paved: boolean;
 }
 
-/** The ground tier for a headquarters level (0-based, as in the game); null when the art has no tiers. */
-export function groundTier(manifest: Pick<TowerArtManifest, 'ground'> | null | undefined, hqLevel: number): GroundTier | null {
-  let pick: GroundTier | null = null;
-  for (const t of manifest?.ground?.tiers ?? []) if (t.fromHq <= hqLevel + 1 && (!pick || t.fromHq > pick.fromHq)) pick = t;
-  return pick;
+/**
+ * The ground laid at a headquarters level (0-based, as in the game): the
+ * headquarters unlocks tiers, the player picks one (`chosen`, a tier number).
+ * Until they pick, the first tier; a pick the headquarters no longer reaches
+ * (the base was lost) falls back to the highest it does. Null when the art has
+ * no tiers.
+ */
+export function groundTier(manifest: Pick<TowerArtManifest, 'ground'> | null | undefined, hqLevel: number, chosen: number | null = null): GroundTier | null {
+  const open = (manifest?.ground?.tiers ?? []).filter((t) => t.fromHq <= hqLevel + 1).sort((a, b) => a.tier - b.tier);
+  if (!open.length) return null;
+  if (chosen === null) return open[0]!;
+  return open.filter((t) => t.tier <= chosen).at(-1) ?? open[0]!;
 }
 
 /** A moving unit rendered in `directions` headings, frames `${frames}_NN`. */
