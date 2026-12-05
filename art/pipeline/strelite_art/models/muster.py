@@ -96,6 +96,22 @@ def ox_horn(k, root, base, length, mat="timber_honey", mount="brass"):
     return pts
 
 
+def bunting(k, root, a, b, sag=0.35, n=9, size=0.34, colours=("paint_red", "paint_white")):
+    """A string of small triangular flags between two points (the recruiting bunting that marks
+    the muster from afar at the low levels, user 2026-12-05: buildings must be told apart)."""
+    a, b = Vector(a), Vector(b)
+    pts = [a.lerp(b, i / n) - Vector((0, 0, sag * 4 * (i / n) * (1 - i / n))) for i in range(n + 1)]
+    k.hose("bunting_line", pts, 0.008, "rope", parent=root)
+    for i in range(n):
+        p0, p1 = pts[i], pts[i + 1]
+        mid = p0.lerp(p1, 0.5) - Vector((0, 0, size))
+        q0, q1 = p0.lerp(p1, 0.12), p0.lerp(p1, 0.88)
+        obj = k.mesh("bunting_flag", [q0, q1, mid], [(0, 1, 2)])
+        s_ = obj.modifiers.new("Thick", "SOLIDIFY")
+        s_.thickness = 0.01
+        k._finish(obj, colours[i % len(colours)], bevel=False, parent=root)
+
+
 def kit_pile(k, root, level, rnd):
     """Recruits' kit by the door: bedrolls, packs, a rifle stack from L3."""
     base = Vector((-2.3, -3.25, 0))
@@ -138,19 +154,19 @@ def _l1(k, root, rnd):
         obj = k.mesh("tent_roof", v, [(0, 1, 2, 3) if side < 0 else (3, 2, 1, 0)])
         s = obj.modifiers.new("Thick", "SOLIDIFY")
         s.thickness = 0.02
-        k._finish(obj, "canvas", bevel=False, parent=root)
-        k.box("tent_wall", (x1 - x0, 0.02, h), ((x0 + x1) / 2, ye, h / 2), "canvas", parent=root, bevel=False) \
+        k._finish(obj, "linen_white", bevel=False, parent=root)
+        k.box("tent_wall", (x1 - x0, 0.02, h), ((x0 + x1) / 2, ye, h / 2), "linen_white", parent=root, bevel=False) \
             if side > 0 else None
-    k.prism("tent_end", [(y0, 0), (y1, 0), (y1, h), (yc, ridge), (y0, h)], 0.02, "canvas", y=0, parent=root)
+    k.prism("tent_end", [(y0, 0), (y1, 0), (y1, h), (yc, ridge), (y0, h)], 0.02, "linen_white", y=0, parent=root)
     for o in [o for o in root.children if o.name.startswith("tent_end")]:
         o.rotation_euler = (0, 0, math.pi / 2)
         o.location = (x0, 0, 0)
-    k.prism("tent_end", [(y0, 0), (y1, 0), (y1, h), (yc, ridge), (y0, h)], 0.02, "canvas", y=0, parent=root)
+    k.prism("tent_end", [(y0, 0), (y1, 0), (y1, h), (yc, ridge), (y0, h)], 0.02, "linen_white", y=0, parent=root)
     last = [o for o in root.children if o.name.startswith("tent_end")][-1]
     last.rotation_euler = (0, 0, math.pi / 2)
     last.location = (x1, 0, 0)
     # front: canvas flap rolled up on the -Y side, posts and guy ropes
-    k.tube("flap_roll", (x0 + 0.2, y0 - 0.04, h - 0.1), (x1 - 0.2, y0 - 0.04, h - 0.1), 0.09, "canvas", parent=root,
+    k.tube("flap_roll", (x0 + 0.2, y0 - 0.04, h - 0.1), (x1 - 0.2, y0 - 0.04, h - 0.1), 0.09, "linen_white", parent=root,
            segs=14)
     for x in (x0, (x0 + x1) / 2, x1):
         k.tube("front_pole", (x, y0, 0), (x, y0, h), 0.045, "timber_raw", parent=root, segs=8)
@@ -167,7 +183,7 @@ def _l1(k, root, rnd):
                    "timber_raw", parent=root)
     k.box("ledger", (0.42, 0.3, 0.05), d + Vector((-0.2, 0, 0.83)), "leather", rot=(0, 0, 0.15), parent=root,
           bevel=0.006)
-    k.box("ledger_page", (0.4, 0.28, 0.01), d + Vector((-0.2, 0, 0.86)), "canvas", rot=(0, 0, 0.15), parent=root,
+    k.box("ledger_page", (0.4, 0.28, 0.01), d + Vector((-0.2, 0, 0.86)), "linen_white", rot=(0, 0, 0.15), parent=root,
           bevel=False)
     k.box("stool", (0.35, 0.35, 0.45), d + Vector((0.2, 0.55, 0.22)), "timber_raw", parent=root, bevel=0.01)
     # field drum on a stand (L1 mechanism): shell, hoops, tension cords, sticks
@@ -189,16 +205,20 @@ def _l1(k, root, rnd):
                "timber_honey", parent=root, segs=6, bevel=False)
     # horn post with an ox horn and a small blue pennant
     p = HORN
-    k.tube("horn_post", p, p + Vector((0, 0, 3.6)), 0.08, "timber_raw", radius_end=0.06, parent=root, segs=10)
-    k.beam("horn_arm", p + Vector((0, 0, 3.3)), p + Vector((-0.1, -0.9, 3.3)), (0.08, 0.08), "timber_raw",
+    # (taller post, bigger horn than before: the mark must read at game zoom)
+    k.tube("horn_post", p, p + Vector((0, 0, 4.9)), 0.1, "timber_raw", radius_end=0.07, parent=root, segs=10)
+    k.beam("horn_arm", p + Vector((0, 0, 4.5)), p + Vector((-0.1, -1.1, 4.5)), (0.1, 0.1), "timber_raw",
            parent=root)
-    k.beam("horn_brace", p + Vector((0, 0, 2.7)), p + Vector((-0.07, -0.6, 3.3)), (0.05, 0.05), "timber_raw",
+    k.beam("horn_brace", p + Vector((0, 0, 3.7)), p + Vector((-0.07, -0.75, 4.5)), (0.06, 0.06), "timber_raw",
            parent=root)
-    for dy in (-0.3, -0.85):
-        k.hose("horn_cord", [p + Vector((-0.1, dy, 3.28)), p + Vector((-0.1 + (0.9 if dy < -0.5 else 0.25), dy, 3.0))],
-               0.012, "rope", parent=root)
-    ox_horn(k, root, p + Vector((-0.9, -0.85, 2.95)), 2.2)
-    k.flag("pennant", 0.8, 0.35, p + Vector((0.04, 0, 3.4)), "paint_blue", parent=root, waves=2, amp=0.05)
+    for dy in (-0.3, -1.05):
+        k.hose("horn_cord", [p + Vector((-0.1, dy, 4.48)), p + Vector((-0.1 + (1.2 if dy < -0.5 else 0.3), dy, 4.1))],
+               0.014, "rope", parent=root)
+    ox_horn(k, root, p + Vector((-1.2, -1.05, 4.05)), 3.0)
+    k.flag("pennant", 1.2, 0.5, p + Vector((0.04, 0, 4.75)), "paint_blue", parent=root, waves=2, amp=0.06)
+    # recruiting bunting from the tent's ridge to the horn post and along the front
+    bunting(k, root, (x1 + 0.15, yc, ridge), p + Vector((0, 0, 4.2)), sag=0.45, n=7)
+    bunting(k, root, (x0, y0 - 0.05, h + 0.05), (x1, y0 - 0.05, h + 0.05), sag=0.25, n=8, size=0.28)
     kit_pile(k, root, 1, rnd)
 
 
@@ -277,8 +297,11 @@ def _l2(k, root, rnd):
            parent=root)
     k.beam("horn_brace", p + Vector((0, 0, 3.0)), p + Vector((-0.3, -0.65, 3.55)), (0.05, 0.05), "iron_forged",
            parent=root)
-    _bugle(k, root, p + Vector((0.3, 0.2, 3.7)), (-0.45, -1.0, 0.0), 2.4, 0.38)
-    k.flag("pennant", 1.0, 0.45, p + Vector((0.05, 0, 4.15)), "paint_blue", parent=root, waves=2, amp=0.06)
+    _bugle(k, root, p + Vector((0.4, 0.3, 3.7)), (-0.45, -1.0, 0.0), 3.2, 0.55)
+    k.flag("pennant", 1.3, 0.55, p + Vector((0.05, 0, 4.15)), "paint_blue", parent=root, waves=2, amp=0.06)
+    # bunting from the roof's ridge to the horn post, and along the eaves
+    bunting(k, root, (x1 + 0.4, 0.0, rz), p + Vector((0, 0, 4.3)), sag=0.4, n=6)
+    bunting(k, root, (x0, y0 - 0.45, z + wall_h + 0.05), (x1, y0 - 0.45, z + wall_h + 0.05), sag=0.3, n=9, size=0.3)
     kit_pile(k, root, 2, rnd)
 
 
