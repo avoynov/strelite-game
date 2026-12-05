@@ -155,6 +155,13 @@ function drawLab(g: Graphics, level: number): void {
   }
 }
 
+/**
+ * How big each building shows on its 2×2 plot (user 2026-12-05): the
+ * headquarters stands out as the largest; the others are smaller, so they are
+ * told apart from it at a glance even at the low levels where all are huts.
+ */
+export const BUILDING_LOOK_SCALE: Readonly<Record<BuildingKind, number>> = { hq: 1.12, lab: 0.78, muster: 0.72, arsenal: 0.74, treasury: 0.72 };
+
 export class BuildingView {
   readonly node = new Container();
   private key = '';
@@ -234,7 +241,7 @@ export class BuildingView {
       const sprite = new Sprite(tex);
       // The frame is anchored at the building's ground centre (below the frame's middle).
       sprite.anchor.set(tex.defaultAnchor?.x ?? 0.5, tex.defaultAnchor?.y ?? 0.5);
-      sprite.scale.set(this.scale);
+      sprite.scale.set(this.scale * BUILDING_LOOK_SCALE[this.kind]);
       if (this.state === 'damaged' && !this.hasState('damaged')) sprite.tint = 0xb8aca0;
       this.node.addChild(sprite);
       if (this.state === 'occupied' && !this.hasState('occupied')) {
@@ -252,6 +259,7 @@ export class BuildingView {
     else if (this.kind === 'arsenal') drawArsenal(g, this.level);
     else drawTreasury(g, this.level);
     if (this.state === 'damaged') g.tint = 0xb8aca0;
+    g.scale.set(BUILDING_LOOK_SCALE[this.kind]);
     this.node.addChild(g);
   }
 }

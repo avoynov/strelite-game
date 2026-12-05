@@ -1,7 +1,7 @@
 import { ENEMY_IDS, FENCE_LEVELS, gunHp, TOWER_IDS, TOWERS, type EnemyId, type TowerId } from './content';
 import { levelArcMap } from './levels';
 import type { ArcMapSpec } from './maps';
-import { stageBuildSeconds } from './stages';
+import { roundTime, stageBuildSeconds } from './stages';
 import { isTrapId, type TrapId } from './traps';
 
 /**
@@ -113,18 +113,45 @@ export const TREASURY_LEVELS: readonly TreasuryLevel[] = [
   { hp: 2600, protect: 20000, cost: 9000, seconds: 2 * DAY },
 ];
 
-/** The muster and the arsenal grow with the headquarters: their level is its level. Their health per level. */
 export const MUSTER_HP = [700, 950, 1200, 1500, 1800, 2100, 2400, 2700, 3000, 3300, 3600] as const;
 export const ARSENAL_HP = [800, 1100, 1400, 1700, 2050, 2400, 2750, 3100, 3500, 3900, 4300] as const;
 
-/** Buildings the player raises on their own; the muster and the arsenal follow the headquarters. */
-export type Raisable = 'hq' | 'lab' | 'treasury';
-export const RAISABLE: readonly Raisable[] = ['hq', 'lab', 'treasury'];
-export const isRaisable = (k: BuildingKind): k is Raisable => k === 'hq' || k === 'lab' || k === 'treasury';
+/**
+ * The muster and the arsenal are raised on their own (user 2026-12-05), each
+ * up to the headquarters' level: this share of the headquarters' gold and time
+ * for the same level. Smaller than the headquarters, so cheaper and quicker.
+ */
+export const SIDE_BUILDING_SHARE: Readonly<Record<'muster' | 'arsenal', { cost: number; time: number }>> = {
+  muster: { cost: 0.4, time: 0.4 },
+  arsenal: { cost: 0.5, time: 0.5 },
+};
 
-/** Highest level (0-based) of each building: the treasury has 5, the rest follow the headquarters' 11. */
+function sideLevels(kind: 'muster' | 'arsenal'): { cost: number; seconds: number }[] {
+  const sh = SIDE_BUILDING_SHARE[kind];
+  return HQ_LEVELS.map((l, i) => (i === 0 ? { cost: 0, seconds: 0 } : { cost: Math.round((l.cost * sh.cost) / 50) * 50, seconds: roundTime(l.seconds * sh.time) }));
+}
+export const MUSTER_LEVELS: readonly { cost: number; seconds: number }[] = sideLevels('muster');
+export const ARSENAL_LEVELS: readonly { cost: number; seconds: number }[] = sideLevels('arsenal');
+
+/** Every building is raised by hand, with gold and time; all but the headquarters only up to its level. Gold and time of each level of a building (level 1 stands from the start). */
+export function buildingLevels(kind: BuildingKind): readonly { cost: number; seconds: number }[] {
+  switch (kind) {
+    case 'hq':
+      return HQ_LEVELS;
+    case 'lab':
+      return LAB_LEVELS;
+    case 'treasury':
+      return TREASURY_LEVELS;
+    case 'muster':
+      return MUSTER_LEVELS;
+    case 'arsenal':
+      return ARSENAL_LEVELS;
+  }
+}
+
+/** Highest level (0-based) of each building: the treasury has 5, the rest the headquarters' 11. */
 export function maxBuildingLevel(kind: BuildingKind): number {
-  return kind === 'treasury' ? TREASURY_LEVELS.length - 1 : HQ_LEVELS.length - 1;
+  return buildingLevels(kind).length - 1;
 }
 
 /** Full health of a building at a level (0-based). */
@@ -150,10 +177,8 @@ export const BUILDING_BASE_VALUE: Readonly<Record<BuildingKind, number>> = { hq:
 /** Gold a building's levels are worth so far. */
 export function buildingValue(kind: BuildingKind, level: number): number {
   let v = BUILDING_BASE_VALUE[kind];
-  const levels: readonly { cost: number }[] | null = kind === 'hq' || kind === 'muster' || kind === 'arsenal' ? HQ_LEVELS : kind === 'lab' ? LAB_LEVELS : TREASURY_LEVELS;
-  // The muster and the arsenal come with the headquarters' levels: count a third of them.
-  const share = kind === 'muster' || kind === 'arsenal' ? 1 / 3 : 1;
-  for (let i = 1; i <= level; i++) v += Math.round(levels[i]!.cost * share);
+  const levels = buildingLevels(kind);
+  for (let i = 1; i <= level; i++) v += levels[i]!.cost;
   return v;
 }
 
@@ -321,10 +346,10 @@ export function sanitizeBase(raw: unknown): BaseState {
     // A headquarters at 0 with nobody in it: an old save that lost its base. Stand it up again.
     s.buildings.hq.hp = buildingHp('hq', s.buildings.hq.level);
   }
-  // The muster and the arsenal follow the headquarters.
+  // Saves from before the muster and the arsenal stood: they come at the headquarters' level
+  // (they used to follow it; now they are raised by hand from where they are).
   for (const k of ['muster', 'arsenal'] as const) {
-    const b = s.buildings[k];
-    if (b.level !== s.buildings.hq.level) s.buildings[k] = { level: s.buildings.hq.level, hp: b.hp > 0 ? buildingHp(k, s.buildings.hq.level) : 0 };
+    if (!src[k] || typeof src[k] !== 'object') s.buildings[k] = { level: s.buildings.hq.level, hp: buildingHp(k, s.buildings.hq.level) };
   }
   if (Array.isArray(r.guns)) {
     for (const v of r.guns as unknown[]) {
@@ -379,7 +404,6 @@ export function sanitizeBase(raw: unknown): BaseState {
       // Old saves: a job on a destroyed laboratory rebuilt it.
       const kind = j.kind === 'rebuild' || j.kind === 'upgrade' ? j.kind : what && s.buildings[what].hp <= 0 ? 'rebuild' : 'upgrade';
       if (!what || typeof j.endsAt !== 'number' || !Number.isFinite(j.endsAt) || s.jobs.some((o) => o.what === what)) continue;
-      if (kind === 'upgrade' && !isRaisable(what)) continue;
       if (kind === 'rebuild' && s.buildings[what].hp > 0) continue;
       s.jobs.push({ what, kind, endsAt: j.endsAt });
     }
@@ -447,20 +471,18 @@ export function jobPrice(b: BaseState, what: BuildingKind): { kind: BaseJob['kin
     const cost = what === 'muster' ? 0 : Math.ceil(buildingValue(what, bl.level) * BASE_RULES.repairShare);
     return { kind: 'rebuild', cost, seconds: REBUILD_SECONDS[bl.level]! };
   }
-  if (!isRaisable(what)) return null;
-  const levels = what === 'hq' ? HQ_LEVELS : what === 'lab' ? LAB_LEVELS : TREASURY_LEVELS;
-  const next = levels[bl.level + 1];
+  const next = buildingLevels(what)[bl.level + 1];
   return next ? { kind: 'upgrade', cost: next.cost, seconds: next.seconds } : null;
 }
 
-/** `hqLevel`: the laboratory cannot rise above the headquarters' level. */
+/** `hqLevel`: no building but the headquarters rises above the headquarters' level (the treasury has its own five). */
 export type JobError = 'maxLevel' | 'hqLevel' | 'running' | 'noBuilder' | 'noGold' | 'occupied';
 
 export function jobError(b: BaseState, what: BuildingKind, gold: number): JobError | null {
   if (b.occupied && what === 'hq') return 'occupied';
   const price = jobPrice(b, what);
   if (!price) return 'maxLevel';
-  if (what === 'lab' && price.kind === 'upgrade' && b.buildings.lab.level + 1 > b.buildings.hq.level) return 'hqLevel';
+  if (what !== 'hq' && what !== 'treasury' && price.kind === 'upgrade' && b.buildings[what].level + 1 > b.buildings.hq.level) return 'hqLevel';
   if (b.jobs.some((j) => j.what === what)) return 'running';
   if (takesBuilder({ what, kind: price.kind }) && busyBuilders(b) >= builders(b)) return 'noBuilder';
   if (gold < price.cost) return 'noGold';
@@ -474,20 +496,11 @@ export function startJob(b: BaseState, what: BuildingKind, now: number, speed = 
   return { ...b, jobs: [...b.jobs, { what, kind: price.kind, endsAt: now + (price.seconds * 1000) / speed }] };
 }
 
-/** Set a building's level, keeping the damage it has taken; the muster and the arsenal follow the headquarters. */
+/** Set a building's level, keeping the damage it has taken. */
 function setLevel(s: BaseState, what: BuildingKind, level: number): BaseState {
-  const buildings = { ...s.buildings };
-  const put = (k: BuildingKind) => {
-    const old = buildings[k];
-    const hp = old.hp > 0 ? Math.max(1, old.hp + buildingHp(k, level) - buildingHp(k, old.level)) : 0;
-    buildings[k] = { level, hp };
-  };
-  put(what);
-  if (what === 'hq') {
-    put('muster');
-    put('arsenal');
-  }
-  return { ...s, buildings };
+  const old = s.buildings[what];
+  const hp = old.hp > 0 ? Math.max(1, old.hp + buildingHp(what, level) - buildingHp(what, old.level)) : 0;
+  return { ...s, buildings: { ...s.buildings, [what]: { level, hp } } };
 }
 
 /** Finish the jobs whose time is up. Returns the same object when nothing finished. */
@@ -514,7 +527,7 @@ export function occupy(b: BaseState, army: Occupier[]): BaseState {
   };
 }
 
-/** The headquarters is won back: it stands again one level lower; the muster and the arsenal follow. */
+/** The headquarters is won back: it stands again one level lower (the other buildings keep theirs). */
 export function liberate(b: BaseState): BaseState {
   const level = Math.max(0, b.buildings.hq.level - 1);
   const s = setLevel({ ...b, occupied: null }, 'hq', level);
