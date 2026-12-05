@@ -5,7 +5,7 @@ import { armedGun, BoardRenderer, type Armed, type Selection } from './render/bo
 import { isTrapId } from './sim/traps';
 import { readTrapAuto } from './trapPrefs';
 import { readGroundTier, writeGroundTier } from './groundPrefs';
-import { groundTier } from './render/towers/towerArt';
+import { groundTier, newestGround } from './render/towers/towerArt';
 import { PALETTE } from './render/palette';
 import { PortraitArt } from './render/portraitArt';
 import { TowerArt } from './render/towers/spriteTowerView';
@@ -323,7 +323,7 @@ async function start(): Promise<void> {
     grounds: () => {
       const tiers = art?.manifest.ground?.tiers ?? [];
       const hq = game.hqLevelNow();
-      const on = groundTier(art?.manifest, hq, readGroundTier())?.tier;
+      const on = groundTier(art?.manifest, hq, readGroundTier(newestGround(art?.manifest, hq)))?.tier;
       return [...tiers].sort((a, b) => a.tier - b.tier).map((x) => ({ tier: x.tier, fromHq: x.fromHq, open: x.fromHq <= hq + 1, on: x.tier === on }));
     },
     setGround: (tier) => writeGroundTier(tier),
