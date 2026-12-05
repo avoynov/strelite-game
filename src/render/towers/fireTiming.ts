@@ -29,22 +29,50 @@ export interface FireTiming {
 /** A recoil gun: the kick is frame 1, the barrel runs back home slowing to a stop. */
 const recoil = (frames: number, s: number): FireTiming => ({ frames, phases: [{ to: frames + 1, s, ease: 'out' }], blend: true });
 
+/**
+ * The trebuchet, as first rendered (16 frames): 1 latch tripped … 6 the round
+ * leaves … 9 end of the throw, 10-11 the arm rocks back, 12-16 the crew winches
+ * it down, 16 a new round in the pouch. Five frames for the winch: it cuts.
+ */
+const TREBUCHET_16: FireTiming = {
+  frames: 16,
+  phases: [
+    { to: 6, s: 0.34, ease: 'in' },
+    { to: 9, s: 0.24, ease: 'out' },
+    { to: 11, s: 0.3, ease: 'inOut' },
+    { hold: 0.4 },
+    { to: 16, s: 1.25, ease: 'inOut' },
+    { hold: 0.15 },
+    { to: 17, s: 0.12 },
+  ],
+  blend: false,
+};
+
+/**
+ * The trebuchet with in-betweens (46 frames, art/pipeline trebuchet.FIRE_KEYS):
+ * 11 the release, 17 end of the throw, 23 rocked back to rest, 23-46 the winch
+ * (one frame per ~6.5° of arm), 46 a new round in the pouch.
+ */
+const TREBUCHET_46: FireTiming = {
+  frames: 46,
+  phases: [
+    { to: 11, s: 0.34, ease: 'in' },
+    { to: 17, s: 0.24, ease: 'out' },
+    { to: 23, s: 0.32, ease: 'inOut' },
+    { hold: 0.4 },
+    { to: 46, s: 1.3, ease: 'inOut' },
+    { hold: 0.15 },
+    { to: 47, s: 0.12 },
+  ],
+  blend: true,
+};
+
+/** Per gun, one timing for each rendered frame count (the art may be re-rendered with more). */
+export const FIRE_TIMINGS: Record<string, FireTiming[]> = {
+  trebuchet: [TREBUCHET_16, TREBUCHET_46],
+};
+
 export const FIRE_TIMING: Record<string, FireTiming> = {
-  // 1 latch tripped … 6 the round leaves … 9 end of the throw, 10-11 the arm rocks
-  // back, 12-16 the crew winches it down, 16 a new round in the pouch.
-  trebuchet: {
-    frames: 16,
-    phases: [
-      { to: 6, s: 0.34, ease: 'in' },
-      { to: 9, s: 0.24, ease: 'out' },
-      { to: 11, s: 0.3, ease: 'inOut' },
-      { hold: 0.4 },
-      { to: 16, s: 1.25, ease: 'inOut' },
-      { hold: 0.15 },
-      { to: 17, s: 0.12 },
-    ],
-    blend: false,
-  },
   // 1 loosed, 2 the bolt away, 3-4 the slider runs forward and the claw takes the
   // string, 5-11 winding back, 12 the next bolt laid in.
   scorpion: {
@@ -116,8 +144,8 @@ export function ease(kind: Ease | undefined, t: number): number {
 
 /** The timing for a gun's shot: its own table when it matches the art, else every frame at `fps`. */
 export function timingFor(tower: string, fire: TowerFireArt): FireTiming {
-  const own = FIRE_TIMING[tower];
-  if (own && own.frames === fire.frames) return own;
+  const own = [FIRE_TIMING[tower], ...(FIRE_TIMINGS[tower] ?? [])].find((t) => t?.frames === fire.frames);
+  if (own) return own;
   return { frames: fire.frames, phases: [{ to: fire.frames + 1, s: fire.frames / fire.fps }], blend: false };
 }
 

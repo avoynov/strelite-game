@@ -49,31 +49,66 @@ POUCH = Vector((0.0, -1.15, 0.56))     # pouch at rest, in the trough (turret sp
 SPRITE_WH_M = (18.0, 18.0)
 ANCHOR_FROM_BOTTOM_M = 5.0
 
-# Firing animation, one row per frame: arm angle theta (deg; the long end points along
+# Firing animation, key poses: arm angle theta (deg; the long end points along
 # (0, -cos, -sin), 45 = cocked), sling angle alpha (deg, absolute; 0 = forward, 90 = up),
 # round still in the pouch, winch rope hooked on.
-FIRE = [
-    (30, -20, True, False),      # 1  latch tripped, the pouch slides back along the trough
-    (10, -80, True, False),      # 2
-    (-15, -130, True, False),    # 3
-    (-45, -170, True, False),    # 4
-    (-70, 150, True, False),     # 5
-    (-90, 75, False, False),     # 6  release: the round leaves the pouch here
-    (-110, 40, False, False),    # 7
-    (-125, 0, False, False),     # 8
-    (-132, -40, False, False),   # 9  arm at the end of its throw
-    (-122, -70, False, False),   # 10
-    (-112, -85, False, False),   # 11
-    (-80, -90, False, True),     # 12 crew hooks the winch rope and hauls the arm down
-    (-35, -90, False, True),     # 13
-    (0, -90, False, True),       # 14
-    (25, -90, False, True),      # 15
-    (40, 0, True, True),         # 16 nearly cocked, a new round in the pouch
+FIRE_KEYS = [
+    (30, -20, True, False),      # latch tripped, the pouch slides back along the trough
+    (10, -80, True, False),
+    (-15, -130, True, False),
+    (-45, -170, True, False),
+    (-70, 150, True, False),
+    (-90, 75, False, False),     # release: the round leaves the pouch here
+    (-110, 40, False, False),
+    (-125, 0, False, False),
+    (-132, -40, False, False),   # arm at the end of its throw
+    (-122, -70, False, False),
+    (-112, -85, False, False),   # rocked back, at rest
+    (-80, -90, False, True),     # crew hooks the winch rope and hauls the arm down
+    (-35, -90, False, True),
+    (0, -90, False, True),
+    (25, -90, False, True),
+    (40, 0, True, True),         # nearly cocked, a new round in the pouch
 ]
+# In-between frames per gap between key poses (user 2026-12-05: smooth, natural pace).
+# The throw is fast and blurred: 2 per gap. The arm rocking to rest: 3. The winch: one
+# frame for about every 6.5 degrees of arm, so the haul reads as a steady pull.
+FIRE_STEPS = [2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 5, 7, 5, 4, 2]
+
+
+def _unwrap(keys):
+    """Sling angles made continuous (it whips all the way round) so in-betweens turn the short way."""
+    out, prev = [], None
+    for th, al, *rest in keys:
+        if prev is not None:
+            al = prev + (al - prev + 180) % 360 - 180
+        prev = al
+        out.append((th, al, *rest))
+    return out
+
+
+def _fire_rows(keys, steps):
+    """Key poses with linear in-betweens. A round stays in the pouch only while both keys
+    hold one; the rope is on for every in-between leading to a key that has it (the crew
+    hauls the arm toward that key)."""
+    keys = _unwrap(keys)
+    rows, marks = [keys[0]], [1]
+    for (k0, k1, n) in zip(keys, keys[1:], steps):
+        for i in range(1, n + 1):
+            t = i / n
+            th = k0[0] + (k1[0] - k0[0]) * t
+            al = k0[1] + (k1[1] - k0[1]) * t
+            flags = k1[2:] if i == n else (k0[2] and k1[2], k1[3])
+            rows.append((th, al, *flags))
+        marks.append(len(rows))
+    return rows, marks
+
+
+FIRE, _KEY_FRAME = _fire_rows(FIRE_KEYS, FIRE_STEPS)
 FIRE_FRAMES = len(FIRE)
-RELEASE_FRAME = 6
-RELOAD_FROM = 12
-FIRE_FPS = 16
+RELEASE_FRAME = _KEY_FRAME[5]
+RELOAD_FROM = _KEY_FRAME[11]
+FIRE_FPS = 24
 _RIG = {}
 
 STYLE = {

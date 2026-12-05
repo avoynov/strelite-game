@@ -18,7 +18,7 @@ import {
   type TowerArtManifest,
   type TowerFireArt,
 } from '../src/render/towers/towerArt';
-import { FIRE_TIMING, timingFor, timingLength } from '../src/render/towers/fireTiming';
+import { FIRE_TIMING, FIRE_TIMINGS, timingFor, timingLength, type FireTiming } from '../src/render/towers/fireTiming';
 
 const ART = fileURLToPath(new URL('../public/art', import.meta.url));
 
@@ -164,7 +164,8 @@ describe('fire animation timing', () => {
   });
 
   it('follows the trebuchet\'s own pace: a quickening throw, a pause, then the winch', () => {
-    const t = FIRE_TIMING.trebuchet!;
+    const t = timingFor('trebuchet', fire);
+    expect(t.frames).toBe(16);
     expect(fireFrameAt(fire, 0, 8, 'trebuchet')).toBe(1);
     // The throw speeds up: halfway through its time the arm has not gone halfway.
     expect(fireFramePos(fire, 0.17, 8, 'trebuchet')).toBeLessThan(3.5);
@@ -188,23 +189,24 @@ describe('fire animation timing', () => {
 
 describe('fire timings match the rendered art', () => {
   const manifest = JSON.parse(readFileSync(join(ART, 'towers.json'), 'utf8')) as TowerArtManifest;
-  for (const [tower, t] of Object.entries(FIRE_TIMING)) {
+  const towers = new Set([...Object.keys(FIRE_TIMING), ...Object.keys(FIRE_TIMINGS)]);
+  for (const tower of towers) {
     it(tower, () => {
-      const levels = manifest.towers[tower]?.levels ?? [];
-      const fires = levels.map((l) => l.fire).filter((f): f is TowerFireArt => !!f);
+      const own = [FIRE_TIMING[tower], ...(FIRE_TIMINGS[tower] ?? [])].filter((t): t is FireTiming => !!t);
+      const fires = (manifest.towers[tower]?.levels ?? []).map((l) => l.fire).filter((f): f is TowerFireArt => !!f);
       expect(fires.length).toBeGreaterThan(0);
-      for (const f of fires) {
-        expect(f.frames).toBe(t.frames);
-        expect(timingFor(tower, f)).toBe(t);
+      // Every level's shot has a timing written for its frames.
+      for (const f of fires) expect(own).toContain(timingFor(tower, f));
+      for (const t of own) {
+        const moves = t.phases.filter((p): p is { to: number; s: number } => 'to' in p);
+        expect(moves.at(-1)!.to).toBe(t.frames + 1);
+        let pos = 1;
+        for (const m of moves) {
+          expect(m.to).toBeGreaterThanOrEqual(pos);
+          pos = m.to;
+        }
       }
-      const moves = t.phases.filter((p): p is { to: number; s: number } => 'to' in p);
-      expect(moves.at(-1)!.to).toBe(t.frames + 1);
-      let pos = 1;
-      for (const m of moves) {
-        expect(m.to).toBeGreaterThanOrEqual(pos);
-        pos = m.to;
-      }
-      // Never slower than a third of a second to get the round away.
+      // Never slower than about a third of a second to get the round away.
       expect(releaseDelay(fires[0]!, 99, tower)).toBeLessThan(0.4);
     });
   }
