@@ -480,7 +480,6 @@ export const en: Record<MessageKey, string> = {
   'info.labBuilders': "Builders: {n}",
   'info.treasury': "Keeps {n} gold safe if destroyed",
   'info.musterNext': "Sturdier and grander: the horn grows.",
-  'info.arsenalNext': "A sturdier, bigger arsenal.",
   'info.traps': "Traps on the field: {n} of {cap}",
   'step.upgrade': "Upgrade",
   'step.sell': "Sell",
@@ -505,4 +504,7 @@ export const en: Record<MessageKey, string> = {
   'step.stop': "The attack stops once {max}% of the base is destroyed.",
   'step.risk': "If the headquarters falls you lose the base: surviving guns are sold, attacks restart from 1. Research stays.",
   'step.rowUp': "{n} fences become “{name}”.",
+  'reason.gunCap': "The arsenal holds no more guns. Upgrade it.",
+  'info.arsenalGuns': "Guns in the base: up to {n}",
+  'info.gunCount': "Guns: {n} of {cap}",
 };

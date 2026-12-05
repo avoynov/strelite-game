@@ -130,6 +130,11 @@ function sideLevels(kind: 'muster' | 'arsenal'): { cost: number; seconds: number
   const sh = SIDE_BUILDING_SHARE[kind];
   return HQ_LEVELS.map((l, i) => (i === 0 ? { cost: 0, seconds: 0 } : { cost: Math.round((l.cost * sh.cost) / 50) * 50, seconds: roundTime(l.seconds * sh.time) }));
 }
+/** Guns the base may hold (wrecks count): the arsenal's level sets it (user 2026-12-05, my numbers). */
+export const ARSENAL_GUNS_FIRST = 8;
+export const ARSENAL_GUNS_STEP = 2;
+export const arsenalGuns = (level: number): number => ARSENAL_GUNS_FIRST + ARSENAL_GUNS_STEP * level;
+
 export const MUSTER_LEVELS: readonly { cost: number; seconds: number }[] = sideLevels('muster');
 export const ARSENAL_LEVELS: readonly { cost: number; seconds: number }[] = sideLevels('arsenal');
 

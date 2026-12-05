@@ -25,6 +25,7 @@ import {
   type BuildingKind,
   type GunJob,
   type Occupier,
+  arsenalGuns,
 } from './base';
 import { goldBefore, waveSpec, type WaveSpec } from './waves';
 import { demoted, rankOf, RANKS } from './progress';
@@ -299,7 +300,7 @@ export type GameEvent =
   | { type: 'won' }
   | { type: 'lost' };
 
-export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' | 'noArsenal' | 'wreck' | 'trapCap' | 'trapHq' | 'armed' };
+export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' | 'noArsenal' | 'wreck' | 'trapCap' | 'trapHq' | 'armed' | 'gunCap' };
 
 export interface GameOptions {
   /** Map level, 1-based: decides which guns can be built and which enemies attack. */
@@ -1139,6 +1140,7 @@ export class Game {
     if (this.mode === 'siege' && this.walkerOn(cx, cy, d.size)) return { ok: false, reason: 'occupied' };
     // A ruined arsenal sends no new guns to the base.
     if (this.base && !this.stands('arsenal')) return { ok: false, reason: 'noArsenal' };
+    if (this.gunLimit !== null && this.towers.length >= this.gunLimit) return { ok: false, reason: 'gunCap' };
     if (this.freeBuilders() <= 0) return { ok: false, reason: 'noBuilder' };
     this.money -= cost;
     const tower = this.newTower(def, cx, cy, 0, cost);
@@ -1274,6 +1276,11 @@ export class Game {
   /** Headquarters level (0-based) the battle goes by: the base's own, or the one the game was given. */
   hqLevelNow(): number {
     return this.base ? (this.hq?.level ?? 0) : this.hqOutside;
+  }
+
+  /** Base mode: guns the base may hold (wrecks count), by the arsenal's level; null elsewhere. */
+  get gunLimit(): number | null {
+    return this.base ? arsenalGuns(this.building('arsenal')?.level ?? 0) : null;
   }
 
   /** Traps that may lie on this map now. */

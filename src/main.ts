@@ -609,6 +609,14 @@ async function start(): Promise<void> {
     ghostKey = key;
     const gun = armedGun(armed);
     if (gun) {
+      if (game.gunLimit !== null && game.towers.length >= game.gunLimit) {
+        // The arsenal holds no more guns: put the gun down and say so.
+        armed = null;
+        if (selection?.kind === 'place') selection = null;
+        ghost = null;
+        hud.showToast(t('reason.gunCap'));
+        return null;
+      }
       if (!selection) {
         const c = game.buildSpot(gun);
         if (c) selection = { kind: 'place', def: gun, cx: c.x, cy: c.y };

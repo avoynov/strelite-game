@@ -479,7 +479,6 @@ export const bg = {
   'info.labBuilders': "Строители: {n}",
   'info.treasury': "Пази {n} злато, ако бъде разрушена",
   'info.musterNext': "По-здраво и по-внушително: рогът расте.",
-  'info.arsenalNext': "По-здрав и по-голям арсенал.",
   'info.traps': "Капани на поле: {n} от {cap}",
   'step.upgrade': "Надграждане",
   'step.sell': "Продажба",
@@ -504,6 +503,9 @@ export const bg = {
   'step.stop': "Атаката спира, ако бъде разрушено {max}% от базата.",
   'step.risk': "Падне ли Главното управление, губиш базата: оцелелите оръдия се продават, атаките почват от 1. Проучванията остават.",
   'step.rowUp': "{n} огради стават „{name}“.",
+  'reason.gunCap': "Арсеналът не побира повече оръдия. Надгради го.",
+  'info.arsenalGuns': "Оръдия в базата: до {n}",
+  'info.gunCount': "Оръдия: {n} от {cap}",
 } as const;
 
 export type MessageKey = keyof typeof bg;
