@@ -189,7 +189,9 @@ def render_tower_layers(model, a, level):
         if a.fire_samples:
             scene.cycles.samples = a.fire_samples
         scene.render.use_motion_blur = True
-        scene.render.motion_blur_shutter = 0.5
+        # Half a frame by default; a model rendered with in-betweens opens it wider so each
+        # frame keeps the same streak as before (MOTION_BLUR_SHUTTER).
+        scene.render.motion_blur_shutter = getattr(model, "MOTION_BLUR_SHUTTER", 0.5)
         for owner in (scene.render, scene.cycles):          # shutter closes at the frame
             if hasattr(owner, "motion_blur_position"):
                 owner.motion_blur_position = "END"

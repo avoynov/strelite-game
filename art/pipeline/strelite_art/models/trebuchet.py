@@ -109,6 +109,9 @@ FIRE_FRAMES = len(FIRE)
 RELEASE_FRAME = _KEY_FRAME[5]
 RELOAD_FROM = _KEY_FRAME[11]
 FIRE_FPS = 24
+# The throw has twice the frames it had at 16, so a full-frame shutter keeps the same streak
+# per frame as the old half-frame one (user 2026-12-05: keep the motion blur).
+MOTION_BLUR_SHUTTER = 1.0
 _RIG = {}
 
 STYLE = {
