@@ -476,6 +476,8 @@ export const en: Record<MessageKey, string> = {
   'info.labBuilders': "Builders: {n}",
   'info.treasury': "Keeps {n} gold safe if destroyed",
   'info.musterNext': "Sturdier and grander: the horn grows.",
-  'info.arsenalNext': "A sturdier, bigger arsenal.",
   'info.traps': "Traps on the field: {n} of {cap}",
+  'reason.gunCap': "The arsenal holds no more guns. Upgrade it.",
+  'info.arsenalGuns': "Guns in the base: up to {n}",
+  'info.gunCount': "Guns: {n} of {cap}",
 };

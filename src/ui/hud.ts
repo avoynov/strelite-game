@@ -4,7 +4,7 @@ import { isWreck, type ActionResult, type Building, type Game, type Structure, t
 import { armedGun, type Armed, type Selection } from '../render/boardRenderer';
 import { isTrapId, TRAP_IDS, TRAPS, trapOpen, type TrapId } from '../sim/traps';
 import { writeTrapAuto } from '../trapPrefs';
-import { BASE_RULES, buildingHp, builders, HQ_LEVELS, jobError, jobPrice, LAB_LEVELS, maxBuildingLevel, TREASURY_LEVELS, type BaseState, type BuildingKind, type JobError } from '../sim/base';
+import { arsenalGuns, BASE_RULES, buildingHp, builders, HQ_LEVELS, jobError, jobPrice, LAB_LEVELS, maxBuildingLevel, TREASURY_LEVELS, type BaseState, type BuildingKind, type JobError } from '../sim/base';
 import { formatDuration } from './lab';
 import { writeAimPrefs } from '../aimPrefs';
 import { hqBrings, roman } from '../sim/research';
@@ -219,7 +219,7 @@ export class Hud {
       this.cb.done?.();
       return;
     }
-    const key: Partial<Record<typeof r.reason, MessageKey>> = { noMoney: 'reason.noMoney', maxLevel: 'reason.maxLevel', levelLocked: 'reason.levelLocked', blocks: 'reason.blocks', notBuildable: 'hint.notBuildable', occupied: 'reason.occupied', noBuilder: 'reason.noBuilder', busy: 'reason.busy', noArsenal: 'reason.noArsenal', wreck: 'reason.wreck', trapCap: 'reason.trapCap', armed: 'reason.armed' };
+    const key: Partial<Record<typeof r.reason, MessageKey>> = { noMoney: 'reason.noMoney', maxLevel: 'reason.maxLevel', levelLocked: 'reason.levelLocked', blocks: 'reason.blocks', notBuildable: 'hint.notBuildable', occupied: 'reason.occupied', noBuilder: 'reason.noBuilder', busy: 'reason.busy', noArsenal: 'reason.noArsenal', wreck: 'reason.wreck', trapCap: 'reason.trapCap', armed: 'reason.armed', gunCap: 'reason.gunCap' };
     if (r.reason === 'trapHq') {
       const armed = this.cb.getArmed();
       this.showToast(t('reason.trapHq', { n: armed && isTrapId(armed) ? TRAPS[armed].hq : 2 }));
@@ -694,7 +694,8 @@ export class Hud {
       btns.push(this.bbBtn({ action: 'levels', icon: ICON.list, label: t('bb.levels'), title: t('action.allLevels') }));
       btns.push(this.bbBtn({ action: 'sheet', def: 'order', icon: ICON.scroll, label: t('bb.order'), dot: !state.done }));
     } else if (what === 'arsenal' && !ruined && !over) {
-      btns.push(this.bbBtn({ action: 'arsenal', icon: ICON.cannon, label: t('action.guns'), primary: true }));
+      const cap = g.gunLimit ?? 0;
+      btns.push(this.bbBtn({ action: 'arsenal', icon: ICON.cannon, label: `${t('action.guns')} ${g.towers.length}/${cap}`, primary: g.towers.length < cap, title: t('info.gunCount', { n: g.towers.length, cap }) }));
       btns.push(this.bbBtn({ action: 'pick', def: 'fence', icon: ICON.fence, label: t('fence.name'), cost: g.fenceCost() }));
       if (this.openTraps().length) btns.push(this.bbBtn({ action: 'sheet', def: 'traps', icon: ICON.trap, label: t('trap.title'), off: g.traps.length >= g.trapLimit }));
     } else if (what === 'lab') {
@@ -724,7 +725,7 @@ export class Hud {
       case 'muster':
         return [t('building.musterFx')];
       case 'arsenal':
-        return [t('building.arsenalFx')];
+        return [t('building.arsenalFx'), t('info.arsenalGuns', { n: arsenalGuns(level) })];
     }
   }
 
@@ -758,7 +759,6 @@ export class Hud {
         const lines = [t('info.hp', { a: buildingHp(what, level), b: buildingHp(what, nl) })];
         const was = new Set(now);
         if (what === 'muster') lines.push(t('info.musterNext'));
-        else if (what === 'arsenal') lines.push(t('info.arsenalNext'));
         else for (const l of this.effectLines(what, nl)) if (!was.has(l)) lines.push(l);
         if (what === 'hq') {
           const opens = hqBrings(nl + 1);
@@ -780,7 +780,7 @@ export class Hud {
         const toMedal = STARS.perMedal * (medalsFor(s2.total) + 1) - s2.total;
         extra = `<p class="sh-note">${escapeHtml(t('stars.total', { n: s2.total, m: s2.medals, left: toMedal }))}</p>`;
       }
-      if (what === 'arsenal' && g.trapLimit > 0) extra = `<p class="sh-note">${escapeHtml(t('info.traps', { n: g.traps.length, cap: g.trapLimit }))}</p>`;
+      if (what === 'arsenal') extra = `<p class="sh-note">${escapeHtml(t('info.gunCount', { n: g.towers.length, cap: g.gunLimit ?? 0 }))}${g.trapLimit > 0 ? ` · ${escapeHtml(t('info.traps', { n: g.traps.length, cap: g.trapLimit }))}` : ''}</p>`;
       body = `${hp}
         <section class="sh-now"><h4>${t('info.now')}</h4><ul>${now.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${extra}</section>
         ${next}`;

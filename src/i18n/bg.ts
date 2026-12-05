@@ -475,8 +475,10 @@ export const bg = {
   'info.labBuilders': "Строители: {n}",
   'info.treasury': "Пази {n} злато, ако бъде разрушена",
   'info.musterNext': "По-здраво и по-внушително: рогът расте.",
-  'info.arsenalNext': "По-здрав и по-голям арсенал.",
   'info.traps': "Капани на поле: {n} от {cap}",
+  'reason.gunCap': "Арсеналът не побира повече оръдия. Надгради го.",
+  'info.arsenalGuns': "Оръдия в базата: до {n}",
+  'info.gunCount': "Оръдия: {n} от {cap}",
 } as const;
 
 export type MessageKey = keyof typeof bg;
