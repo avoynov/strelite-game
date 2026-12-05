@@ -1,10 +1,12 @@
-"""Steel bees: the empty sockets left by launched bees (user 2026-12-05). A launched bee is missing
-from the phiale until shortly before the gun reloads, then a new one rises in its socket.
+"""Steel bees: the empty sockets left by launched bees (user 2026-12-05). A bee flies off from its
+own socket and leaves it empty; soon after, a new bee rises from inside and fills it, the hole
+widening a little as it comes up.
 
 For each level we render the still (the tower's base frame) and one "gone" frame with GONE_N bees
 taken out (their sockets show a dark hole). The difference is split per bee (each changed pixel
 goes to the nearest launched bee on screen) into small overlay patches drawn ON TOP of the base
-frame, same anchor and scale. Patch i is shown while the i-th dart of a burst is away.
+frame, same anchor and scale. Patch i is shown from the moment the i-th dart of a burst leaves, for
+EMPTY_S; then the rise clip of that socket plays (RISE_FRAMES at RISE_FPS) and the base shows again.
 
   python3 render_bees_shots.py --levels 1 2 3 4 5 6 7 --samples 32     # frames into ../out/bees_gone
   python3 render_bees_shots.py --levels 1 2 3 4 5 6 7 --pack           # atlas + towers.json "gone"
@@ -23,6 +25,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.abspath(__file__))
 PPM = 32.0
 GONE_N = 26               # most darts a burst can have (22 at VII + 4 from research)
+EMPTY_S = 0.8             # the socket stays empty this long after its bee leaves
+RISE_FRAMES = 6
+RISE_FPS = 12
 
 
 def pick(model, n=GONE_N):
@@ -95,6 +100,19 @@ def render(a):
                 o.hide_render = True
             h.hide_render = False
         shoot("gone.png")
+        for f in range(RISE_FRAMES):                    # a new bee rises from inside, the hole widening
+            u = (f + 1) / (RISE_FRAMES + 1)
+            wide = 1 + 0.3 * math.sin(math.pi * u)
+            for b, h in zip(chosen, holes):
+                h.scale = (wide, wide, 1)
+                for o, loc in b["objs"]:
+                    o.hide_render = False
+                    o.location = loc + Vector((0, 0, (u - 1) * 0.75 * b["size"] * 0.5))
+            shoot(f"rise_{f:02d}.png")
+        for b, h in zip(chosen, holes):
+            h.hide_render = True
+            for o, loc in b["objs"]:
+                o.location = loc
         meta = {"level": level, "pxPerMetre": a.ppm, "frame": [size, size], "anchorPx": anchor, "bees": pts}
         with open(os.path.join(out_dir, "meta.json"), "w") as fh:
             json.dump(meta, fh, indent=1)
@@ -139,6 +157,11 @@ def pack(a):
             pts = [(x * scale, y * scale) for x, y, _ in meta["bees"]]
             parts = split(still, gone, pts, a.tol, 0.5 * ppm_out)
             names = [f"{sheet_id}_{i:02d}" for i in range(len(parts))]
+            for f in range(RISE_FRAMES):
+                fr = load_premultiplied(os.path.join(d, f"rise_{f:02d}.png"), scale)
+                for i, pr in enumerate(split(still, fr, pts, a.tol, 0.5 * ppm_out)):
+                    parts.append(pr)
+                    names.append(f"bees_L{level}_rise_{i:02d}_{f:02d}")
             boxes = [bbox(p) for p in parts]
             pos, AW, AH = pack_rects([(b[2] - b[0], b[3] - b[1]) for b in boxes])
             atlas = Image.new("RGBA", (AW, AH), (0, 0, 0, 0))
@@ -157,16 +180,19 @@ def pack(a):
             with open(os.path.join(a.dst, "towers", f"{sheet_id}{tag}.json"), "w") as fh:
                 json.dump(sheet, fh, separators=(",", ":"))
             print(f"[pack] {sheet_id}{tag}: {AW}x{AH}, {len(parts)} patches", flush=True)
+        n = len(meta["bees"])
         f2 = PPM / meta["pxPerMetre"]
         levels[level - 1]["gone"] = {
-            "sheet": f"towers/{sheet_id}", "names": f"{sheet_id}_FF", "count": len(meta["bees"]),
+            "sheet": f"towers/{sheet_id}", "names": f"{sheet_id}_FF", "count": n, "emptyS": EMPTY_S,
+            "rise": {"names": f"bees_L{level}_rise_FF_KK", "frames": RISE_FRAMES, "fps": RISE_FPS},
             # where each launched bee sits, in @2x px from the base frame's anchor, and its height (m)
             "fromPx": [[round((x - meta["anchorPx"][0]) * f2, 1), round((y - meta["anchorPx"][1]) * f2, 1), z]
                        for x, y, z in meta["bees"]]}
     manifest["beesGoneNote"] = (
-        "towers.bees.levels[i].gone: the empty sockets of launched bees. Patch FF (00..count-1) is drawn ON TOP "
-        "of the base frame (same anchor and scale) while dart FF of the burst is away; shortly before the "
-        "reload all patches fade out (the new bees rise). fromPx[FF] = that bee's place in @2x px from the "
+        "towers.bees.levels[i].gone: the empty sockets of launched bees. When dart FF (00..count-1) of a burst "
+        "leaves, draw patch <names> ON TOP of the base frame (same anchor and scale) for emptyS seconds, then "
+        "play rise.names (KK = 00..frames-1) once at rise.fps (a new bee comes up, the hole widening), then "
+        "only the base shows. Patches of one sheet never overlap. fromPx[FF] = that bee's place in @2x px from the "
         "anchor and its height in metres: the dart starts there and the launch effect plays there. "
         "Hold back the idle clip while any socket is empty.")
     with open(path, "w") as fh:
