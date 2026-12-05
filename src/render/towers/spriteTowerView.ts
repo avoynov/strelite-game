@@ -1,5 +1,6 @@
 import { Assets, Container, Graphics, Sprite, type Spritesheet, type Texture } from 'pixi.js';
 import { depth, isoX, isoY, TILE_W } from '../iso';
+import { timingFor } from './fireTiming';
 import { fireFramePos, fireSheet, releaseDelay, spriteScale, stickyFrameForAim, type TowerArtLevel, type TowerArtManifest } from './towerArt';
 import type { TowerView, TowerViewSpec } from './towerView';
 
@@ -273,7 +274,7 @@ export class SpriteTowerView implements TowerView {
       this.reload = reload;
       const ready = !!this.fireTexture(1);
       this.showGun();
-      if (ready) return releaseDelay(fire, reload);
+      if (ready) return releaseDelay(fire, reload, this.spec.tower);
     }
     this.recoilAge = 0;
     // Silent engines never flash; the board plays the rendered flash when the art has it.
@@ -451,7 +452,7 @@ export class SpriteTowerView implements TowerView {
     const fire = this.lv.fire;
     if (!fire || this.fireAge === Infinity) return 0;
     if (this.streaming) return 1 + ((this.fireAge * fire.fps) % fire.frames);
-    const f = fireFramePos(fire, this.fireAge, this.reload);
+    const f = fireFramePos(fire, this.fireAge, this.reload, this.spec.tower);
     if (!f) this.fireAge = Infinity;
     return f;
   }
@@ -475,7 +476,8 @@ export class SpriteTowerView implements TowerView {
     const tex = cur || aim();
     if (tex && tex !== this.gun.texture) this.gun.texture = tex;
     const frames = this.lv.fire?.frames ?? 0;
-    const mix = cur ? pos - f : 0;
+    const smooth = !!this.lv.fire && (this.streaming || timingFor(this.spec.tower, this.lv.fire).blend);
+    const mix = cur && smooth ? pos - f : 0;
     const next = mix > 0.04 ? (f < frames ? this.fireTexture(f + 1) : this.streaming ? this.fireTexture(1) : aim()) : undefined;
     this.blend.visible = !!next;
     if (next) {
