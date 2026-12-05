@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, TOWERS, TICK, gunHp } from '../src/sim/content';
 import {
+  buildingLevels,
   BASE_MAP,
   BASE_RULES,
   BUILDING_KINDS,
@@ -229,7 +230,8 @@ describe('the base', () => {
     const back = liberate(b);
     expect(back.occupied).toBeNull();
     expect(back.buildings.hq).toEqual({ level: 1, hp: buildingHp('hq', 1) });
-    expect(back.buildings.muster.level).toBe(1);
+    // The other buildings keep their own levels.
+    expect(back.buildings.muster.level).toBe(0);
   });
 
   it('repairs cost less than new, and mend fully', () => {
@@ -272,9 +274,18 @@ describe('the base', () => {
     expect(jobError(b, 'hq', 1e9)).toBe('noBuilder');
     b = { ...b, jobs: [] };
     expect(b.buildings.hq.hp).toBe(HQ_LEVELS[1]!.hp);
-    // The muster and the arsenal grow with it.
-    expect(b.buildings.muster.level).toBe(1);
-    expect(b.buildings.arsenal.level).toBe(1);
+    // The muster and the arsenal do not follow it: each is raised by hand, up to the headquarters' level.
+    expect(b.buildings.muster.level).toBe(0);
+    expect(b.buildings.arsenal.level).toBe(0);
+    for (const k of ['muster', 'arsenal'] as const) {
+      expect(jobPrice(b, k)).toEqual({ kind: 'upgrade', cost: buildingLevels(k)[1]!.cost, seconds: buildingLevels(k)[1]!.seconds });
+      expect(buildingLevels(k)[1]!.cost).toBeGreaterThan(0);
+      expect(buildingLevels(k)[1]!.cost).toBeLessThan(HQ_LEVELS[1]!.cost);
+      let c = startJob(b, k, 0);
+      c = settleJobs(c, buildingLevels(k)[1]!.seconds * 1000);
+      expect(c.buildings[k]).toEqual({ level: 1, hp: buildingHp(k, 1) });
+      expect(jobError(c, k, 1e9)).toBe('hqLevel');
+    }
     // The headquarters caps gun levels on top of research: the third brings the crossbow's level IV.
     const g3 = baseGame(1e6, undefined, { ...b, buildings: { ...b.buildings, hq: { level: 2, hp: HQ_LEVELS[2]!.hp } } }).g;
     expect(g3.maxGunLevel('crossbow')).toBe(4);
