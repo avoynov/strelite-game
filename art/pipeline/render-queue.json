@@ -6,26 +6,7 @@
  "enemies": [],
  "portraits": {},
  "traps": [],
- "buildings": {
-  "lab": [
-   "normal",
-   "damaged",
-   "rubble",
-   "bare"
-  ],
-  "muster": [
-   "normal",
-   "damaged",
-   "rubble",
-   "bare"
-  ],
-  "arsenal": [
-   "normal",
-   "damaged",
-   "rubble",
-   "bare"
-  ]
- },
+ "buildings": [],
  "bare": {},
  "ground": []
 }
