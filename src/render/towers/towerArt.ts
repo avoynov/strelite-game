@@ -70,28 +70,49 @@ export function fireSheet(fire: TowerFireArt, dir: number): { sheet: string; ani
 }
 
 /**
- * Which fire frame (1-based) shows `age` seconds after a shot, or 0 once the
- * animation is over. Wind-up and release play at `fps`; the reload frames are
- * spread over what is left of `reload`. When the reload is shorter than the
- * animation at full speed, all of it plays faster to fit.
+ * How much faster than `fps` the frames after the release play: the follow
+ * through and the return to the loaded pose are quick, then the gun waits in
+ * that pose (its aim frame) for the rest of the reload.
  */
+export const RECOVER_SPEED = 1.35;
+
+/** Seconds the whole shot animation lasts when the reload leaves it room. */
+function fireSpan(fire: TowerFireArt): { lead: number; tail: number } {
+  const lead = (fire.releaseFrame - 1) / fire.fps;
+  const tail = (fire.frames - fire.releaseFrame + 1) / (fire.fps * RECOVER_SPEED);
+  return { lead, tail };
+}
+
+/** Time squeeze: 1, or less when the reload is shorter than the animation. */
+function fireSqueeze(fire: TowerFireArt, reload: number): number {
+  const { lead, tail } = fireSpan(fire);
+  return reload > 0 && reload < lead + tail ? reload / (lead + tail) : 1;
+}
+
+/**
+ * Where the shot animation is `age` seconds after a shot: a fractional frame
+ * (1-based; 3.4 is frame 3 blending 40% into frame 4), or 0 once it is over.
+ * The wind-up plays at `fps`, everything after the release at `fps` ×
+ * RECOVER_SPEED; then the gun shows its aim frame (the loaded pose) until
+ * the next shot. A reload shorter than that squeezes all of it to fit.
+ */
+export function fireFramePos(fire: TowerFireArt, age: number, reload: number): number {
+  const k = fireSqueeze(fire, reload);
+  const { lead, tail } = fireSpan(fire);
+  const leadFrames = fire.releaseFrame - 1;
+  if (age < lead * k) return 1 + (age / (lead * k)) * leadFrames;
+  const p = fire.releaseFrame + ((age - lead * k) / (tail * k)) * (fire.frames - leadFrames);
+  return p >= fire.frames + 1 ? 0 : p;
+}
+
+/** Which fire frame (1-based) shows `age` seconds after a shot, or 0 once the animation is over. */
 export function fireFrameAt(fire: TowerFireArt, age: number, reload: number): number {
-  const full = fire.frames / fire.fps;
-  const k = reload > 0 && reload < full ? reload / full : 1;
-  const step = k / fire.fps;
-  const lead = fire.reloadFrom - 1;
-  if (age < lead * step) return 1 + Math.floor(age / step);
-  const tail = fire.frames - lead;
-  const rest = Math.max(tail * step, reload - lead * step);
-  const f = lead + 1 + Math.floor(((age - lead * step) / rest) * tail);
-  return f > fire.frames ? 0 : f;
+  return Math.floor(fireFramePos(fire, age, reload));
 }
 
 /** Seconds from the start of a shot animation to the frame where the round leaves. */
 export function releaseDelay(fire: TowerFireArt, reload: number): number {
-  const full = fire.frames / fire.fps;
-  const k = reload > 0 && reload < full ? reload / full : 1;
-  return ((fire.releaseFrame - 1) * k) / fire.fps;
+  return fireSpan(fire).lead * fireSqueeze(fire, reload);
 }
 
 export interface TowerArtDef {

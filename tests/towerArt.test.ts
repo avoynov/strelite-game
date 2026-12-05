@@ -6,6 +6,8 @@ import { ENEMIES, METRES_PER_TILE, TOWERS } from '../src/sim/content';
 import {
   aimFrameName,
   fireFrameAt,
+  fireFramePos,
+  RECOVER_SPEED,
   fireSheet,
   frameForAim,
   frameName,
@@ -147,19 +149,23 @@ describe('fire animation timing', () => {
     expect(fireSheet(fire, 7)).toEqual({ sheet: 's_07', animation: 'a_07' });
   });
 
-  it('plays the swing at fps, then spreads the reload frames over the reload', () => {
+  it('plays the swing at fps and the rest quicker, then waits in the loaded pose', () => {
+    const tail = 11 / (16 * RECOVER_SPEED);
     expect(fireFrameAt(fire, 0, 4)).toBe(1);
-    expect(fireFrameAt(fire, 5.5 / 16, 4)).toBe(6);
-    expect(fireFrameAt(fire, 11 / 16 + 0.01, 4)).toBe(12);
-    expect(fireFrameAt(fire, 3.9, 4)).toBe(16);
-    expect(fireFrameAt(fire, 4.01, 4)).toBe(0);
+    expect(fireFrameAt(fire, 5 / 16 - 0.001, 4)).toBe(5);
+    expect(fireFrameAt(fire, 5 / 16 + 0.001, 4)).toBe(6);
+    expect(fireFramePos(fire, 5 / 16 + tail / 2, 4)).toBeCloseTo(6 + 5.5);
+    expect(fireFrameAt(fire, 5 / 16 + tail - 0.001, 4)).toBe(16);
+    expect(fireFrameAt(fire, 5 / 16 + tail + 0.001, 4)).toBe(0);
+    expect(fireFrameAt(fire, 3.9, 4)).toBe(0);
     expect(releaseDelay(fire, 4)).toBeCloseTo(5 / 16);
   });
 
   it('fits the whole shot into a reload shorter than the animation', () => {
     expect(fireFrameAt(fire, 0.49, 0.5)).toBe(16);
     expect(fireFrameAt(fire, 0.51, 0.5)).toBe(0);
-    expect(releaseDelay(fire, 0.5)).toBeCloseTo(5 / 32);
+    const full = 5 / 16 + 11 / (16 * RECOVER_SPEED);
+    expect(releaseDelay(fire, 0.5)).toBeCloseTo(((5 / 16) * 0.5) / full);
   });
 });
 

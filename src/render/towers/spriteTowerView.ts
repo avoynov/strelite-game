@@ -1,6 +1,6 @@
 import { Assets, Container, Graphics, Sprite, type Spritesheet, type Texture } from 'pixi.js';
 import { depth, isoX, isoY, TILE_W } from '../iso';
-import { fireFrameAt, fireSheet, releaseDelay, spriteScale, stickyFrameForAim, type TowerArtLevel, type TowerArtManifest } from './towerArt';
+import { fireFramePos, fireSheet, releaseDelay, spriteScale, stickyFrameForAim, type TowerArtLevel, type TowerArtManifest } from './towerArt';
 import type { TowerView, TowerViewSpec } from './towerView';
 
 export type Density = 1 | 2;
@@ -198,6 +198,8 @@ export class SpriteTowerView implements TowerView {
   private readonly base = new Sprite();
   private readonly gun = new Sprite();
   private readonly flash = new Graphics();
+  /** The next shot frame, faded in over the current one so the few rendered frames move smoothly. */
+  private readonly blend = new Sprite();
   /** The idle clip playing over the gun (steel bees), if any. */
   private readonly idle = new Sprite();
   private idleWait = 0;
@@ -227,9 +229,11 @@ export class SpriteTowerView implements TowerView {
   ) {
     this.base.anchor.set(0.5);
     this.gun.anchor.set(0.5);
+    this.blend.anchor.set(0.5);
+    this.blend.visible = false;
     this.flash.visible = false;
     this.idle.visible = false;
-    this.node.addChild(this.base, this.gun, this.idle, this.flash);
+    this.node.addChild(this.base, this.gun, this.blend, this.idle, this.flash);
     this.node.scale.set(spriteScale(TILE_W, metresPerTile, art.manifest.pxPerMetre['@1x']));
     this.level = spec.level;
     this.lv = art.level(spec.tower, spec.level)!;
@@ -328,6 +332,7 @@ export class SpriteTowerView implements TowerView {
       const a = (this.frame * 2 * Math.PI) / this.art.manifest.directions;
       const d = (-RECOIL_M * kick * this.art.manifest.pxPerMetre['@1x']) / Math.SQRT2;
       this.gun.position.set((Math.cos(a) - Math.sin(a)) * d, ((Math.cos(a) + Math.sin(a)) * d) / 2);
+      this.blend.position.copyFrom(this.gun.position);
     }
   }
 
@@ -417,6 +422,7 @@ export class SpriteTowerView implements TowerView {
   private refresh(): void {
     const wreck = this.wreck ? this.lv.states?.wreck : undefined;
     this.gun.visible = !wreck;
+    if (wreck) this.blend.visible = false;
     if (wreck) {
       const tex = this.art.sheetTexture(wreck.sheet, wreck.frame);
       if (tex) this.base.texture = tex;
@@ -440,12 +446,12 @@ export class SpriteTowerView implements TowerView {
     return Math.round((this.frame * dirs) / this.art.manifest.directions) % dirs;
   }
 
-  /** Fire frame (1-based) to show now, 0 for the aim layer. */
+  /** Fractional fire frame (1-based) to show now, 0 for the aim layer. */
   private fireFrame(): number {
     const fire = this.lv.fire;
     if (!fire || this.fireAge === Infinity) return 0;
-    if (this.streaming) return 1 + (Math.floor(this.fireAge * fire.fps) % fire.frames);
-    const f = fireFrameAt(fire, this.fireAge, this.reload);
+    if (this.streaming) return 1 + ((this.fireAge * fire.fps) % fire.frames);
+    const f = fireFramePos(fire, this.fireAge, this.reload);
     if (!f) this.fireAge = Infinity;
     return f;
   }
@@ -456,11 +462,26 @@ export class SpriteTowerView implements TowerView {
     return this.art.sheetTexture(sheet, `${animation}_${String(n).padStart(2, '0')}`);
   }
 
-  /** Put the right frame on the gun sprite: the shot while it plays, else the aim frame. */
+  /**
+   * Put the right frame on the gun sprite: the shot while it plays, else the
+   * aim frame. Between two shot frames the next one fades in on top, so a
+   * short sequence (a trebuchet arm, a bow string) moves without jumps.
+   */
   private showGun(): Texture | undefined {
-    const f = this.fireFrame();
-    const tex = (f && this.fireTexture(f)) || this.art.texture(this.lv, `${this.lv.aim}_${String(this.frame).padStart(2, '0')}`);
+    const pos = this.fireFrame();
+    const f = Math.floor(pos);
+    const aim = () => this.art.texture(this.lv, `${this.lv.aim}_${String(this.frame).padStart(2, '0')}`);
+    const cur = f ? this.fireTexture(f) : undefined;
+    const tex = cur || aim();
     if (tex && tex !== this.gun.texture) this.gun.texture = tex;
+    const frames = this.lv.fire?.frames ?? 0;
+    const mix = cur ? pos - f : 0;
+    const next = mix > 0.04 ? (f < frames ? this.fireTexture(f + 1) : this.streaming ? this.fireTexture(1) : aim()) : undefined;
+    this.blend.visible = !!next;
+    if (next) {
+      if (next !== this.blend.texture) this.blend.texture = next;
+      this.blend.alpha = mix;
+    }
     return tex;
   }
 }
