@@ -1,4 +1,4 @@
-import { Assets, Container, Graphics, Matrix, Sprite, Text, TilingSprite, type Texture } from 'pixi.js';
+import { Assets, ColorMatrixFilter, Container, Graphics, Matrix, Sprite, Text, TilingSprite, type Texture } from 'pixi.js';
 import { ENEMIES, METRES_PER_TILE, TOWERS, type TowerDef, type TowerId } from '../sim/content';
 import { isWreck, type Building, type Fence, type Game, type Tower } from '../sim/game';
 import { BUILDING_SIZE, gunJobSeconds, HQ_LEVELS, HQ_SPOT, type BuildingKind } from '../sim/base';
@@ -35,7 +35,18 @@ export type Selection =
   /** Base mode: one of the base's buildings. */
   | { kind: 'building'; what: BuildingKind }
   /** A gun about to be built, footprint's top-left cell at (cx, cy). */
-  | { kind: 'place'; def: TowerId; cx: number; cy: number };
+  | { kind: 'place'; def: TowerId; cx: number; cy: number }
+  /** Siege mode: a whole row of fences, by id ("select row"). */
+  | { kind: 'fences'; ids: number[] };
+
+/**
+ * The half-grey, see-through picture of what is about to be built, standing
+ * where it would go (like Clash of Clans when a new building is bought).
+ */
+export type Ghost =
+  | { kind: 'gun'; def: TowerId; cx: number; cy: number; ok: boolean }
+  | { kind: 'fence'; cx: number; cy: number }
+  | { kind: 'trap'; trap: TrapId; cx: number; cy: number };
 
 type PixiTowerView = TowerView & { node: Container };
 type PixiEnemyView = EnemyView & { node: Container };
@@ -146,6 +157,9 @@ export class BoardRenderer {
   private readonly roundSprites = new Map<number, Sprite>();
   private readonly shotFxCache = new Map<string, string[]>();
   private overlayKey = '';
+  /** The build ghost now on the board, and what it shows. */
+  private ghost: { key: string; node: Container; view: PixiTowerView | null; destroy(): void } | null = null;
+  private ghostClock = 0;
   /** Traps and tar patches, on the ground under everything that stands. */
   private readonly trapLayer = new Graphics();
   /** Rendered traps (and tar pools) over the drawn stand-ins, by trap id. */
@@ -650,6 +664,10 @@ export class BoardRenderer {
     } else if (selection?.kind === 'trap') {
       const tr = this.game.trapById(selection.id);
       if (tr) f = { cx: tr.cx, cy: tr.cy, size: 1, tall: 0.3 };
+    } else if (selection?.kind === 'fences') {
+      const row = selection.ids.map((id) => this.game.fenceById(id)).filter((x): x is Fence => !!x);
+      const mid = [...row].sort((a, b) => a.cx + a.cy - (b.cx + b.cy))[row.length >> 1];
+      if (mid) f = { cx: mid.cx, cy: mid.cy, size: 1, tall: 0.5 };
     }
     if (!f) return null;
     const mid = this.gridToScreen(f.cx + f.size / 2, f.cy + f.size / 2);
@@ -751,6 +769,94 @@ export class BoardRenderer {
         g.circle(x, y0 + 1, 2.8).fill(gold);
       }
     }
+  }
+
+  /** The build ghost: made again when it moves or changes, gently breathing so it reads as "not built yet". */
+  private syncGhost(ghost: Ghost | null, dt: number): void {
+    const fences = ghost?.kind === 'fence' ? this.game.fences.length : 0;
+    // A trap's picture may still be loading: made again once it is in.
+    const ready = ghost?.kind === 'trap' ? !!this.trapGhostTexture(ghost.trap) : true;
+    const key = ghost ? JSON.stringify([ghost, fences, ready]) : '';
+    if (this.ghost && this.ghost.key !== key) {
+      this.ghost.destroy();
+      this.ghost = null;
+    }
+    if (!ghost) return;
+    if (!this.ghost) this.ghost = this.makeGhost(ghost, key);
+    const gh = this.ghost;
+    this.ghostClock += dt || 1 / 60;
+    gh.view?.update(dt);
+    const bad = ghost.kind === 'gun' && !ghost.ok;
+    // Fences and traps are thin: they need more body than a gun to read.
+    gh.node.alpha = (ghost.kind === 'gun' ? 0.6 : 0.78) + 0.12 * Math.sin(this.ghostClock * 4);
+    gh.node.tint = bad ? 0xff7a6a : 0xffffff;
+  }
+
+  private makeGhost(ghost: Ghost, key: string): NonNullable<BoardRenderer['ghost']> {
+    // Half grey: most of the colour taken out, a little left so the object is still recognised.
+    const grey = new ColorMatrixFilter();
+    grey.saturate(-0.65);
+    if (ghost.kind === 'gun') {
+      const size = TOWERS[ghost.def].size;
+      const spec = { tower: ghost.def, level: 1, size, flash: false };
+      const view: PixiTowerView = this.art?.level(ghost.def, 1) ? new SpriteTowerView(this.art, spec, METRES_PER_TILE) : new PlaceholderTowerView(spec);
+      view.place(ghost.cx + size / 2, ghost.cy + size / 2);
+      // Facing the camera, like a gun in a shop window.
+      view.setAim(Math.PI / 4);
+      view.setPaved?.(this.paved());
+      view.node.filters = [grey];
+      view.node.zIndex += 0.5;
+      this.objects.addChild(view.node);
+      return { key, node: view.node, view, destroy: () => view.destroy() };
+    }
+    // Fences and traps are small from afar: a lit tile under the ghost shows where it goes.
+    const tile = new Graphics().poly(diamond(ghost.cx, ghost.cy, ghost.cx + 1, ghost.cy + 1)).fill({ color: PALETTE.valid, alpha: 0.16 }).stroke({ width: 2.5, color: 0xffffff, alpha: 0.9 });
+    this.trapArt.addChild(tile);
+    if (ghost.kind === 'fence') {
+      const { grid } = this.game.map;
+      const has = (x: number, y: number) => grid.inBounds(x, y) && !!this.game.fenceAt(x, y);
+      const mask = (has(ghost.cx + 1, ghost.cy) ? PX : 0) | (has(ghost.cx - 1, ghost.cy) ? NX : 0) | (has(ghost.cx, ghost.cy + 1) ? PY : 0) | (has(ghost.cx, ghost.cy - 1) ? NY : 0);
+      const view = new FenceView(this.art, this.artScale(), ghost.cx + 0.5, ghost.cy + 0.5);
+      view.update(0, mask);
+      view.node.filters = [grey];
+      view.node.zIndex += 0.5;
+      this.objects.addChild(view.node);
+      return {
+        key, node: view.node, view: null, destroy: () => {
+          view.destroy();
+          tile.destroy();
+        },
+      };
+    }
+    const node = new Container();
+    const x = isoX(ghost.cx + 0.5, ghost.cy + 0.5);
+    const y = isoY(ghost.cx + 0.5, ghost.cy + 0.5);
+    const tex = this.trapGhostTexture(ghost.trap);
+    if (tex) {
+      const s = new Sprite(tex);
+      s.anchor.set(tex.defaultAnchor?.x ?? 0.5, tex.defaultAnchor?.y ?? 0.5);
+      s.scale.set(this.artScale());
+      s.position.set(x, y);
+      node.addChild(s);
+    } else {
+      node.addChild(new Graphics().circle(x, y, TILE_H * 0.32).fill({ color: 0x6a6a6a }).stroke({ width: 2, color: 0xdddddd }));
+    }
+    node.filters = [grey];
+    this.trapArt.addChild(node);
+    return {
+      key, node, view: null, destroy: () => {
+        node.destroy({ children: true });
+        tile.destroy();
+      },
+    };
+  }
+
+  /** The armed look of a trap at its research level, once its sheet is loaded. */
+  private trapGhostTexture(kind: TrapId): Texture | undefined {
+    const def = this.art?.manifest.traps?.[kind];
+    if (!def || !this.art) return undefined;
+    const level = Math.min(this.game.trapLevel(kind), def.armed.length);
+    return this.art.sheetTexture(def.sheet, def.armed[level - 1]!);
   }
 
   private createTowerView(t: Tower): PixiTowerView {
@@ -894,6 +1000,11 @@ export class BoardRenderer {
     } else if (selection?.kind === 'trap') {
       const tr = game.trapById(selection.id);
       if (tr) o.poly(diamond(tr.cx, tr.cy, tr.cx + 1, tr.cy + 1)).stroke({ width: 2.5, color: PALETTE.hover, alpha: 0.9 });
+    } else if (selection?.kind === 'fences') {
+      for (const id of selection.ids) {
+        const f = game.fenceById(id);
+        if (f) o.poly(diamond(f.cx, f.cy, f.cx + 1, f.cy + 1)).fill({ color: PALETTE.hover, alpha: 0.18 }).stroke({ width: 2, color: PALETTE.hover, alpha: 0.9 });
+      }
     }
   }
 
@@ -1234,7 +1345,7 @@ export class BoardRenderer {
    * Draw one frame. `alpha` interpolates between the last two sim steps.
    * `armed` is the gun picked in the build menu, if any.
    */
-  render(alpha: number, selection: Selection | null, armed: Armed | null, dtSeconds: number): void {
+  render(alpha: number, selection: Selection | null, armed: Armed | null, dtSeconds: number, ghost: Ghost | null = null): void {
     this.applyCamera();
     // The headquarters has gone up (or down) a tier: lay the new ground.
     const tier = this.tier();
@@ -1251,6 +1362,7 @@ export class BoardRenderer {
     this.drawTraps();
     this.drawShots(alpha, dtSeconds);
     this.effects?.update(dtSeconds);
+    this.syncGhost(ghost, dtSeconds);
 
     // Floating texts rise and fade; they live in screen space so they stay crisp at any zoom.
     this.floatTexts = this.floatTexts.filter((f) => {

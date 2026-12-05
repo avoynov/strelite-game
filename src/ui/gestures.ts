@@ -7,10 +7,28 @@ const TAP_SLOP = 9;
  * Touch and mouse control of the board: one finger drags the view, two fingers
  * pinch-zoom, the wheel zooms on a desktop, and a touch that does not move is a tap.
  */
-export function attachGestures(el: HTMLElement, getCamera: () => Camera, onTap: (x: number, y: number) => void): void {
+/**
+ * A one-finger drag the board takes for itself instead of panning (laying a
+ * line of fences, moving a gun's outline). `start` gets where the finger went
+ * down and says whether it wants the drag.
+ */
+export interface DragHandler {
+  start(x: number, y: number): boolean;
+  move(x: number, y: number): void;
+  end(): void;
+}
+
+export function attachGestures(el: HTMLElement, getCamera: () => Camera, onTap: (x: number, y: number) => void, drag?: DragHandler): void {
   const pointers = new Map<number, { x: number; y: number }>();
   let moved = 0;
   let multi = false;
+  let down = { x: 0, y: 0 };
+  /** Whether the running one-finger drag belongs to `drag` (null: not decided yet). */
+  let owned: boolean | null = null;
+  const release = () => {
+    if (owned) drag?.end();
+    owned = false;
+  };
 
   const spread = () => {
     const [a, b] = [...pointers.values()];
@@ -21,9 +39,14 @@ export function attachGestures(el: HTMLElement, getCamera: () => Camera, onTap: 
     if (pointers.size === 0) {
       moved = 0;
       multi = false;
+      owned = null;
+      down = { x: ev.clientX, y: ev.clientY };
     }
     pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-    if (pointers.size > 1) multi = true;
+    if (pointers.size > 1) {
+      multi = true;
+      release();
+    }
     el.setPointerCapture(ev.pointerId);
   });
 
@@ -38,7 +61,13 @@ export function attachGestures(el: HTMLElement, getCamera: () => Camera, onTap: 
       moved += Math.hypot(dx, dy);
       p.x = ev.clientX;
       p.y = ev.clientY;
-      if (moved > TAP_SLOP) cam.panBy(before > TAP_SLOP ? dx : 0, before > TAP_SLOP ? dy : 0);
+      if (moved <= TAP_SLOP) return;
+      if (owned === null) owned = !multi && !!drag?.start(down.x, down.y);
+      if (owned) {
+        drag!.move(ev.clientX, ev.clientY);
+        return;
+      }
+      cam.panBy(before > TAP_SLOP ? dx : 0, before > TAP_SLOP ? dy : 0);
       return;
     }
     if (pointers.size === 2) {
@@ -53,6 +82,10 @@ export function attachGestures(el: HTMLElement, getCamera: () => Camera, onTap: 
 
   const end = (ev: PointerEvent, cancelled: boolean) => {
     if (!pointers.delete(ev.pointerId)) return;
+    if (pointers.size === 0 && owned) {
+      release();
+      return;
+    }
     if (pointers.size === 0 && !cancelled && !multi && moved <= TAP_SLOP) onTap(ev.clientX, ev.clientY);
   };
   el.addEventListener('pointerup', (ev) => end(ev, false));

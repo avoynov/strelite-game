@@ -13,7 +13,7 @@ export const bg = {
   'action.restart': 'Нова игра',
   'action.speed': 'Скорост',
   'hint.pick': 'Избери оръдие и докосни полето.',
-  'hint.place': 'Докосни полето, за да поставиш {name}.',
+  'hint.place': "{name}: премести сивия силует и натисни Строй.",
   'hint.notBuildable': 'Тук не може да се строи.',
   'reason.noMoney': 'Нямаш достатъчно злато.',
   'reason.maxLevel': 'Максимално ниво.',
@@ -201,7 +201,7 @@ export const bg = {
   'fence.1': "Каменна ограда",
   'fence.2': "Стоманена ограда",
   'fence.max': "Стомана е най-здравата",
-  'hint.fence': "Докосвай полето, за да строиш огради по {cost} злато.",
+  'hint.fence': "Докосни сивата ограда или полето за ограда по {cost} злато. Влачи с пръст за цяла стена.",
   'stat.hp': "Здраве",
   'toast.gunWrecked': "Оръдие е разрушено!",
   'reason.blocks': "Така ще затвориш пътя до целта.",
@@ -447,7 +447,13 @@ export const bg = {
   'reason.trapHq': "Капанът идва с Главно управление {n}.",
   'reason.trapCell': "Капанът се слага там, където минава врагът.",
   'reason.armed': "Капанът е зареден.",
-  'hint.trap': "Докосни полето, за да сложиш капан за {cost} злато.",
+  'hint.trap': "Докосни сивия капан или полето, за да го сложиш за {cost} злато. Влачи за няколко.",
+  'fence.row': "Целия ред ({n})",
+  'fence.rowTitle': "{name} × {n}",
+  'fence.rowUp': "Всички → {name}",
+  'fence.rowSell': "Продай всички",
+  'trap.open': "Капани {n}/{cap}",
+  'trap.full': "Няма място",
 } as const;
 
 export type MessageKey = keyof typeof bg;

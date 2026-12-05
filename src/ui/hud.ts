@@ -1,6 +1,6 @@
 import { t, type MessageKey } from '../i18n';
 import { TOWER_IDS, type Targeting, type TowerDef, type TowerId, type TowerLevel } from '../sim/content';
-import { isWreck, type ActionResult, type Building, type Game, type Structure, type Tower } from '../sim/game';
+import { isWreck, type ActionResult, type Building, type Fence, type Game, type Structure, type Tower } from '../sim/game';
 import { armedGun, type Armed, type Selection } from '../render/boardRenderer';
 import { isTrapId, TRAP_IDS, TRAPS, trapOpen, type TrapId } from '../sim/traps';
 import { writeTrapAuto } from '../trapPrefs';
@@ -120,6 +120,17 @@ export class Hud {
   private readonly panel: HTMLElement;
   private readonly float: HTMLElement;
   private lastFloat = '';
+  /** The arsenal's menu shows its traps page instead of its first page. */
+  private trapMenu = false;
+  /**
+   * The floating menu's placing, kept while the same thing stays picked so the
+   * menu does not jump as numbers in it change (a gun firing, the bottom bar
+   * growing): which selection, which side of it, and the largest size it has had.
+   */
+  private floatFor = '';
+  private floatSide: 'below' | 'above' | null = null;
+  private floatMin = { w: 0, h: 0 };
+  private floatMaxY = Infinity;
   private readonly toast: HTMLElement;
   private readonly endScreen: HTMLElement;
   private lastTop = '';
@@ -238,6 +249,14 @@ export class Hud {
       this.lastPanel = panel;
     }
 
+    const selKey = JSON.stringify(this.cb.getSelection());
+    if (selKey !== this.floatFor) {
+      this.floatFor = selKey;
+      this.floatSide = null;
+      this.floatMin = { w: 0, h: 0 };
+      this.floatMaxY = Infinity;
+      this.trapMenu = false;
+    }
     const fl = this.floatHtml();
     if (fl !== this.lastFloat) {
       const fresh = this.float.hidden || !this.lastFloat;
@@ -377,17 +396,26 @@ export class Hud {
       return;
     }
     this.float.style.visibility = '';
+    // Never shrink while the same thing is picked: changing numbers would make it twitch.
+    const card = this.float.firstElementChild as HTMLElement | null;
+    if (card) {
+      card.style.minWidth = `${this.floatMin.w}px`;
+      card.style.minHeight = `${this.floatMin.h}px`;
+    }
     const w = this.float.offsetWidth;
     const h = this.float.offsetHeight;
+    this.floatMin = { w: Math.max(this.floatMin.w, card?.offsetWidth ?? 0), h: Math.max(this.floatMin.h, card?.offsetHeight ?? 0) };
     const gap = 14;
     const minY = this.top.getBoundingClientRect().bottom + 6;
-    const maxY = this.panel.getBoundingClientRect().top - 6;
-    let y = a.bottom + gap;
-    let below = true;
-    if (y + h > maxY && a.top - gap - h >= minY) {
-      y = a.top - gap - h;
-      below = false;
-    }
+    // The bottom bar grows and shrinks in battle (losses, repair-all): go by the tallest it has been.
+    this.floatMaxY = Math.min(this.floatMaxY, this.panel.getBoundingClientRect().top - 6);
+    const maxY = this.floatMaxY;
+    const fitsBelow = a.bottom + gap + h <= maxY;
+    const fitsAbove = a.top - gap - h >= minY;
+    // Keep the side it opened on while it still fits there.
+    const below = this.floatSide === 'above' ? !fitsAbove && fitsBelow : fitsBelow || !fitsAbove;
+    this.floatSide = below ? 'below' : 'above';
+    let y = below ? a.bottom + gap : a.top - gap - h;
     y = Math.max(minY, Math.min(y, maxY - h));
     const x = Math.max(8, Math.min(a.x - w / 2, window.innerWidth - w - 8));
     this.float.classList.toggle('above', !below);
@@ -415,7 +443,27 @@ export class Hud {
               ? `<button class="btn" disabled>${t('fence.max')}</button>`
               : `<button class="btn primary" data-action="fenceUp" ${g.money < up ? 'disabled' : ''}>${escapeHtml(t(`fence.${f.level + 1}` as MessageKey))}<span class="cost"><span class="ico ico-gold"></span>${up}</span></button>`}
             ${this.repairHtml(f)}
+            ${g.fenceRow(f.id).length > 1 ? `<button class="btn" data-action="fenceRow">${t('fence.row', { n: g.fenceRow(f.id).length })}</button>` : ''}
             <button class="btn" data-action="fenceSell">${t('action.sell')}<span class="cost">+${g.fenceSellValue(f)}</span></button>
+          </div>
+        </div>`;
+    } else if (sel?.kind === 'fences') {
+      const row = sel.ids.map((id) => g.fenceById(id)).filter((x): x is Fence => !!x);
+      const level = Math.min(...row.map((f) => f.level));
+      const ups = row.filter((f) => f.level === level && g.fenceUpgradeCost(f) !== null);
+      const upCost = ups.reduce((a, f) => a + (g.fenceUpgradeCost(f) ?? 0), 0);
+      const sell = row.reduce((a, f) => a + g.fenceSellValue(f), 0);
+      body = `
+        <div class="row">
+          <span class="gun-ico fence-ico fence-${level}" aria-hidden="true"></span>
+          <div class="info">
+            <div class="title">${escapeHtml(t('fence.rowTitle', { name: t(`fence.${level}` as MessageKey), n: row.length }))}</div>
+          </div>
+          <div class="actions">
+            ${ups.length
+              ? `<button class="btn primary" data-action="rowUp" ${g.money < upCost ? 'disabled' : ''}>${escapeHtml(t('fence.rowUp', { name: t(`fence.${level + 1}` as MessageKey) }))}<span class="cost"><span class="ico ico-gold"></span>${upCost}</span></button>`
+              : `<button class="btn" disabled>${t('fence.max')}</button>`}
+            <button class="btn" data-action="rowSell">${t('fence.rowSell')}<span class="cost">+${sell}</span></button>
           </div>
         </div>`;
     } else if (sel?.kind === 'trap' && g.trapById(sel.id)) {
@@ -531,7 +579,7 @@ export class Hud {
     const armed = this.cb.getArmed();
     return this.openTraps()
       .map((k) => `
-          <button class="card trap-card${armed === k ? ' armed' : ''}${g.money < TRAPS[k].cost || g.traps.length >= g.trapLimit ? ' poor' : ''}" data-action="pick" data-def="${k}" aria-pressed="${armed === k}" title="${escapeHtml(t(`trap.${k}.role` as MessageKey))}">
+          <button class="card trap-card${armed === k ? ' armed' : ''}${g.money < TRAPS[k].cost ? ' poor' : ''}" data-action="pick" data-def="${k}" aria-pressed="${armed === k}" ${g.traps.length >= g.trapLimit && armed !== k ? 'disabled' : ''} title="${escapeHtml(t(`trap.${k}.role` as MessageKey))}">
             <span class="gun-ico trap-ico trap-${k}" aria-hidden="true"></span>
             <span class="card-name">${escapeHtml(t(`trap.${k}`))}</span>
             <span class="cost"><span class="ico ico-gold"></span>${TRAPS[k].cost}</span>
@@ -595,12 +643,21 @@ export class Hud {
         <button class="btn primary" data-action="mission" data-def="arc">${t('mission.arc', { n: m.arc })}</button>
         <button class="btn" data-action="levels">${t('action.allLevels')}</button>`;
     } else if (what === 'arsenal' && !ruined && g.phase !== 'won' && g.phase !== 'lost') {
-      const traps = this.openTraps()
-        .map((k) => `<button class="btn" data-action="pick" data-def="${k}">${escapeHtml(t(`trap.${k}`))}<span class="cost"><span class="ico ico-gold"></span>${TRAPS[k].cost}</span></button>`)
-        .join('');
-      main = `<button class="btn primary" data-action="arsenal">${t('action.guns')}</button>
-        <button class="btn" data-action="pick" data-def="fence">${t('fence.name')}<span class="cost"><span class="ico ico-gold"></span>${g.fenceCost()}</span></button>
-        ${traps}${traps ? `<span class="muted-note">${t('trap.title')}: ${t('trap.count', { n: g.traps.length, cap: g.trapLimit })}</span>` : ''}`;
+      const kinds = this.openTraps();
+      const full = g.traps.length >= g.trapLimit;
+      if (this.trapMenu && kinds.length) {
+        // The traps' own page: each greys out once there is no room (or gold) for another.
+        const traps = kinds
+          .map((k) => `<button class="btn" data-action="pick" data-def="${k}" ${full || g.money < TRAPS[k].cost ? 'disabled' : ''} title="${escapeHtml(t(`trap.${k}.role` as MessageKey))}">${escapeHtml(t(`trap.${k}`))}<span class="cost"><span class="ico ico-gold"></span>${TRAPS[k].cost}</span></button>`)
+          .join('');
+        main = `<span class="muted-note">${t('trap.title')}: ${t('trap.count', { n: g.traps.length, cap: g.trapLimit })}${full ? ` · ${t('trap.full')}` : ''}</span>
+          ${traps}
+          <button class="btn" data-action="trapsBack">${t('action.back')}</button>`;
+      } else {
+        main = `<button class="btn primary" data-action="arsenal">${t('action.guns')}</button>
+          <button class="btn" data-action="pick" data-def="fence" ${g.money < g.fenceCost() ? 'disabled' : ''}>${t('fence.name')}<span class="cost"><span class="ico ico-gold"></span>${g.fenceCost()}</span></button>
+          ${kinds.length ? `<button class="btn" data-action="traps">${t('trap.open', { n: g.traps.length, cap: g.trapLimit })}</button>` : ''}`;
+      }
     } else if (what === 'lab') {
       main = `<button class="btn${ruined ? '' : ' primary'}" data-action="lab">${t('action.research')}</button>`;
     }
@@ -745,6 +802,38 @@ export class Hud {
         }
         break;
       }
+      case 'fenceRow': {
+        const f = sel?.kind === 'fence' ? g.fenceById(sel.id) : undefined;
+        if (f) this.cb.setSelection({ kind: 'fences', ids: g.fenceRow(f.id).map((x) => x.id) });
+        break;
+      }
+      case 'rowUp':
+      case 'rowSell': {
+        if (sel?.kind !== 'fences') break;
+        const row = sel.ids.map((id) => g.fenceById(id)).filter((x): x is Fence => !!x);
+        if (action === 'rowSell') {
+          for (const f of row) g.sellFence(f.id);
+          this.cb.setSelection(null);
+          this.cb.done?.();
+          break;
+        }
+        // The whole row goes up one level together, or not at all.
+        const level = Math.min(...row.map((f) => f.level));
+        const ups = row.filter((f) => f.level === level && g.fenceUpgradeCost(f) !== null);
+        const cost = ups.reduce((a, f) => a + (g.fenceUpgradeCost(f) ?? 0), 0);
+        if (g.money < cost) {
+          this.showResult({ ok: false, reason: 'noMoney' });
+          break;
+        }
+        for (const f of ups) g.upgradeFence(f.id);
+        this.cb.done?.();
+        break;
+      }
+      case 'traps':
+      case 'trapsBack':
+        this.trapMenu = action === 'traps';
+        this.floatMin = { w: 0, h: 0 };
+        break;
       case 'wave':
         g.startWave();
         break;

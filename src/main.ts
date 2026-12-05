@@ -1,8 +1,8 @@
 import { Application } from 'pixi.js';
 import './style.css';
 import { getLang, onLangChange, t } from './i18n';
-import { armedGun, BoardRenderer, type Armed, type Selection } from './render/boardRenderer';
-import { isTrapId } from './sim/traps';
+import { armedGun, BoardRenderer, type Armed, type Ghost, type Selection } from './render/boardRenderer';
+import { isTrapId, type TrapId } from './sim/traps';
 import { readTrapAuto } from './trapPrefs';
 import { readGroundTier, writeGroundTier } from './groundPrefs';
 import { groundTier } from './render/towers/towerArt';
@@ -11,7 +11,7 @@ import { PortraitArt } from './render/portraitArt';
 import { TowerArt } from './render/towers/spriteTowerView';
 import { ENEMIES, TICK, TOWERS } from './sim/content';
 import { FixedStep } from './sim/fixedStep';
-import { Game } from './sim/game';
+import { Game, type ActionResult } from './sim/game';
 import { buildArcMap, buildPathMap, type Mode } from './sim/maps';
 import { levelArcMap, levelMap } from './sim/levels';
 import { readAimPrefs } from './aimPrefs';
@@ -554,6 +554,154 @@ async function start(): Promise<void> {
     board.layout(view, app.screen.width, app.screen.height, app.renderer.resolution);
   };
 
+  // ---- build ghost -----------------------------------------------------------
+  // While a gun, fences or a trap are picked, a half-grey picture of it waits on
+  // the nearest free spot to the middle of the build area (Clash of Clans style).
+  // A gun's ghost is its outline to confirm; fences and traps go down with a tap,
+  // and the ghost then moves on: along the line for fences, next door for traps.
+
+  /** Fences and traps: where the ghost stands now. */
+  let ghostCell: { x: number; y: number } | null = null;
+  /** The last fence or trap laid, and the step from the one before (to carry a wall on). */
+  let lastLaid: { x: number; y: number } | null = null;
+  let lastStep: { x: number; y: number } | null = null;
+  /** What the ghost was last worked out for; it is looked for again only when this changes. */
+  let ghostKey = '';
+  let ghost: Ghost | null = null;
+
+  const spotFree = (what: Armed, c: { x: number; y: number }) =>
+    what === 'fence' ? game.fenceError(c.x, c.y) === null : isTrapId(what) ? game.trapError(what, c.x, c.y) === null : game.canBuildAt(what, c.x, c.y);
+
+  /** Where the next fence or trap is offered: on along the wall, next to the last one, else nearest the middle. */
+  const nextSpot = (what: 'fence' | TrapId): { x: number; y: number } | null => {
+    if (lastLaid) {
+      const steps = [lastStep, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
+      for (const d of what === 'fence' ? steps : []) {
+        if (!d) continue;
+        const c = { x: lastLaid.x + d.x, y: lastLaid.y + d.y };
+        if (game.map.grid.inBounds(c.x, c.y) && spotFree(what, c)) return c;
+      }
+      return game.buildSpot(what, { x: lastLaid.x + 0.5, y: lastLaid.y + 0.5 });
+    }
+    return game.buildSpot(what);
+  };
+
+  /** Lay one fence or trap on a cell, remembering it so the ghost carries on from there. */
+  const lay = (what: 'fence' | TrapId, c: { x: number; y: number }) => {
+    const r = what === 'fence' ? game.buildFence(c.x, c.y) : game.buildTrap(what, c.x, c.y);
+    if (r.ok) {
+      lastStep = lastLaid && Math.abs(c.x - lastLaid.x) + Math.abs(c.y - lastLaid.y) === 1 ? { x: c.x - lastLaid.x, y: c.y - lastLaid.y } : null;
+      lastLaid = c;
+      ghostCell = null;
+    }
+    return r;
+  };
+
+  /** Work out the ghost for this frame (and the outline of a picked gun). */
+  const updateGhost = (): Ghost | null => {
+    if (!armed) {
+      ghostCell = lastLaid = lastStep = null;
+      ghostKey = '';
+      return null;
+    }
+    const key = JSON.stringify([armed, selection, game.towers.length, game.fences.length, game.traps.length, game.buildings.map((b) => b.hp > 0), game.hq?.level, game.phase]);
+    if (key === ghostKey) return ghost;
+    ghostKey = key;
+    const gun = armedGun(armed);
+    if (gun) {
+      if (!selection) {
+        const c = game.buildSpot(gun);
+        if (c) selection = { kind: 'place', def: gun, cx: c.x, cy: c.y };
+        ghostKey = JSON.stringify([armed, selection, game.towers.length, game.fences.length, game.traps.length, game.buildings.map((b) => b.hp > 0), game.hq?.level, game.phase]);
+      }
+      ghost = selection?.kind === 'place' ? { kind: 'gun', def: selection.def, cx: selection.cx, cy: selection.cy, ok: game.canBuildAt(selection.def, selection.cx, selection.cy) } : null;
+      return ghost;
+    }
+    const what = armed as 'fence' | TrapId;
+    if (selection?.kind === 'place') selection = null;
+    if (isTrapId(what) && game.traps.length >= game.trapLimit) {
+      // No room for another trap: put the trap down and say so.
+      armed = null;
+      ghost = null;
+      hud.showToast(t('reason.trapCap'));
+      return null;
+    }
+    if (!ghostCell || !spotFree(what, ghostCell)) ghostCell = nextSpot(what);
+    ghost = ghostCell ? (what === 'fence' ? { kind: 'fence', cx: ghostCell.x, cy: ghostCell.y } : { kind: 'trap', trap: what, cx: ghostCell.x, cy: ghostCell.y }) : null;
+    return ghost;
+  };
+
+  /** A one-finger drag that builds instead of panning: a line of fences or traps, or a gun's outline carried along. */
+  let dragging: { kind: 'paint'; what: 'fence' | TrapId; at: { x: number; y: number }; laid: number; fail: ActionResult | null } | { kind: 'move'; dx: number; dy: number } | null = null;
+  const dragBuild = {
+    start: (sx: number, sy: number): boolean => {
+      const cell = board.cellAt(sx, sy);
+      if (!cell || !armed) return false;
+      if (selection?.kind === 'place') {
+        const size = TOWERS[selection.def].size;
+        const inside = cell.x >= selection.cx && cell.x < selection.cx + size && cell.y >= selection.cy && cell.y < selection.cy + size;
+        if (!inside) return false;
+        dragging = { kind: 'move', dx: cell.x - selection.cx, dy: cell.y - selection.cy };
+        return true;
+      }
+      if (armed !== 'fence' && !isTrapId(armed)) return false;
+      const what = armed;
+      // Start on a free spot (or, for a wall, on a fence to carry it on); anywhere else the drag pans.
+      const onFence = what === 'fence' && !!game.fenceAt(cell.x, cell.y);
+      if (!onFence && !spotFree(what, cell)) return false;
+      selection = null;
+      dragging = { kind: 'paint', what, at: cell, laid: 0, fail: null };
+      if (onFence) lastLaid = cell;
+      else {
+        const r = lay(what, cell);
+        if (r.ok) dragging.laid++;
+        else dragging.fail = r;
+      }
+      hud.update();
+      return true;
+    },
+    move: (sx: number, sy: number): void => {
+      const d = dragging;
+      if (!d) return;
+      const cell = board.cellAt(sx, sy);
+      if (!cell) return;
+      if (d.kind === 'move') {
+        if (selection?.kind !== 'place') return;
+        selection = { ...selection, cx: cell.x - d.dx, cy: cell.y - d.dy };
+        hud.update();
+        return;
+      }
+      // Walk tile by tile (no diagonal steps) so the wall stays joined.
+      while (d.at.x !== cell.x || d.at.y !== cell.y) {
+        const ex = cell.x - d.at.x;
+        const ey = cell.y - d.at.y;
+        const next = Math.abs(ex) >= Math.abs(ey) ? { x: d.at.x + Math.sign(ex), y: d.at.y } : { x: d.at.x, y: d.at.y + Math.sign(ey) };
+        d.at = next;
+        if (d.what === 'fence' && game.fenceAt(next.x, next.y)) {
+          lastLaid = next;
+          continue;
+        }
+        if (!spotFree(d.what, next) && !(isTrapId(d.what) && game.traps.length >= game.trapLimit)) continue;
+        const r = lay(d.what, next);
+        if (r.ok) d.laid++;
+        else if (!d.fail) d.fail = r;
+      }
+      hud.update();
+    },
+    end: (): void => {
+      const d = dragging;
+      dragging = null;
+      if (d?.kind === 'paint') {
+        if (d.laid) {
+          saveBase();
+          hud.showResult({ ok: true });
+        }
+        if (d.fail) hud.showResult(d.fail);
+      }
+      hud.update();
+    },
+  };
+
   // A tap places the picked gun's outline, puts down a fence, or selects the gun or fence standing there.
   attachGestures(app.canvas, () => board.camera, (sx, sy) => {
     const cell = board.cellAt(sx, sy);
@@ -571,18 +719,14 @@ async function start(): Promise<void> {
       selection = selection?.kind === 'fence' && selection.id === fence.id ? null : { kind: 'fence', id: fence.id };
     } else if (trap) {
       selection = selection?.kind === 'trap' && selection.id === trap.id ? null : { kind: 'trap', id: trap.id };
-    } else if (armed && isTrapId(armed)) {
-      // Traps go down with a tap, like fences.
+    } else if (armed && (isTrapId(armed) || armed === 'fence')) {
+      // Traps and fences go down with a tap (on the ghost or anywhere free); the ghost moves on to the next spot.
       selection = null;
       if (cell) {
-        const r = game.buildTrap(armed, cell.x, cell.y);
+        const r = lay(armed, cell);
         if (r.ok) saveBase();
         hud.showResult(r);
       }
-    } else if (armed === 'fence') {
-      // Fences are cheap and many: a tap builds one straight away.
-      selection = null;
-      if (cell) hud.showResult(game.buildFence(cell.x, cell.y));
     } else if (armed) {
       // Centre the footprint on the finger.
       const g = board.gridAt(sx, sy);
@@ -596,7 +740,7 @@ async function start(): Promise<void> {
       selection = null;
     }
     hud.update();
-  });
+  }, dragBuild);
 
   onLangChange(() => {
     document.title = t('game.title');
@@ -778,7 +922,12 @@ async function start(): Promise<void> {
     if (selection?.kind === 'fence' && !game.fenceById(selection.id)) selection = null;
     if (game.base) board.marks = { envelope: !progress.state.read, medals: progress.medals };
     if (selection?.kind === 'trap' && !game.trapById(selection.id)) selection = null;
-    board.render(alpha, selection, armed, paused ? 0 : frame * loop.speed);
+    if (selection?.kind === 'fences') {
+      const ids = selection.ids.filter((id) => game.fenceById(id));
+      selection = ids.length ? { kind: 'fences', ids } : null;
+    }
+    const gh = updateGhost();
+    board.render(alpha, selection, armed, paused ? 0 : frame * loop.speed, gh);
     hud.update();
   });
 }

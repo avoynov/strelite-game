@@ -736,6 +736,75 @@ export class Game {
     return !this.base || !hq || inBuildArea(hq.level, cx, cy, size);
   }
 
+  /**
+   * The middle of the build area: the headquarters in the base, else the
+   * middle of the tiles guns may stand on. New guns, fences and traps are
+   * first offered as close to it as there is room.
+   */
+  buildCentre(): { x: number; y: number } {
+    const hq = this.hq;
+    // Just in front of the headquarters (towards the camera), so a new piece is not hidden behind it.
+    if (this.base && hq) return { x: hq.cx + hq.size + 1, y: hq.cy + hq.size + 1 };
+    const { grid } = this.map;
+    let sx = 0;
+    let sy = 0;
+    let n = 0;
+    for (let y = 0; y < grid.rows; y++) {
+      for (let x = 0; x < grid.cols; x++) {
+        if (grid.get(x, y) !== 'build') continue;
+        sx += x + 0.5;
+        sy += y + 0.5;
+        n++;
+      }
+    }
+    return n ? { x: sx / n, y: sy / n } : { x: grid.cols / 2, y: grid.rows / 2 };
+  }
+
+  /**
+   * The free spot nearest `near` (the build area's middle by default) where a
+   * gun, a fence or a trap could go now: its top-left cell, or null when
+   * there is no room.
+   */
+  buildSpot(what: TowerId | TrapId | 'fence', near = this.buildCentre()): Cell | null {
+    const { grid } = this.map;
+    const size = what === 'fence' || isTrapId(what) ? 1 : TOWERS[what].size;
+    const cells: Array<{ x: number; y: number; d: number }> = [];
+    for (let y = 0; y + size <= grid.rows; y++) {
+      for (let x = 0; x + size <= grid.cols; x++) {
+        cells.push({ x, y, d: Math.hypot(x + size / 2 - near.x, y + size / 2 - near.y) });
+      }
+    }
+    cells.sort((a, b) => a.d - b.d);
+    for (const c of cells) {
+      const ok = what === 'fence' ? this.fenceError(c.x, c.y) === null : isTrapId(what) ? this.trapError(what, c.x, c.y) === null : this.canBuildAt(what, c.x, c.y);
+      if (ok) return { x: c.x, y: c.y };
+    }
+    return null;
+  }
+
+  /**
+   * The straight run of fences of the same level through this one (the longer
+   * of its row and its column), as in "select the whole row".
+   */
+  fenceRow(id: number): Fence[] {
+    const f = this.fenceById(id);
+    if (!f) return [];
+    const run = (dx: number, dy: number): Fence[] => {
+      const out: Fence[] = [f];
+      for (const s of [1, -1]) {
+        for (let k = 1; ; k++) {
+          const o = this.fenceAt(f.cx + s * dx * k, f.cy + s * dy * k);
+          if (!o || o.level !== f.level) break;
+          out.push(o);
+        }
+      }
+      return out;
+    };
+    const a = run(1, 0);
+    const b = run(0, 1);
+    return a.length >= b.length ? a : b;
+  }
+
   /** Base mode: the building on a cell (ruins too). */
   buildingAt(cx: number, cy: number): Building | undefined {
     for (const b of this.buildings) if (cx >= b.cx && cx < b.cx + b.size && cy >= b.cy && cy < b.cy + b.size) return b;
