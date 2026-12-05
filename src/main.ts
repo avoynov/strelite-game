@@ -261,6 +261,8 @@ async function start(): Promise<void> {
     startJob: (what) => {
       saveBase();
       const kind = jobPriceKind(what);
+      // During an attack nothing but guns is raised; ruins may still be rebuilt.
+      if (kind === 'upgrade' && game.inBattle) return 'inBattle';
       const err = baseStore.startJob(what, wallet);
       if (!err) {
         syncLab();
@@ -455,7 +457,7 @@ async function start(): Promise<void> {
     close: () => hud.update(),
   });
   document.body.appendChild(lab.el);
-  // A finished item is announced wherever the player is; it counts from the next battle.
+  // A finished item is announced wherever the player is.
   let doneCount = research.state.done.length;
   let ticks = 0;
   window.setInterval(() => {
@@ -464,7 +466,13 @@ async function start(): Promise<void> {
       const item = researchItem(id);
       if (item) hud.showToast(t('toast.researchDone', { name: itemName(item) }));
     }
-    if (done.length !== doneCount) lab.invalidate();
+    // Research counts the moment it is done, in the base and in battle alike: a gun level the lab
+    // has just opened can be raised straight away, without going back to the base first.
+    if (done.length !== doneCount) {
+      lab.invalidate();
+      game.setUpgrades(research.upgrades());
+      hud.invalidate();
+    }
     doneCount = done.length;
     // The base is saved every second, and its builders finish on the clock.
     saveBase();
@@ -473,6 +481,10 @@ async function start(): Promise<void> {
       const after = baseStore.state;
       syncLab();
       lab.invalidate();
+      game.setUpgrades(research.upgrades());
+      // A battle away from the base goes by the base's headquarters: a new level opens at once.
+      if (!game.base) game.setHqOutside(after.buildings.hq.level);
+      hud.invalidate();
       for (const k of BUILDING_KINDS) {
         const a = after.buildings[k];
         const b = before.buildings[k];
