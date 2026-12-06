@@ -532,6 +532,9 @@ def apply(scene, state, seed=1, footprint=4.0, hit=None, tilt=None, style="photo
         top = max(b[1].z for b in cores)
         cx0, cx1 = min(b[0].x for b in cores), max(b[1].x for b in cores)
         cy0, cy1 = min(b[0].y for b in cores), max(b[1].y for b in cores)
+        # without a "core" the extent comes from every mesh (the stage's shadow catcher too): keep it on the plot
+        cx0, cx1 = max(cx0, -footprint), min(cx1, footprint)
+        cy0, cy1 = max(cy0, -footprint), min(cy1, footprint)
         corner = Vector((rnd.choice((cx0, cx1)), rnd.choice((cy0, cy1)), 0))
         bonus = top * rnd.uniform(0.35, 0.6)
         lo_z, hi_z = 0.25, min(1.6, 0.35 * top + 0.5)
@@ -561,6 +564,7 @@ def apply(scene, state, seed=1, footprint=4.0, hit=None, tilt=None, style="photo
     removed = []
     big = []
     cutters = {}
+    dead_glow = set()
     for o, (lo, hi) in list(boxes.items()):
         c = (lo + hi) / 2
         mat = _mat_name(o)
@@ -571,6 +575,11 @@ def apply(scene, state, seed=1, footprint=4.0, hit=None, tilt=None, style="photo
             key = "roof_hidden" if key == "roof" else "hidden"
         if state in ("rubble", "damaged") and o.name.startswith("core"):
             bpy.data.objects.remove(o)                       # the room inside shows; the walls close it
+            continue
+        grp = o.get("glow_group")
+        if grp is not None:                                  # magic and light: never cut, never debris
+            if gone(c, key):
+                dead_glow.add(grp)
             continue
         if any(g in mat for g in GLASSY) and (state != "damaged" or blob.value(c) < 1.4):
             bpy.data.objects.remove(o)                       # glass shattered
@@ -603,6 +612,9 @@ def apply(scene, state, seed=1, footprint=4.0, hit=None, tilt=None, style="photo
     _bake_modifiers(big)
     for c in cutters.values():
         bpy.data.objects.remove(c)
+    # a ribbon of magic or a beam of light dies whole once any piece of it (or its source) is gone
+    for o in [o for o in scene.objects if o.get("glow_group") in dead_glow]:
+        bpy.data.objects.remove(o)
 
     # --- roof round a breach sags into it; rafters fall in ------------------------------
     rafters = []

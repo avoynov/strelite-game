@@ -26,18 +26,21 @@ export interface TowerArtLevel {
   states?: { wreck?: { sheet: string; frame: string } };
   /** Little clips played now and then while the gun stands (steel bees), drawn over it. */
   idle?: TowerIdleArt;
+  /** The base without its soil patch, drawn instead of `base` on paved ground (same anchor). */
+  baseBare?: { sheet: string; frame: string };
 }
 
 /**
  * Idle clips: every `everyS` seconds (a random time in the range, start to
  * start) one clip plays once at `fps`, a random one (`random`) or the next in
- * turn (`inTurn`). Each clip is its own sheet, frames `names` with `FF` the
+ * turn (`inTurn`); or the first clip plays without end (`loop`). Each clip is its own sheet, frames `names` with `FF` the
  * two-digit frame; the frames hold only what moves and share the base's anchor.
  */
 export interface TowerIdleArt {
   fps: number;
   everyS: [number, number];
-  play: 'random' | 'inTurn';
+  /** `loop`: the one clip plays over and over with no gap (its last frame is the base frame). */
+  play: 'random' | 'inTurn' | 'loop';
   clips: { id: string; sheet: string; frames: number; names: string }[];
 }
 
@@ -112,6 +115,38 @@ export interface GroundArtDef {
   metres: number;
 }
 
+/**
+ * The ground of a headquarters tier: from headquarters level `fromHq`
+ * (1-based) the field and road are the named entries of `ground`; on `paved`
+ * tiers guns, buildings and traps are drawn without their soil patches.
+ */
+export interface GroundTier {
+  tier: number;
+  fromHq: number;
+  field: string;
+  road: string;
+  paved: boolean;
+}
+
+/** The newest ground tier a headquarters level (0-based) has unlocked; 0 when the art has no tiers. */
+export function newestGround(manifest: Pick<TowerArtManifest, 'ground'> | null | undefined, hqLevel: number): number {
+  return Math.max(0, ...(manifest?.ground?.tiers ?? []).filter((t) => t.fromHq <= hqLevel + 1).map((t) => t.tier));
+}
+
+/**
+ * The ground laid at a headquarters level (0-based, as in the game): the
+ * headquarters unlocks tiers, the player picks one (`chosen`, a tier number).
+ * With no pick, the newest unlocked; a pick the headquarters no longer reaches
+ * (the base was lost) falls back to the highest it does. Null when the art has
+ * no tiers.
+ */
+export function groundTier(manifest: Pick<TowerArtManifest, 'ground'> | null | undefined, hqLevel: number, chosen: number | null = null): GroundTier | null {
+  const open = (manifest?.ground?.tiers ?? []).filter((t) => t.fromHq <= hqLevel + 1).sort((a, b) => a.tier - b.tier);
+  if (!open.length) return null;
+  if (chosen === null) return open.at(-1)!;
+  return open.filter((t) => t.tier <= chosen).at(-1) ?? open[0]!;
+}
+
 /** A moving unit rendered in `directions` headings, frames `${frames}_NN`. */
 export interface EnemyArtDef {
   name: { bg: string; en: string };
@@ -161,6 +196,8 @@ export interface BuildingArtDef {
   tiles: number;
   /** Per level, like `levels`: hit hard (below half health), in ruins, and (headquarters) held by the enemy. */
   states?: { sheet: string; damaged?: string[]; rubble?: string[]; occupied?: string[] };
+  /** Per level, like `levels`, without the soil patch: whole buildings on paved ground. */
+  bare?: { sheet: string; levels: string[] };
 }
 
 /**
@@ -228,8 +265,12 @@ export interface TowerArtManifest {
   /** Number of aim frames per tower level. */
   directions: number;
   towers: Record<string, TowerArtDef>;
-  /** Seamless ground textures: `field` under everything, `road` cut to the road's shape. */
-  ground?: { field?: GroundArtDef; road?: GroundArtDef };
+  /**
+   * Seamless ground textures: `field` under everything, `road` cut to the
+   * road's shape; with `tiers`, other entries (by name) take over as the
+   * headquarters rises.
+   */
+  ground?: { field?: GroundArtDef; road?: GroundArtDef; tiers?: GroundTier[] } & { [name: string]: GroundArtDef | GroundTier[] | undefined };
   enemies?: Record<string, EnemyArtDef>;
   /** The player's own units, laid out like enemies (the raiders who provoke an attack). */
   allies?: Record<string, EnemyArtDef>;
@@ -258,6 +299,8 @@ export interface TrapArtDef {
   /** Metres across each frame (its `sourceSize`), drawn at the towers' `pxPerMetre`. */
   frameM?: number;
   footprintM?: number;
+  /** On paved ground: the same frames with a rim of torn setts instead of soil. */
+  paved?: { sheet: string; armed: string[]; spent: string };
 }
 
 /**

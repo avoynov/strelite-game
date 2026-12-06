@@ -10,6 +10,12 @@ Every level adds a new kind of mechanism that explains a hotter, longer stream:
   4  an armoured iron tank with bellows on the fire, a gauge and a safety valve; a hooded
      nozzle with a pilot flame
   5  silver and gold: a bank of pressure flasks feeds the tank; a gold dragon-head nozzle
+  6  (SOP 7a, legend: the lamia) a black-scaled lamia lies coiled on the carriage, her three thin
+     necks rise through a silver collar and her three narrow small heads are the nozzles; black
+     stone and silver. New (faster): a second pump, the two working in turn.
+  7  the lamia's skeleton (lacquered bone; gharial skulls on the three necks, a snake's column
+     and ribs, the legs' bones) round a soul heater of glass and gold that warms the fuel;
+     obsidian, gold and platinum fittings. New (stronger): the soul heater.
 The traverse changes too: a swivel post (1), an iron ring with push bars (2), wheels on a
 round plank track (3), a toothed ring and crank (4, 5).
 
@@ -29,7 +35,7 @@ from . import faction as fx
 from .ballista import _beam, _keep_world
 from .trebuchet import _ball
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 FRAME_M = 7.0
 TARGET_Z = 0.9
 SPRITE_FRAME_M = 8.0
@@ -48,7 +54,13 @@ STYLE = {
             rope="hemp", plat="timber_oak"),
     5: dict(wood="silver_satin", fit="gold_trim", pipe="gold_trim", nozzle="gold_trim", vessel="silver_satin",
             rope="steel_cable", plat="timber_oak"),
+    6: dict(wood="stone_jet", fit="silver", pipe="silver", nozzle="silver", vessel="stone_jet",
+            rope="steel_cable", plat="stone_jet"),
+    7: dict(wood="stone_jet", fit="gold_trim", pipe="b67_platinum", nozzle="gold_trim", vessel="stone_jet",
+            rope="steel_cable", plat="stone_jet"),
 }
+# 7 is richer (user 2026-12-01): lacquered bone, obsidian for the black stone, platinum for silver
+RICH = {"silver_satin": "b67_bone_pearl", "stone_jet": "b67_obsidian_slab", "silver": "gold_trim"}
 
 FIRE = [24 * math.sin(2 * math.pi * i / 8) for i in range(1, 9)]     # lever angle (deg) per frame
 FIRE_FRAMES = len(FIRE)
@@ -61,7 +73,10 @@ _RIG = {}
 
 def build(style, level=1):
     k = Kit(style)
+    if level == 7:
+        k.remap = dict(RICH)
     s = STYLE[level]
+    _RIG.clear()
     root = k.empty("greekfire")
     _platform(k, root, level, s)
     _fuel_pile(k, root, level, s)
@@ -69,11 +84,17 @@ def build(style, level=1):
     turret["node"] = "turret"
     mp.set_reference(turret)
     _carriage(k, turret, level, s)
-    _vessel(k, turret, level, s)
-    tip = _siphon(k, turret, level, s)
+    if level >= 6:
+        from .lamia import lamia
+        tip = lamia(k, turret, level, DECK_Z + 0.04)
+        _pump(k, turret, level, s, x=0.58)
+        _pump(k, turret, level, s, x=-0.58, key="lever2")
+    else:
+        _vessel(k, turret, level, s)
+        tip = _siphon(k, turret, level, s)
+        _pump(k, turret, level, s)
     m = k.empty("muzzle", tip, parent=turret)
     m["marker"] = "muzzle"
-    _pump(k, turret, level, s)
     set_fire_frame(0)
     return root, turret
 
@@ -86,6 +107,9 @@ def ground(level):
 # -- static platform and traverse ------------------------------------------------------------
 def _platform(k, root, level, s):
     W = s["plat"]
+    if level >= 6:
+        from .lamia import platform_myth
+        return platform_myth(k, root, level)
     for i in range(7):                                   # a square plank floor on two sleepers
         x = -1.2 + i * 0.4
         k.box("plank", (0.38, 2.6, 0.08), (x, 0, 0.16), W, parent=root, bevel=0.008)
@@ -111,6 +135,9 @@ def _fuel_pile(k, root, level, s):
     """Spare fuel on the ground beside the machine, in this level's vessels."""
     from .trebuchet import ground_spot
     c = ground_spot(2.55, -40)
+    if level >= 6:
+        from .lamia import fuel_myth
+        return fuel_myth(k, root, level, c)
     for i, off in enumerate(((0, 0), (0.42, 0.1), (-0.36, 0.2), (0.1, 0.42))):
         p = c + Vector((off[0], off[1], 0.0))
         if level == 1:                                   # clay amphorae, one lying down
@@ -139,14 +166,14 @@ def _amphora(k, parent, base, r, mat):
 
 # -- the turning carriage ------------------------------------------------------------------
 def _carriage(k, t, level, s):
-    W = s["wood"] if level < 5 else "timber_oak"
+    W = s["wood"] if level != 5 else "timber_oak"
     for sx in (-1, 1):
         k.box("cheek", (0.14, 2.3, 0.22), (sx * 0.7, -0.1, DECK_Z - 0.12), W, parent=t, bevel=0.01)
     k.box("deck", (1.6, 2.3, 0.08), (0, -0.1, DECK_Z), W, parent=t, bevel=0.008)
     k.cylinder("hub", 0.2, 0.12, (0, 0, 0.36), s["fit"] if level > 1 else W, segs=16, parent=t)
     if level >= 5:
         for sx in (-1, 1):
-            k.box("deck_trim", (0.04, 2.3, 0.06), (sx * 0.8, -0.1, DECK_Z + 0.02), "gold_trim", parent=t, bevel=False)
+            k.box("deck_trim", (0.04, 2.3, 0.06), (sx * 0.8, -0.1, DECK_Z + 0.02), s["fit"], parent=t, bevel=False)
     if level == 2:                                       # push bars to swing the carriage
         for sy in (-1, 1):
             k.tube("push_bar", (0.75, sy * 0.6 - 0.1, DECK_Z - 0.1), (1.3, sy * 0.75 - 0.1, DECK_Z - 0.05), 0.03, W,
@@ -325,11 +352,11 @@ def _nozzle(k, t, level, s, b, d):
     return h + d * 0.58 + Vector((0, 0, -0.06))
 
 
-def _pump(k, t, level, s):
+def _pump(k, t, level, s, x=0.45, key="lever"):
     """The pump: one lever (1, 2) or a rocking beam over two cylinders (3 and up)."""
-    W = s["wood"] if level < 5 else "silver_satin"
+    W = s["wood"] if level < 5 else ("silver_satin" if level == 5 else "stone_jet")
     fit = s["fit"]
-    base = Vector((0.45, -0.1, DECK_Z + 0.04))
+    base = Vector((x, -0.1, DECK_Z + 0.04))
     piv = k.empty("lever_pivot", base + Vector((0, 0, 0.75)), parent=t)
     if level <= 2:
         k.cylinder("pump_barrel", 0.09, 0.6, base, fit if level > 1 else "iron_forged", segs=16, parent=t)
@@ -356,11 +383,11 @@ def _pump(k, t, level, s):
             parts.append(k.tube("beam_grip", p + Vector((-0.15, y, 0)), p + Vector((0.15, y, 0)), 0.025, "leather",
                                 parent=t, segs=8, bevel=False))
         if level >= 5:
-            parts.append(k.box("beam_trim", (0.08, 1.9, 0.02), p + Vector((0, -0.05, 0.06)), "gold_trim", parent=t,
+            parts.append(k.box("beam_trim", (0.08, 1.9, 0.02), p + Vector((0, -0.05, 0.06)), s["fit"], parent=t,
                                bevel=False))
     for o in parts:
         _keep_world(o, piv)
-    _RIG["lever"] = piv
+    _RIG[key] = piv
 
 
 def key_fire_animation(scene):
@@ -370,6 +397,8 @@ def key_fire_animation(scene):
     for f in range(FIRE_FRAMES + 1):
         set_fire_frame(f)
         _RIG["lever"].keyframe_insert("rotation_euler", frame=f)
+        if "lever2" in _RIG:
+            _RIG["lever2"].keyframe_insert("rotation_euler", frame=f)
     prefs.keyframe_new_interpolation_type = old
     scene.frame_set(0)
 
@@ -380,4 +409,6 @@ def set_fire_frame(f, scene=None):
     else:
         a = 0.0 if f == 0 else FIRE[f - 1]
         _RIG["lever"].rotation_euler = (math.radians(a), 0, 0)
+        if "lever2" in _RIG:                             # the second pump works in turn
+            _RIG["lever2"].rotation_euler = (math.radians(-a), 0, 0)
     bpy.context.view_layer.update()

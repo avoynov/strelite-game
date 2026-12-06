@@ -217,6 +217,7 @@ export class SpriteTowerView implements TowerView {
   /** A held stream (the siphon) loops its fire frames until it stops. */
   private streaming = false;
   private wreck = false;
+  private paved = false;
   private readonly off: () => void;
 
   constructor(
@@ -285,6 +286,12 @@ export class SpriteTowerView implements TowerView {
     return 0;
   }
 
+  setPaved(on: boolean): void {
+    if (on === this.paved) return;
+    this.paved = on;
+    this.refresh();
+  }
+
   setWreck(on: boolean): boolean {
     if (on !== this.wreck) {
       this.wreck = on;
@@ -345,6 +352,23 @@ export class SpriteTowerView implements TowerView {
       const clip = idle.clips[i]!;
       return this.art.sheetTexture(clip.sheet, clip.names.replace('FF', String(n).padStart(2, '0')));
     };
+    if (idle.play === 'loop') {
+      // One clip without end, each gun from its own place in it so guns built together do not dance in step.
+      const clip = idle.clips[0]!;
+      if (this.idleNext < 0) {
+        this.idleNext = 0;
+        this.idleAge = (Math.random() * clip.frames) / idle.fps;
+      }
+      this.idleAge = (this.idleAge + dt) % (clip.frames / idle.fps);
+      const tex = frameOf(0, Math.min(clip.frames - 1, Math.floor(this.idleAge * idle.fps)));
+      // Until the sheet is in, the base alone shows.
+      this.idle.visible = !!tex;
+      if (tex) {
+        this.idle.texture = tex;
+        this.idle.anchor.set(tex.defaultAnchor?.x ?? 0.5, tex.defaultAnchor?.y ?? 0.5);
+      }
+      return;
+    }
     const wait = () => idle.everyS[0] + Math.random() * (idle.everyS[1] - idle.everyS[0]);
     const pick = (after: number) => (idle.play === 'random' ? Math.floor(Math.random() * idle.clips.length) : (after + 1) % idle.clips.length);
     if (this.idleNext < 0) {
@@ -402,7 +426,9 @@ export class SpriteTowerView implements TowerView {
     void this.art.request(this.lv);
     // The shot for the way the gun now faces: a few KB, fetched ahead of the first shot.
     if (this.lv.fire) void this.art.requestSheet(fireSheet(this.lv.fire, this.fireDir()).sheet);
-    const base = this.art.texture(this.lv, this.lv.base);
+    // On paved ground the bare base (no soil patch), once its sheet is in; the usual one meanwhile.
+    const bare = this.paved && this.lv.baseBare ? this.art.sheetTexture(this.lv.baseBare.sheet, this.lv.baseBare.frame) : undefined;
+    const base = bare ?? this.art.texture(this.lv, this.lv.base);
     if (base) this.base.texture = base;
     const gun = this.showGun();
     this.node.visible = !!(base && gun);

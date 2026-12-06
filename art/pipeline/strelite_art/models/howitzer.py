@@ -14,6 +14,7 @@ Level 4: grey steel, longer barrel with a three-baffle brake and brass bands on 
          cradle tubes; a toothed traverse ring around the platform, pinion and drive shaft.
 Level 5: black steel and brass, a steam crane with its own boiler lifts the shell to the
          breech; steel turntable on a ball race.
+Levels 6-7 (SOP 7a, the aurochs and Bison latifrons): see _howitzer_myth.py.
 
 Returns (root, turret). `turret` (the whole gun) rotates around Z to aim;
 crates and ground stay still. Frame +Y is the direction of fire.
@@ -29,7 +30,7 @@ from ..fort import pol
 from ..geo import Kit
 from . import defender
 
-LEVELS = (1, 2, 3, 4, 5)
+LEVELS = (1, 2, 3, 4, 5, 6, 7)
 STYLES = ("photoreal",)
 FRAME_M = 12.0          # real metres across the photo-style preview frame
 TARGET_Z = 0.9          # height the preview camera is centred on
@@ -55,7 +56,12 @@ STYLE = {
             trim="brass", ring="paint_red", deck=0.08),
     5: dict(g="iron_black", worn="iron_forged", barrel="iron_black", soot="iron_black",
             trim="brass", ring="brass", deck=0.08),
+    6: dict(g="iron_black", worn="iron_black", barrel="black_gloss", soot="iron_black", trim="silver",
+            ring="silver", deck=0.12, myth=6),
+    7: dict(g="iron_black", worn="iron_black", barrel="black_gloss", soot="iron_black", trim="gold_trim",
+            ring="gold_trim", deck=0.14, myth=7),
 }
+GUN_SCALE = {6: 1.08, 7: 1.15}          # the creature is drawn bigger (SOP 7a rule 6)
 OLIVE, WORN, STEEL, BARREL, SOOT, TRIM = "paint_olive", "paint_olive_worn", "gunmetal", "paint_barrel", \
     "paint_soot", "brass"
 FIRE = [-0.85, -0.72, -0.54, -0.36, -0.2, -0.07]       # recoil slide (m) per frame
@@ -91,8 +97,26 @@ def build(style, level=1):
     from .zis3 import _traverse_ground
     _traverse_ground(k, root, level, deck_r=DECK_R, ring_r=RING_R, track_r=TRACK_R, deck_kind="stone",
                      trim=TRIM)
-    _props(k, root, level)
+    if st.get("myth"):
+        from . import _howitzer_myth as hm
+        hm.base(k, root, level, DECK_R)
+        hm.ammo(k, root, level)
+        hm.skeletons(k, root, level)
+        hm.on_gun(k, gun, level, _to_turret)
+        sc = GUN_SCALE[level]
+        gun.scale = (sc, sc, sc)
+        bpy.context.view_layer.update()
+    else:
+        _props(k, root, level)
+    if level == 7:                       # dearer materials at VII (user 2026-12-01)
+        from . import _myth
+        _myth.remap7(root)
     return root, turret
+
+
+def _to_turret(p):
+    """Elevating-node point -> gun space."""
+    return Vector((0, -0.7, 1.08)) + Matrix.Rotation(math.radians(ELEVATION_DEG), 3, "X") @ Vector(p)
 
 
 def ground(level):
@@ -310,6 +334,9 @@ def _elevating_mass(k, t, level=1):
         k.torus("tow_eye", 0.085, 0.024, (0, tip + 0.45, z0 - 0.33), STEEL, rot=(0, math.pi / 2, 0),
                 parent=rec, segs=28, tube_segs=10)
     _breech_and_cradle(k, t, piv, rec, z0, level, to_turret)
+    if STYLE[level].get("myth"):     # 6-7: the aurochs' head / Bison latifrons' skull on the cradle
+        from . import _howitzer_myth as hm
+        hm.on_cradle(k, piv, rec, level)
 
 
 def _brake(k, rec, tip, z0, level):
