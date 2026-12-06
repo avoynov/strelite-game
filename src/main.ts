@@ -5,7 +5,7 @@ import { armedGun, BoardRenderer, type Armed, type Ghost, type Selection } from 
 import { isTrapId, type TrapId } from './sim/traps';
 import { readTrapAuto } from './trapPrefs';
 import { readGroundTier, writeGroundTier } from './groundPrefs';
-import { groundTier } from './render/towers/towerArt';
+import { groundTier, newestGround } from './render/towers/towerArt';
 import { PALETTE } from './render/palette';
 import { PortraitArt } from './render/portraitArt';
 import { TowerArt } from './render/towers/spriteTowerView';
@@ -261,6 +261,8 @@ async function start(): Promise<void> {
     startJob: (what) => {
       saveBase();
       const kind = jobPriceKind(what);
+      // During an attack nothing but guns is raised; ruins may still be rebuilt.
+      if (kind === 'upgrade' && game.inBattle) return 'inBattle';
       const err = baseStore.startJob(what, wallet);
       if (!err) {
         syncLab();
@@ -323,7 +325,7 @@ async function start(): Promise<void> {
     grounds: () => {
       const tiers = art?.manifest.ground?.tiers ?? [];
       const hq = game.hqLevelNow();
-      const on = groundTier(art?.manifest, hq, readGroundTier())?.tier;
+      const on = groundTier(art?.manifest, hq, readGroundTier(newestGround(art?.manifest, hq)))?.tier;
       return [...tiers].sort((a, b) => a.tier - b.tier).map((x) => ({ tier: x.tier, fromHq: x.fromHq, open: x.fromHq <= hq + 1, on: x.tier === on }));
     },
     setGround: (tier) => writeGroundTier(tier),
@@ -455,7 +457,7 @@ async function start(): Promise<void> {
     close: () => hud.update(),
   });
   document.body.appendChild(lab.el);
-  // A finished item is announced wherever the player is; it counts from the next battle.
+  // A finished item is announced wherever the player is.
   let doneCount = research.state.done.length;
   let ticks = 0;
   window.setInterval(() => {
@@ -464,7 +466,13 @@ async function start(): Promise<void> {
       const item = researchItem(id);
       if (item) hud.showToast(t('toast.researchDone', { name: itemName(item) }));
     }
-    if (done.length !== doneCount) lab.invalidate();
+    // Research counts the moment it is done, in the base and in battle alike: a gun level the lab
+    // has just opened can be raised straight away, without going back to the base first.
+    if (done.length !== doneCount) {
+      lab.invalidate();
+      game.setUpgrades(research.upgrades());
+      hud.invalidate();
+    }
     doneCount = done.length;
     // The base is saved every second, and its builders finish on the clock.
     saveBase();
@@ -473,6 +481,10 @@ async function start(): Promise<void> {
       const after = baseStore.state;
       syncLab();
       lab.invalidate();
+      game.setUpgrades(research.upgrades());
+      // A battle away from the base goes by the base's headquarters: a new level opens at once.
+      if (!game.base) game.setHqOutside(after.buildings.hq.level);
+      hud.invalidate();
       for (const k of BUILDING_KINDS) {
         const a = after.buildings[k];
         const b = before.buildings[k];

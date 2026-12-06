@@ -6,10 +6,12 @@ import { ENEMIES, METRES_PER_TILE, TOWERS } from '../src/sim/content';
 import {
   aimFrameName,
   fireFrameAt,
+  fireFramePos,
   fireSheet,
   frameForAim,
   frameName,
   groundTier,
+  newestGround,
   moveFrameName,
   releaseDelay,
   spriteScale,
@@ -17,6 +19,7 @@ import {
   type TowerArtManifest,
   type TowerFireArt,
 } from '../src/render/towers/towerArt';
+import { FIRE_TIMING, FIRE_TIMINGS, timingFor, timingLength, type FireTiming } from '../src/render/towers/fireTiming';
 
 const ART = fileURLToPath(new URL('../public/art', import.meta.url));
 
@@ -147,12 +150,11 @@ describe('fire animation timing', () => {
     expect(fireSheet(fire, 7)).toEqual({ sheet: 's_07', animation: 'a_07' });
   });
 
-  it('plays the swing at fps, then spreads the reload frames over the reload', () => {
+  it('without a timing of its own, plays every frame at fps, then waits in the loaded pose', () => {
     expect(fireFrameAt(fire, 0, 4)).toBe(1);
-    expect(fireFrameAt(fire, 5.5 / 16, 4)).toBe(6);
-    expect(fireFrameAt(fire, 11 / 16 + 0.01, 4)).toBe(12);
-    expect(fireFrameAt(fire, 3.9, 4)).toBe(16);
-    expect(fireFrameAt(fire, 4.01, 4)).toBe(0);
+    expect(fireFrameAt(fire, 5 / 16 + 0.001, 4)).toBe(6);
+    expect(fireFrameAt(fire, 1 - 0.001, 4)).toBe(16);
+    expect(fireFrameAt(fire, 1 + 0.001, 4)).toBe(0);
     expect(releaseDelay(fire, 4)).toBeCloseTo(5 / 16);
   });
 
@@ -161,6 +163,54 @@ describe('fire animation timing', () => {
     expect(fireFrameAt(fire, 0.51, 0.5)).toBe(0);
     expect(releaseDelay(fire, 0.5)).toBeCloseTo(5 / 32);
   });
+
+  it('follows the trebuchet\'s own pace: a quickening throw, a pause, then the winch', () => {
+    const t = timingFor('trebuchet', fire);
+    expect(t.frames).toBe(16);
+    expect(fireFrameAt(fire, 0, 8, 'trebuchet')).toBe(1);
+    // The throw speeds up: halfway through its time the arm has not gone halfway.
+    expect(fireFramePos(fire, 0.17, 8, 'trebuchet')).toBeLessThan(3.5);
+    expect(releaseDelay(fire, 8, 'trebuchet')).toBeCloseTo(0.34, 3);
+    // Held at frame 11 during the pause after the arm rocks back.
+    expect(fireFramePos(fire, 0.34 + 0.24 + 0.3 + 0.2, 8, 'trebuchet')).toBe(11);
+    expect(fireFrameAt(fire, timingLength(t) + 0.01, 8, 'trebuchet')).toBe(0);
+    // A short reload squeezes it all.
+    expect(fireFrameAt(fire, 0.99, 1, 'trebuchet')).toBe(16);
+    expect(releaseDelay(fire, 1, 'trebuchet')).toBeCloseTo(0.34 / timingLength(t), 3);
+  });
+
+  it('a recoil kicks at once and slows as it returns', () => {
+    const gun: TowerFireArt = { sheet: 's', animation: 'a', dirs: 32, frames: 6, fps: 16, releaseFrame: 1, reloadFrom: 2 };
+    expect(releaseDelay(gun, 2, 'zis3')).toBe(0);
+    const early = fireFramePos(gun, 0.1, 2, 'zis3') - 1;
+    const late = fireFramePos(gun, 0.5, 2, 'zis3') - fireFramePos(gun, 0.4, 2, 'zis3');
+    expect(early).toBeGreaterThan(late * 2);
+  });
+});
+
+describe('fire timings match the rendered art', () => {
+  const manifest = JSON.parse(readFileSync(join(ART, 'towers.json'), 'utf8')) as TowerArtManifest;
+  const towers = new Set([...Object.keys(FIRE_TIMING), ...Object.keys(FIRE_TIMINGS)]);
+  for (const tower of towers) {
+    it(tower, () => {
+      const own = [FIRE_TIMING[tower], ...(FIRE_TIMINGS[tower] ?? [])].filter((t): t is FireTiming => !!t);
+      const fires = (manifest.towers[tower]?.levels ?? []).map((l) => l.fire).filter((f): f is TowerFireArt => !!f);
+      expect(fires.length).toBeGreaterThan(0);
+      // Every level's shot has a timing written for its frames.
+      for (const f of fires) expect(own).toContain(timingFor(tower, f));
+      for (const t of own) {
+        const moves = t.phases.filter((p): p is { to: number; s: number } => 'to' in p);
+        expect(moves.at(-1)!.to).toBe(t.frames + 1);
+        let pos = 1;
+        for (const m of moves) {
+          expect(m.to).toBeGreaterThanOrEqual(pos);
+          pos = m.to;
+        }
+      }
+      // Never slower than about a third of a second to get the round away.
+      expect(releaseDelay(fires[0]!, 99, tower)).toBeLessThan(0.4);
+    });
+  }
 });
 
 describe('movement loops', () => {
@@ -196,10 +246,12 @@ describe('movement loops', () => {
     const manifest = JSON.parse(readFileSync(join(ART, 'towers.json'), 'utf8')) as TowerArtManifest;
     const tiers = manifest.ground?.tiers ?? [];
     expect(tiers.length).toBeGreaterThan(1);
-    // Headquarters levels are 0-based in the game, `fromHq` 1-based. A headquarters only unlocks a
-    // ground: until the player picks one, the first stays; a pick it does not reach falls back.
+    // Headquarters levels are 0-based in the game, `fromHq` 1-based. A headquarters unlocks a
+    // ground; with no pick the newest unlocked is laid; a pick it does not reach falls back.
     const top = tiers.at(-1)!;
-    expect(groundTier(manifest, 10)?.tier).toBe(tiers[0]!.tier);
+    expect(groundTier(manifest, 10)?.tier).toBe(top.tier);
+    expect(groundTier(manifest, 0)?.tier).toBe(tiers[0]!.tier);
+    expect(newestGround(manifest, 10)).toBe(top.tier);
     for (const t of tiers) {
       expect(groundTier(manifest, t.fromHq - 1, t.tier)).toBe(t);
       expect(groundTier(manifest, 10, t.tier)).toBe(t);

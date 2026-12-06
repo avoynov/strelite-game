@@ -1,7 +1,7 @@
 """Merge the outputs of the parallel render jobs (render-art workflow) into public/art.
 
 Each job uploads a fragment directory:
-  job.json        {"kind": "tower"|"bare"|"ground"|"proj"|"enemy"|"portrait"|"trap"|"building", "model": ..., "level": n}
+  job.json        {"kind": "tower"|"fire"|"bare"|"ground"|"proj"|"enemy"|"portrait"|"trap"|"building", "model": ..., "level": n}
   towers.json     the manifest as that job left it
   portraits.json  the portraits manifest as that job left it (portrait jobs)
   files/...       every file under public/art the job added or changed (not the two manifests)
@@ -73,6 +73,9 @@ def main(frags, dst):
         files = os.path.join(d, "files")
         if os.path.isdir(files):
             shutil.copytree(files, dst, dirs_exist_ok=True)
+        if job["kind"] == "fire":                           # a share of a gun's shot sheets, no manifest
+            print(f"[merge] {job}")
+            continue
         if job["kind"] == "portrait":
             merge_portraits(os.path.join(d, "portraits.json"), os.path.join(dst, "portraits.json"),
                             job["level"], job["model"])

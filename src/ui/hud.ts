@@ -72,7 +72,7 @@ type Step = { action: string; def?: string };
 
 const FENCE_HP = FENCE_LEVELS.map((l) => l.hp);
 
-const JOB_ERR: Record<JobError, MessageKey> = { maxLevel: 'reason.maxLevel', hqLevel: 'reason.labOverHq', running: 'reason.running', noBuilder: 'reason.noBuilder', noGold: 'reason.noMoney', occupied: 'reason.occupiedHq' };
+const JOB_ERR: Record<JobError, MessageKey> = { maxLevel: 'reason.maxLevel', hqLevel: 'reason.labOverHq', running: 'reason.running', noBuilder: 'reason.noBuilder', noGold: 'reason.noMoney', occupied: 'reason.occupiedHq', inBattle: 'reason.inBattle' };
 
 /** Icons drawn in line with the HUD's own (24×24, stroked). */
 const ICON = {
@@ -240,7 +240,7 @@ export class Hud {
       this.cb.done?.();
       return;
     }
-    const key: Partial<Record<typeof r.reason, MessageKey>> = { noMoney: 'reason.noMoney', maxLevel: 'reason.maxLevel', levelLocked: 'reason.levelLocked', blocks: 'reason.blocks', notBuildable: 'hint.notBuildable', occupied: 'reason.occupied', noBuilder: 'reason.noBuilder', busy: 'reason.busy', noArsenal: 'reason.noArsenal', wreck: 'reason.wreck', trapCap: 'reason.trapCap', armed: 'reason.armed', gunCap: 'reason.gunCap' };
+    const key: Partial<Record<typeof r.reason, MessageKey>> = { noMoney: 'reason.noMoney', maxLevel: 'reason.maxLevel', levelLocked: 'reason.levelLocked', blocks: 'reason.blocks', notBuildable: 'hint.notBuildable', occupied: 'reason.occupied', noBuilder: 'reason.noBuilder', busy: 'reason.busy', noArsenal: 'reason.noArsenal', wreck: 'reason.wreck', trapCap: 'reason.trapCap', armed: 'reason.armed', gunCap: 'reason.gunCap', inBattle: 'reason.inBattle' };
     if (r.reason === 'trapHq') {
       const armed = this.cb.getArmed();
       this.showToast(t('reason.trapHq', { n: armed && isTrapId(armed) ? TRAPS[armed].hq : 2 }));
@@ -517,6 +517,8 @@ export class Hud {
           <div class="actions">
             ${up === null
               ? `<button class="btn" disabled>${t('fence.max')}</button>`
+              : g.inBattle
+              ? `<button class="btn" disabled>${t('battle.noUpgrade')}</button>`
               : `<button class="btn primary" data-action="fenceUp" ${g.money < up ? 'disabled' : ''}>${escapeHtml(t(`fence.${f.level + 1}` as MessageKey))}<span class="cost"><span class="ico ico-gold"></span>${up}</span></button>`}
             ${this.repairHtml(f)}
             ${g.fenceRow(f.id).length > 1 ? `<button class="btn" data-action="fenceRow">${t('fence.row', { n: g.fenceRow(f.id).length })}</button>` : ''}
@@ -578,6 +580,19 @@ export class Hud {
       const tower = g.towerById(sel.id)!;
       const up = g.upgradeCost(tower);
       const rank = g.rank(tower);
+      const gate = g.levelGate(tower);
+      // The headquarters finished rising during this attack: its levels count once the attack is over.
+      const hqReady = gate?.kind === 'hq' && (this.cb.base()?.state().buildings.hq.level ?? -1) + 1 >= gate.hq;
+      const why =
+        up === null || tower.job
+          ? ''
+          : gate?.kind === 'hq'
+          ? t(hqReady ? 'why.levelAfter' : 'why.levelHq', { n: tower.level + 2, h: gate.hq, now: g.hqLevelNow() + 1 })
+          : gate
+          ? t('why.levelLab', { n: tower.level + 2 })
+          : g.inBattle
+          ? t('why.battlePrice', { x: BASE_RULES.battleUpgrade })
+          : '';
       body = `
         <div class="row">
           <div class="info">
@@ -591,14 +606,15 @@ export class Hud {
               ? `<button class="btn" disabled>${t('tower.maxLevel')}</button>`
               : tower.job
               ? `<button class="btn" disabled>${t('action.upgrade')}</button>`
-              : g.levelGate(tower)?.kind === 'hq'
-              ? `<button class="btn" disabled>${t('tower.levelHq', { n: tower.level + 2, h: (g.levelGate(tower) as { hq: number }).hq })}</button>`
-              : !g.canRaise(tower)
+              : gate?.kind === 'hq'
+              ? `<button class="btn" disabled>${t(hqReady ? 'tower.levelAfter' : 'tower.levelHq', { n: tower.level + 2, h: gate.hq })}</button>`
+              : gate
               ? `<button class="btn" data-action="lab">${t('tower.levelLocked', { n: tower.level + 2 })}</button>`
               : `<button class="btn primary" data-action="upgrade">${t('action.upgrade')}<span class="cost"><span class="ico ico-gold"></span>${up}</span></button>`}
             ${this.repairHtml(tower)}
             <button class="btn" data-action="sell">${t('action.sell')}<span class="cost">+${g.sellValue(tower)}</span></button>
           </div>
+          ${why ? `<span class="muted-note">${escapeHtml(why)}</span>` : ''}
         </div>`;
     }
     return body;
@@ -914,7 +930,8 @@ export class Hud {
       sub = `<span class="bb-job">${t('bb.building')} · ${left}</span>`;
       btns.push(this.bbBtn({ action: 'sheet', def: 'info', icon: ICON.clock, label: left, disabled: true, title: t('building.inWork', { time: left }) }));
     } else if (price && !held) {
-      const err = jobError(st, what, g.money);
+      // During an attack only guns rise.
+      const err = price.kind === 'upgrade' && g.inBattle ? 'inBattle' : jobError(st, what, g.money);
       const rebuild = price.kind === 'rebuild';
       btns.push(this.bbBtn({
         action: 'job',
