@@ -1555,7 +1555,14 @@ export class Game {
   /** A walker stands on the square, or is about to step into it. */
   private walkerOn(cx: number, cy: number, size: number): boolean {
     const onIt = (x: number, y: number) => x >= cx && x < cx + size && y >= cy && y < cy + size;
-    return this.enemies.some((e) => !e.air && (onIt(Math.floor(e.x), Math.floor(e.y)) || onIt(e.target.x, e.target.y)));
+    // The target may be some cells off (walkers aim down a straight line): check the cell just ahead.
+    const ahead = (e: Enemy) => {
+      const dx = e.target.x + 0.5 - e.x;
+      const dy = e.target.y + 0.5 - e.y;
+      const d = Math.hypot(dx, dy);
+      return d <= 1 ? onIt(e.target.x, e.target.y) : onIt(Math.floor(e.x + dx / d), Math.floor(e.y + dy / d));
+    };
+    return this.enemies.some((e) => !e.air && (onIt(Math.floor(e.x), Math.floor(e.y)) || ahead(e)));
   }
 
   /** Arc mode: after the guns changed, walk around them; a walker whose next cell is now built on steps back to its own. */
@@ -1563,13 +1570,14 @@ export class Game {
     if (this.mode === 'siege') {
       this.fields.clear();
       this.flow = this.makeFlow(this.occupied);
-      return;
-    }
-    if (this.mode !== 'arc') return;
-    this.flow = this.makeFlow(this.occupied);
+    } else if (this.mode === 'arc') {
+      this.flow = this.makeFlow(this.occupied);
+    } else return;
+    // Walkers aim for a cell some way off in a straight line; something new may stand on that line now.
     for (const e of this.enemies) {
-      if (e.air || this.flow.distanceAt(e.target.x, e.target.y) >= 0) continue;
-      e.target = { x: Math.floor(e.x), y: Math.floor(e.y) };
+      if (e.air) continue;
+      const here = { x: Math.floor(e.x), y: Math.floor(e.y) };
+      if (!this.fieldOf(e.def).clearLine(e.x, e.y, e.target.x + 0.5, e.target.y + 0.5)) e.target = here;
     }
   }
 
@@ -1780,7 +1788,8 @@ export class Game {
         if (pos.wall !== undefined) pos.wall = this.map.grid.index(next.x, next.y);
         break;
       }
-      pos.target = next;
+      // Open field: aim for the farthest cell down the field in a straight line, not the next cell.
+      pos.target = this.openField && flow.plain(next.x, next.y) ? flow.ahead(next, pos.x, pos.y) : next;
     }
     return true;
   }

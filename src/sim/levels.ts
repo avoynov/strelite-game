@@ -143,7 +143,7 @@ const DEG = Math.PI / 180;
  * by `hpStep` each level (the widening arc already makes later levels harder),
  * never under `hpMin`.
  */
-export const ARC_TUNING = { start: 15 * DEG, endFirst: 40 * DEG, growth: 1 * DEG, max: 60 * DEG, hpFirst: 1.35, hpStep: 0.05, hpMin: 0.75 };
+export const ARC_TUNING = { start: 15 * DEG, endFirst: 40 * DEG, growth: 1 * DEG, max: 60 * DEG, hpFirst: 1.3, hpStep: 0.05, hpMin: 0.75 };
 
 /** Arc mode: enemy health relative to path mode on a level. */
 export function arcHpFactor(level: number): number {
@@ -155,7 +155,7 @@ export function arcHpFactor(level: number): number {
  * be wrecked and every breach costs guns, so later levels are weaker to make
  * up for it: `hpFirst` on level 1, less by `hpStep` each level, never under `hpMin`.
  */
-export const SIEGE_TUNING = { hpFirst: 0.75, hpStep: 0.09, hpMin: 0.45 };
+export const SIEGE_TUNING = { hpFirst: 0.5, hpStep: 0.09, hpMin: 0.45 };
 
 /** Siege mode: enemy health relative to arc mode on a level. */
 export function siegeHpFactor(level: number): number {
