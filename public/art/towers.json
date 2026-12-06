@@ -8008,6 +8008,16 @@
      }
     },
     {
+     "states": {
+      "wreck": {
+       "sheet": "towers/greekfire_wreck",
+       "frame": "greekfire_L5_wreck"
+      }
+     },
+     "baseBare": {
+      "sheet": "towers/greekfire_L5_bare",
+      "frame": "greekfire_L5_base_bare"
+     },
      "level": 5,
      "sheet": "towers/greekfire_L5",
      "base": "greekfire_L5_base",
@@ -8318,16 +8328,6 @@
       "frameForAim": "DD = Math.round(aim / (2 * Math.PI / dirs)) mod dirs, two digits",
       "use": "on a shot draw the frames of direction DD instead of the aim layer (base stays); frames 1..releaseFrame-1 at fps, the round leaves at releaseFrame (muzzle point), play on to reloadFrom-1, then spread reloadFrom..frames over the reload time; after the last frame show the aim layer again",
       "loopUse": "loop: one loop is one shot; repeat it while a target is in range (rate = fps / frames shots a second at full speed)"
-     },
-     "states": {
-      "wreck": {
-       "sheet": "towers/greekfire_wreck",
-       "frame": "greekfire_L5_wreck"
-      }
-     },
-     "baseBare": {
-      "sheet": "towers/greekfire_L5_bare",
-      "frame": "greekfire_L5_base_bare"
      }
     },
     {
@@ -19916,6 +19916,27 @@
      }
     },
     {
+     "idle": {
+      "fps": 10,
+      "everyS": [
+       6.0,
+       6.0
+      ],
+      "play": "loop",
+      "clips": [
+       {
+        "id": "horo",
+        "sheet": "towers/bees_L7_idle_horo",
+        "frames": 60,
+        "names": "bees_L7_idle_horo_FF",
+        "animation": "bees_L7_idle_horo"
+       }
+      ]
+     },
+     "baseBare": {
+      "sheet": "towers/bees_L7_bare",
+      "frame": "bees_L7_base_bare"
+     },
      "level": 7,
      "sheet": "towers/bees_L7",
      "base": "bees_L7_base",
@@ -20214,28 +20235,7 @@
        6.335
       ]
      ],
-     "fire": null,
-     "idle": {
-      "fps": 10,
-      "everyS": [
-       6.0,
-       6.0
-      ],
-      "play": "loop",
-      "clips": [
-       {
-        "id": "horo",
-        "sheet": "towers/bees_L7_idle_horo",
-        "frames": 60,
-        "names": "bees_L7_idle_horo_FF",
-        "animation": "bees_L7_idle_horo"
-       }
-      ]
-     },
-     "baseBare": {
-      "sheet": "towers/bees_L7_bare",
-      "frame": "bees_L7_base_bare"
-     }
+     "fire": null
     }
    ],
    "name": {
@@ -34147,12 +34147,12 @@
     6,
     7
    ],
-   "frames": 8,
+   "frames": 16,
    "fps": 16,
    "radiusM": null,
    "animation": "bees_L<level>_round",
-   "headings": false,
-   "note": "tumbling round, no shadow: draw a dark ellipse on the ground below it"
+   "headings": true,
+   "note": "one frame per flight heading (frame = round(angle / (2pi / frames)) mod frames), no shadow: draw a dark ellipse on the ground below it"
   },
   "harpoon": {
    "sheet": "projectiles/harpoon",
