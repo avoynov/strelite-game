@@ -8,7 +8,7 @@ import { arsenalGuns, BASE_RULES, buildingHp, builders, gunJobSeconds, HQ_LEVELS
 import { formatDuration } from './lab';
 import { writeAimPrefs } from '../aimPrefs';
 import { hqBrings, roman } from '../sim/research';
-import { MAX_RANK, medalsFor, STARS, toNextRank, type Order, type OrderState } from '../sim/progress';
+import { medalsFor, STARS, type Order, type OrderState } from '../sim/progress';
 
 /** A finished mission: stars won and what they, a medal and the daily order paid. */
 export interface MissionResult {
@@ -97,6 +97,23 @@ const ICON = {
   trap: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15h18M5 15l1.5-4 1.5 4 1.5-4 1.5 4 1.5-4 1.5 4 1.5-4 1.5 4 1.5-4 1 4M6 19h12"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
 };
+
+/** Small icons for the stat bars of the upgrade steps and building sheets. */
+const STAT_ICON = {
+  damage: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.3L21 9l-5.3 4.2L17.5 21 12 16.8 6.5 21l1.8-7.8L3 9l6.8-.7z"/></svg>',
+  rate: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6M13 6l7 6-7 6"/></svg>',
+  range: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg>',
+  splash: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M5 19l2.8-2.8M16.2 7.8 19 5"/></svg>',
+  flame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c4 0 7-2.8 7-7 0-4.5-4-6.5-4-11-2.5 1.5-4 4-4 6.5C9.5 9 9 8 9 6.5 6.5 8.5 5 11.5 5 15c0 4.2 3 7 7 7z"/></svg>',
+  hp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-4.6-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.4-8 11-8 11z"/></svg>',
+  radius: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/><rect x="9" y="9" width="6" height="6"/></svg>',
+  tree: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="12" r="2"/><path d="M6 7v10M6 12h10"/></svg>',
+  slots: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/></svg>',
+  gold: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg>',
+};
+
+/** One stat bar: icon, short name, value now with the gain, and a bar filled to now (gain in green) against the best level. */
+type StatBar = { ico: string; label: string; now: number; next?: number; max: number; digits?: number };
 
 /** A sheet over the base, opened from a building's bar: its full description, or a list too long for the bar. */
 type SheetKind = 'info' | 'traps' | 'ground' | 'order';
@@ -638,35 +655,91 @@ export class Hud {
     return body;
   }
 
-  /** One row of a now → next table; the next value is marked when it is better. */
-  private cmpRow(label: string, now: number | string, next?: number | string, digits = 0): string {
-    const f = (v: number | string) => (typeof v === 'number' ? v.toFixed(digits) : v);
-    const better = typeof now === 'number' && typeof next === 'number' && next > now;
-    return `<tr><th>${escapeHtml(label)}</th><td>${f(now)}</td>${next === undefined ? '' : `<td class="st-arrow">→</td><td class="${better ? 'st-up' : ''}">${f(next)}</td>`}</tr>`;
+
+  /** Level pips: filled up to now, the next one lit, the rest dim; with "IV → V" beside them. */
+  private levelsHtml(now: number, next: number | undefined, max: number): string {
+    const pips = Array.from({ length: max }, (_, i) => `<i class="${i < now ? 'on' : i === now && next ? 'nx' : ''}"></i>`).join('');
+    const rn = (n: number) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][n] ?? String(n);
+    return `<div class="sb-lv"><span class="sb-pips">${pips}</span><b>${rn(now)}${next ? `<em>→</em>${rn(next)}` : ''}</b></div>`;
   }
 
-  /** A gun's numbers at a level, as table rows (with the next level beside them when given). */
-  private gunRows(def: TowerId, now: TowerLevel, next?: TowerLevel): string {
+  /** Stat bars: what a level brings, readable at a glance (numbers and bars, no sentences). */
+  private barsHtml(rows: StatBar[]): string {
+    const f = (v: number, d = 0) => (Math.abs(v) >= 100 ? Math.round(v).toString() : v.toFixed(d).replace(/\.0+$/, ''));
+    return `<div class="sb-list">${rows
+      .map((r) => {
+        const d = r.digits ?? 0;
+        const max = Math.max(r.max, r.now, r.next ?? 0) || 1;
+        const a = Math.max(0, Math.min(100, (r.now / max) * 100));
+        const b = r.next === undefined ? a : Math.max(a, Math.min(100, (r.next / max) * 100));
+        const gain = r.next !== undefined ? r.next - r.now : 0;
+        const gainTxt = Math.abs(gain) >= 10 ** -d / 2 ? `<em class="${gain > 0 ? 'up' : 'down'}">${gain > 0 ? '+' : '−'}${f(Math.abs(gain), d)}</em>` : '';
+        return `<div class="sb"><span class="sb-ico">${r.ico}</span><span class="sb-l">${escapeHtml(r.label)}</span><b class="sb-v">${f(r.now, d)}${gainTxt}</b><i class="sb-bar" style="--a:${a.toFixed(1)}%;--b:${b.toFixed(1)}%"></i></div>`;
+      })
+      .join('')}</div>`;
+  }
+
+  /** A gun's stat bars from one level to the next (bars measured against its best level). */
+  private gunBars(tower: Tower, next?: TowerLevel): StatBar[] {
+    const g = this.game;
+    const def = tower.def;
     const d = TOWERS[def];
+    const now = g.levelOf(tower);
+    const all = d.levels.map((_, i) => g.levelStats(def, i));
+    const top = (k: (l: TowerLevel) => number) => Math.max(...all.map(k), k(now), next ? k(next) : 0);
     const rate = (l: TowerLevel) => 1 / l.fireInterval;
-    const rows: string[] = [];
+    const bars: StatBar[] = [];
+    const dmgD = now.damage % 1 || (next && next.damage % 1) ? 1 : 0;
     if (d.projectile !== 'beam') {
-      rows.push(this.cmpRow(t('stat.damage'), now.damage, next?.damage, now.damage % 1 ? 1 : 0));
-      rows.push(this.cmpRow(t('stat.rate'), rate(now), next && rate(next), 2));
-      rows.push(this.cmpRow(t('stat.dps'), now.damage * rate(now), next && next.damage * rate(next), 1));
-    } else rows.push(this.cmpRow(t('stat.flame'), now.damage, next?.damage));
-    rows.push(this.cmpRow(t('stat.range'), now.range, next?.range, now.range % 1 ? 1 : 0));
-    if (now.splash || next?.splash) rows.push(this.cmpRow(t('stat.splash'), now.splash ?? 0, next?.splash, 1));
-    return rows.join('');
+      bars.push({ ico: STAT_ICON.damage, label: t('stat.damage'), now: now.damage, next: next?.damage, max: top((l) => l.damage), digits: dmgD });
+      bars.push({ ico: STAT_ICON.rate, label: t('stat.rate'), now: rate(now), next: next && rate(next), max: top(rate), digits: 2 });
+    } else bars.push({ ico: STAT_ICON.flame, label: t('stat.flame'), now: now.damage, next: next?.damage, max: top((l) => l.damage), digits: dmgD });
+    bars.push({ ico: STAT_ICON.range, label: t('stat.range'), now: now.range, next: next?.range, max: top((l) => l.range), digits: now.range % 1 ? 1 : 0 });
+    if (now.splash || next?.splash) bars.push({ ico: STAT_ICON.splash, label: t('stat.splash'), now: now.splash ?? 0, next: next?.splash, max: top((l) => l.splash ?? 0), digits: 1 });
+    return bars;
   }
 
-  /** What a gun has done so far (and, in the base, its veteran rank). */
-  private recordHtml(tower: Tower): string {
-    const s = tower.stats;
-    const total = s.dealt + s.wasted;
-    const pct = total > 0 ? Math.round((s.wasted / total) * 100) : 0;
-    return `<p class="sh-note">${escapeHtml(t('step.record', { d: Math.round(s.dealt), w: Math.round(s.wasted), p: pct, k: s.kills }))}</p>${this.vetHtml(tower)}`;
+  /** A building's numbers at a level as stat bars (health first), with the next level's gain when given. */
+  private buildingBars(what: BuildingKind, level: number, next?: number): StatBar[] {
+    const top = maxBuildingLevel(what);
+    const bar = (ico: string, label: string, v: (l: number) => number): StatBar => ({ ico, label, now: v(level), next: next === undefined ? undefined : v(next), max: v(top) });
+    const bars = [bar(STAT_ICON.hp, t('stat.hp'), (l) => buildingHp(what, l))];
+    switch (what) {
+      case 'hq':
+        bars.push(bar(STAT_ICON.radius, t('sb.radius'), (l) => HQ_LEVELS[l]!.radius));
+        bars.push(bar(STAT_ICON.tree, t('sb.tree'), (l) => l + 1));
+        if (HQ_LEVELS.some((l) => l.traps)) bars.push(bar(ICON.trap, t('sb.traps'), (l) => HQ_LEVELS[l]!.traps ?? 0));
+        break;
+      case 'lab':
+        bars.push(bar(STAT_ICON.tree, t('sb.tree'), (l) => l + 1));
+        bars.push(bar(STAT_ICON.slots, t('sb.slots'), (l) => LAB_LEVELS[l]!.slots));
+        bars.push(bar(ICON.hammer, t('sb.builders'), (l) => LAB_LEVELS[l]!.builders));
+        break;
+      case 'treasury':
+        bars.push(bar(STAT_ICON.gold, t('sb.protect'), (l) => TREASURY_LEVELS[l]!.protect));
+        break;
+      case 'arsenal':
+        bars.push(bar(ICON.cannon, t('sb.guns'), (l) => arsenalGuns(l)));
+        break;
+      case 'muster':
+        break;
+    }
+    return bars;
   }
+
+  /** What a new HQ level opens, as small chips (gun and its new top level). */
+  private opensHtml(hqLevel: number): string {
+    const opens = hqBrings(hqLevel);
+    if (!opens.length) return '';
+    return `<div class="sb-opens"><span>${escapeHtml(t('sb.opens'))}</span>${opens.map((o) => `<b>${escapeHtml(t(`tower.${o.gun}` as MessageKey))} ${roman(o.levels)}</b>`).join('')}</div>`;
+  }
+
+  /** Cost, time and free builders in one glanceable line. */
+  private priceHtml(cost: number | null, seconds?: number, builders?: number): string {
+    return `<div class="sh-price">${cost === null ? '' : cost ? `<span><span class="ico ico-gold"></span>${cost}</span>` : `<span>${t('bb.free')}</span>`}${seconds !== undefined ? `<span>${ICON.clock}${formatDuration(seconds)}</span>` : ''}${builders !== undefined ? `<span class="${builders > 0 ? '' : 'st-bad'}" title="${escapeHtml(t('step.builders', { n: Math.max(0, builders) }))}">${ICON.hammer}${Math.max(0, builders)}</span>` : ''}</div>`;
+  }
+
+
 
   /**
    * The step before a weighty choice: what it costs, what it brings and what
@@ -686,11 +759,11 @@ export class Hud {
     let goOk = true;
     const warn: string[] = [];
     const price = (cost: number) => `<span class="cost"><span class="ico ico-gold"></span>${cost}</span>`;
-    const builderLine = () => {
-      if (!base) return '';
+    const freeBuilders = () => {
+      if (!base) return undefined;
       const free = g.freeBuilders();
       if (free <= 0) warn.push(t('reason.noBuilder'));
-      return `<p class="sh-note">${escapeHtml(t('step.builders', { n: Math.max(0, free) }))}</p>`;
+      return free;
     };
 
     switch (st.action) {
@@ -705,16 +778,15 @@ export class Hud {
         const next = { ...raw, damage: Math.round(raw.damage * (now.damage / plain.damage) * 10) / 10 };
         const hpNext = tower.maxHp + gunHp(tower.size, tower.level + 1) - gunHp(tower.size, tower.level);
         kicker = t('step.upgrade');
-        title = `${t(`tower.${tower.def}`)} · ${t('tower.level', { n: tower.level + 2 })}`;
-        const time = base ? formatDuration(gunJobSeconds(tower.def, tower.level + 1) / (base.speed ?? 1)) : '';
-        body = `<table class="st-cmp"><thead><tr><th></th><th>${t('info.now')}</th><th></th><th>${t('info.next', { n: tower.level + 2 })}</th></tr></thead><tbody>
-            ${this.gunRows(tower.def, now, next)}
-            ${g.mode === 'siege' ? this.cmpRow(t('stat.hp'), tower.maxHp, hpNext) : ''}
-          </tbody></table>
-          <div class="sh-price"><span><span class="ico ico-gold"></span>${cost}</span>${base ? `<span>${ICON.clock}${time}</span>` : ''}</div>
-          <p class="sh-note">${escapeHtml(base ? t('step.upgradeBase') : t('step.upgradeNow'))}</p>
-          ${builderLine()}
-          ${this.recordHtml(tower)}`;
+        title = t(`tower.${tower.def}`);
+        const bars = this.gunBars(tower, next);
+        if (g.mode === 'siege') {
+          const last = TOWERS[tower.def].levels.length - 1;
+          bars.push({ ico: STAT_ICON.hp, label: t('stat.hp'), now: tower.maxHp, next: hpNext, max: tower.maxHp + gunHp(tower.size, last) - gunHp(tower.size, tower.level) });
+        }
+        body = `${this.levelsHtml(tower.level + 1, tower.level + 2, TOWERS[tower.def].levels.length)}
+          ${this.barsHtml(bars)}
+          ${this.priceHtml(null, base ? gunJobSeconds(tower.def, tower.level + 1) / (base.speed ?? 1) : undefined, freeBuilders())}`;
         if (g.money < cost) warn.push(t('reason.noMoney'));
         goOk = g.money >= cost && g.freeBuilders() > 0 && !tower.job;
         go = `${t('action.upgrade')}${price(cost)}`;
@@ -726,11 +798,8 @@ export class Hud {
         const rank = g.rank(tower);
         kicker = t('step.sell');
         title = `${t(`tower.${tower.def}`)} · ${t('tower.level', { n: tower.level + 1 })}`;
-        body = `<table class="st-cmp"><tbody>${this.gunRows(tower.def, g.levelOf(tower))}</tbody></table>
-          <div class="sh-price"><span>+${value} <span class="ico ico-gold"></span></span><span class="muted">${escapeHtml(t('step.sellOf', { n: Math.round(tower.stats.invested) }))}</span></div>
-          ${this.recordHtml(tower)}
-          ${rank ? `<p class="sh-warn">${escapeHtml(t('step.sellVet', { rank: rankName(rank), k: tower.vet ?? 0 }))}</p>` : ''}
-          ${base && !isWreck(tower) ? `<p class="sh-note">${escapeHtml(t('step.sellBase'))}</p>` : ''}`;
+        body = `<div class="sh-price sh-big"><span>+${value} <span class="ico ico-gold"></span></span><span class="muted">${escapeHtml(t('step.sellOf', { n: Math.round(tower.stats.invested) }))}</span></div>
+          ${rank ? `<p class="sh-warn">${escapeHtml(t('step.sellVet', { rank: rankName(rank), k: tower.vet ?? 0 }))}</p>` : ''}`;
         go = `${t('action.sell')}<span class="cost">+${value}</span>`;
         break;
       }
@@ -739,10 +808,7 @@ export class Hud {
         const cost = g.rebuildCost(tower);
         kicker = t('step.rebuild');
         title = `${t(`tower.${tower.def}`)} · ${t('tower.level', { n: tower.level + 1 })}`;
-        body = `<div class="sh-price"><span><span class="ico ico-gold"></span>${cost}</span>${base ? `<span>${ICON.clock}${formatDuration(gunJobSeconds(tower.def, tower.level) / (base.speed ?? 1))}</span>` : ''}</div>
-          <p class="sh-note">${escapeHtml(t('step.rebuildNote'))}</p>
-          ${builderLine()}
-          ${this.recordHtml(tower)}`;
+        body = this.priceHtml(null, base ? gunJobSeconds(tower.def, tower.level) / (base.speed ?? 1) : undefined, freeBuilders());
         if (g.money < cost) warn.push(t('reason.noMoney'));
         goOk = g.money >= cost && g.freeBuilders() > 0;
         go = `${t('building.rebuildIt')}${price(cost)}`;
@@ -757,23 +823,13 @@ export class Hud {
         const level = bs.buildings[what].level;
         const err = jobError(bs, what, g.money);
         kicker = p.kind === 'rebuild' ? t('step.rebuild') : t('step.upgrade');
-        title = `${t(`building.${what}`)} · ${t('tower.level', { n: p.kind === 'rebuild' ? level + 1 : level + 2 })}`;
-        let lines: string[];
-        if (p.kind === 'upgrade') {
-          const now = this.effectLines(what, level);
-          const was = new Set(now);
-          lines = [t('info.hp', { a: buildingHp(what, level), b: buildingHp(what, level + 1) })];
-          if (what === 'muster') lines.push(t('info.musterNext'));
-          else for (const l of this.effectLines(what, level + 1)) if (!was.has(l)) lines.push(l);
-          if (what === 'hq') {
-            const opens = hqBrings(level + 2);
-            if (opens.length) lines.push(t('building.hqOpens', { n: level + 2, list: opens.map((o) => `${t(`tower.${o.gun}` as MessageKey)} ${roman(o.levels)}`).join(', ') }));
-          }
-        } else lines = [t(`ruin.${what}`)];
-        body = `<section class="sh-next"><ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
-            <div class="sh-price">${p.cost ? `<span><span class="ico ico-gold"></span>${p.cost}</span>` : `<span>${t('bb.free')}</span>`}<span>${ICON.clock}${formatDuration(p.seconds / base.speed)}</span></div>
-          </section>
-          ${builderLine()}`;
+        title = t(`building.${what}`);
+        const top = maxBuildingLevel(what) + 1;
+        const what2 =
+          p.kind === 'upgrade'
+            ? `${this.levelsHtml(level + 1, level + 2, top)}${this.barsHtml(this.buildingBars(what, level, level + 1))}${what === 'hq' ? this.opensHtml(level + 2) : ''}`
+            : `${this.levelsHtml(level + 1, undefined, top)}<p class="sh-note">${escapeHtml(t(`ruin.${what}`))}</p>`;
+        body = `${what2}${this.priceHtml(p.cost, p.seconds / base.speed, freeBuilders())}`;
         if (err && err !== 'noBuilder') warn.push(t(JOB_ERR[err]));
         goOk = !err;
         go = `${p.kind === 'rebuild' ? t('building.rebuildIt') : t('action.upgrade')}${p.cost ? price(p.cost) : ''}`;
@@ -822,9 +878,7 @@ export class Hud {
           const ups = row.filter((f) => f.level === level && g.fenceUpgradeCost(f) !== null);
           if (!ups.length) break;
           const cost = ups.reduce((a, f) => a + (g.fenceUpgradeCost(f) ?? 0), 0);
-          body = `<table class="st-cmp"><tbody>${this.cmpRow(t('stat.hp'), FENCE_HP[level] ?? 0, FENCE_HP[level + 1])}</tbody></table>
-            <p class="sh-note">${escapeHtml(t('step.rowUp', { n: ups.length, name: t(`fence.${level + 1}` as MessageKey) }))}</p>
-            <div class="sh-price"><span><span class="ico ico-gold"></span>${cost}</span></div>`;
+          body = `${this.barsHtml([{ ico: STAT_ICON.hp, label: `${t('stat.hp')} ×${ups.length}`, now: FENCE_HP[level] ?? 0, next: FENCE_HP[level + 1], max: Math.max(...FENCE_HP) }])}`;
           if (g.money < cost) warn.push(t('reason.noMoney'));
           goOk = g.money >= cost;
           go = `${t('action.upgrade')}${price(cost)}`;
@@ -849,19 +903,6 @@ export class Hud {
     </div>`;
   }
 
-  /** Base mode: the gun's veteran rank, all-time kills and the next rank. */
-  private vetHtml(tower: Tower): string {
-    if (!this.cb.base()) return '';
-    const kills = tower.vet ?? 0;
-    const rank = this.game.rank(tower);
-    const next = toNextRank(kills);
-    return `<div class="stats vet">
-      ${rank ? `<svg class="chevrons" viewBox="0 0 12 ${4 + 4 * rank}" aria-hidden="true">${Array.from({ length: rank }, (_, i) => `<path d="M1 ${1 + 4 * i}l5 3 5-3"/>`).join('')}</svg>` : ''}
-      <span><b>${rankName(rank)}</b></span>
-      <span>${t('vet.kills', { n: kills })}</span>
-      ${next === null || rank >= MAX_RANK ? '' : `<span>${t('vet.next', { n: next, rank: rankName(rank + 1) })}</span>`}
-    </div>`;
-  }
 
   /** The muster's daily order: sealed until opened, then what it asks and what it pays. */
   private orderHtml(): string {
@@ -1002,25 +1043,6 @@ export class Hud {
       <div class="bb-row">${btns.join('')}</div>`;
   }
 
-  /** What a building does at a level (0-based), one line each. */
-  private effectLines(what: BuildingKind, level: number): string[] {
-    switch (what) {
-      case 'hq': {
-        const l = HQ_LEVELS[level]!;
-        return [t('info.hqRadius', { r: l.radius }), t('info.hqTree', { n: level + 1 }), ...(l.traps ? [t('info.hqTraps', { n: l.traps })] : [])];
-      }
-      case 'lab': {
-        const l = LAB_LEVELS[level]!;
-        return [t('info.labTree', { n: level + 1 }), t('info.labSlots', { n: l.slots }), t('info.labBuilders', { n: l.builders })];
-      }
-      case 'treasury':
-        return [t('info.treasury', { n: TREASURY_LEVELS[level]!.protect })];
-      case 'muster':
-        return [t('building.musterFx')];
-      case 'arsenal':
-        return [t('building.arsenalFx'), t('info.arsenalGuns', { n: arsenalGuns(level) })];
-    }
-  }
 
   /** The sheet over the base: a building's full description, or one of its longer lists. Closes when the building is let go. */
   private sheetHtml(): string {
@@ -1040,30 +1062,19 @@ export class Hud {
     let kicker = t('info.level', { n: level + 1, max: maxBuildingLevel(what) + 1 });
 
     if (kind === 'info') {
-      const now = this.effectLines(what, level);
       const hpPct = b.maxHp > 0 ? Math.max(0, Math.min(100, (b.hp / b.maxHp) * 100)) : 0;
       const hp = ruined
         ? `<p class="sh-warn">${escapeHtml(st.occupied && what === 'hq' ? t('base.occupiedFx', { n: st.occupied.length }) : t(`ruin.${what}`))}</p>`
-        : `<div class="sh-hp"><span>${t('stat.hp')}</span><b>${Math.ceil(b.hp)} / ${b.maxHp}</b><i style="--p:${hpPct.toFixed(1)}%"></i></div>`;
+        : `<div class="sh-hp"><span>${t('stat.hp')}</span><b>${Math.ceil(b.hp)} / ${b.maxHp}</b><i style="--hp:${hpPct.toFixed(1)}%"></i></div>`;
       let next = '';
       const price = jobPrice(st, what);
-      if (price?.kind === 'upgrade') {
-        const nl = level + 1;
-        const lines = [t('info.hp', { a: buildingHp(what, level), b: buildingHp(what, nl) })];
-        const was = new Set(now);
-        if (what === 'muster') lines.push(t('info.musterNext'));
-        else for (const l of this.effectLines(what, nl)) if (!was.has(l)) lines.push(l);
-        if (what === 'hq') {
-          const opens = hqBrings(nl + 1);
-          if (opens.length) lines.push(t('building.hqOpens', { n: nl + 1, list: opens.map((o) => `${t(`tower.${o.gun}` as MessageKey)} ${roman(o.levels)}`).join(', ') }));
-        }
+      const up = price?.kind === 'upgrade';
+      const nl = level + 1;
+      if (up) {
         const err = jobError(st, what, g.money);
-        next = `<section class="sh-next">
-          <h4>${t('info.next', { n: nl + 1 })}</h4>
-          <ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
-          <div class="sh-price"><span><span class="ico ico-gold"></span>${price.cost}</span><span>${ICON.clock}${formatDuration(price.seconds / base.speed)}</span></div>
-          ${err === 'hqLevel' ? `<p class="sh-warn">${escapeHtml(t('info.needHq', { n: nl + 1 }))}</p>` : ''}
-        </section>`;
+        next = `${what === 'hq' ? this.opensHtml(nl + 1) : ''}
+          ${this.priceHtml(price.cost, price.seconds / base.speed)}
+          ${err === 'hqLevel' ? `<p class="sh-warn">${escapeHtml(t('info.needHq', { n: nl + 1 }))}</p>` : ''}`;
       } else if (!ruined && level >= maxBuildingLevel(what)) {
         next = `<p class="sh-note">${t('building.max')}</p>`;
       }
@@ -1075,7 +1086,9 @@ export class Hud {
       }
       if (what === 'arsenal') extra = `<p class="sh-note">${escapeHtml(t('info.gunCount', { n: g.towers.length, cap: g.gunLimit ?? 0 }))}${g.trapLimit > 0 ? ` · ${escapeHtml(t('info.traps', { n: g.traps.length, cap: g.trapLimit }))}` : ''}</p>`;
       body = `${hp}
-        <section class="sh-now"><h4>${t('info.now')}</h4><ul>${now.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${extra}</section>
+        ${up ? this.levelsHtml(level + 1, nl + 1, maxBuildingLevel(what) + 1) : ''}
+        ${this.barsHtml(this.buildingBars(what, level, up ? nl : undefined).slice(1))}
+        ${extra}
         ${next}`;
     } else if (kind === 'order') {
       kicker = t('bb.order');
