@@ -100,7 +100,8 @@ const ICON = {
 
 /** Small icons for the stat bars of the upgrade steps and building sheets. */
 const STAT_ICON = {
-  damage: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.3L21 9l-5.3 4.2L17.5 21 12 16.8 6.5 21l1.8-7.8L3 9l6.8-.7z"/></svg>',
+  damage: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c2.8 2.6 4 5.6 4 8.5v8.5H8V11c0-2.9 1.2-5.9 4-8.5z"/><path d="M8 15.5h8M10 19.5v2M14 19.5v2"/></svg>',
+  dps: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18a8.5 8.5 0 1 1 17 0"/><path d="M12 18l4.5-6.5"/><circle cx="12" cy="18" r="1.4"/><path d="M6.5 12.5l1.2.8M12 8v1.5M17.5 12.5l-1.2.8"/></svg>',
   rate: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6M13 6l7 6-7 6"/></svg>',
   range: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg>',
   splash: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2 19 19M5 19l2.8-2.8M16.2 7.8 19 5"/></svg>',
@@ -748,7 +749,7 @@ export class Hud {
 
   /** Name with the level as a small roman pill. */
   private nameLv(name: string, level: number, extra = ''): string {
-    return `<div class="title">${escapeHtml(name)} <span class="lvp">${romanN(level)}</span>${extra}</div>`;
+    return `<div class="title">${escapeHtml(name)} <span class="lvp" title="${escapeHtml(t('tower.level', { n: level }))}">${romanN(level)}</span>${extra}</div>`;
   }
 
   /** Cost, time and free builders in one glanceable line. */
@@ -803,7 +804,8 @@ export class Hud {
         }
         body = `${this.levelsHtml(tower.level + 1, tower.level + 2, TOWERS[tower.def].levels.length)}
           ${this.barsHtml(bars)}
-          ${this.priceHtml(null, base ? gunJobSeconds(tower.def, tower.level + 1) / (base.speed ?? 1) : undefined, freeBuilders())}`;
+          ${this.priceHtml(null, base ? gunJobSeconds(tower.def, tower.level + 1) / (base.speed ?? 1) : undefined, freeBuilders())}
+          ${g.inBattle ? `<div class="stats ichips"><span class="ichip" title="${escapeHtml(t('why.battlePrice', { x: BASE_RULES.battleUpgrade }))}"><span class="ico ico-gold"></span><b>×${BASE_RULES.battleUpgrade}</b></span></div>` : ''}`;
         if (g.money < cost) warn.push(t('reason.noMoney'));
         goOk = g.money >= cost && g.freeBuilders() > 0 && !tower.job;
         go = `${t('action.upgrade')}${price(cost)}`;
@@ -1154,7 +1156,9 @@ export class Hud {
     const chip = (ico: string, label: string, v: string | number) => `<span class="ichip" title="${escapeHtml(label)}">${ico}<b>${v}</b></span>`;
     const fire = def.projectile === 'beam'
       ? chip(STAT_ICON.flame, t('stat.flame'), `${Math.round((def.rampFrom ?? lvl.damage) * (lvl.damage / def.levels[0].damage))}–${lvl.damage}`)
-      : chip(STAT_ICON.damage, t('stat.damage'), lvl.damage) + chip(STAT_ICON.rate, t('stat.rate'), rate.toFixed(rate < 1 ? 2 : 1));
+      : chip(STAT_ICON.damage, t('stat.damage'), lvl.damage) +
+        chip(STAT_ICON.rate, t('stat.rate'), rate.toFixed(rate < 1 ? 2 : 1)) +
+        chip(STAT_ICON.dps, t('stat.dpsLong'), `${(lvl.damage * (lvl.darts ?? 1) * rate).toFixed(1)}/${t('unit.sec.short')}`);
     return `<div class="stats ichips">${fire}${chip(STAT_ICON.range, t('stat.range'), lvl.range)}${lvl.splash ? chip(STAT_ICON.splash, t('stat.splash'), lvl.splash) : ''}</div>`;
   }
 
