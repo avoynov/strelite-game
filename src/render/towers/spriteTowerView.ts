@@ -207,6 +207,15 @@ export class SpriteTowerView implements TowerView {
   private idleClip = -1;
   private idleNext = -1;
   private idleAge = 0;
+  /** Steel bees: the patches over sockets whose bee has flown (see TowerGoneArt). */
+  private readonly sockets = new Container();
+  private readonly socketSprites = new Map<number, Sprite>();
+  /** Per socket: seconds since its bee flew, or -1 while a bee sits in it. */
+  private socketAge: number[] = [];
+  private nextSocket = 0;
+  private lastSocket = -1;
+  private emptySockets = 0;
+  private reloadS = 0;
   private lv: TowerArtLevel;
   private level: number;
   private frame = 0;
@@ -234,7 +243,7 @@ export class SpriteTowerView implements TowerView {
     this.blend.visible = false;
     this.flash.visible = false;
     this.idle.visible = false;
-    this.node.addChild(this.base, this.gun, this.blend, this.idle, this.flash);
+    this.node.addChild(this.base, this.gun, this.blend, this.sockets, this.idle, this.flash);
     this.node.scale.set(spriteScale(TILE_W, metresPerTile, art.manifest.pxPerMetre['@1x']));
     this.level = spec.level;
     this.lv = art.level(spec.tower, spec.level)!;
@@ -261,10 +270,15 @@ export class SpriteTowerView implements TowerView {
     this.level = level;
     this.lv = this.art.level(this.spec.tower, level)!;
     this.stopIdle();
+    this.refill();
     this.refresh();
   }
 
   fire(reload: number): number {
+    if (this.lv.gone) {
+      this.launchBee(reload);
+      return 0;
+    }
     const fire = this.lv.fire;
     if (fire) {
       // The rendered shot carries its own kick. Its sheet may still be on the
@@ -313,6 +327,7 @@ export class SpriteTowerView implements TowerView {
   }
 
   update(dt: number): void {
+    this.stepBees(dt);
     this.stepIdle(dt);
     if (this.fireAge !== Infinity) {
       this.fireAge += dt;
@@ -337,6 +352,92 @@ export class SpriteTowerView implements TowerView {
     }
   }
 
+  /**
+   * Steel bees: the next bee leaves its socket, which shows empty until, its
+   * own reload nearly done, a new bee rises in it (each socket on its own,
+   * as the game reloads each bee on its own).
+   */
+  private launchBee(reload: number): void {
+    const gone = this.lv.gone!;
+    void this.art.requestSheet(gone.sheet);
+    const n = gone.count;
+    if (this.socketAge.length !== n) this.refill();
+    let i = -1;
+    for (let k = 0; k < n; k++) {
+      const j = (this.nextSocket + k) % n;
+      if (this.socketAge[j]! < 0) {
+        i = j;
+        break;
+      }
+    }
+    if (i < 0) {
+      // The game has a bee ready the picture has not shown rising yet: the oldest socket fills at once.
+      i = this.socketAge.indexOf(Math.max(...this.socketAge));
+      this.emptySockets--;
+    }
+    this.socketAge[i] = 0;
+    this.emptySockets++;
+    this.nextSocket = (i + 1) % n;
+    this.lastSocket = i;
+    this.reloadS = reload;
+    this.setPatch(this.socketSprite(i), gone.names.replace('FF', String(i).padStart(2, '0')));
+    this.stopIdle();
+  }
+
+  private socketSprite(i: number): Sprite {
+    let sprite = this.socketSprites.get(i);
+    if (!sprite) {
+      sprite = new Sprite();
+      this.sockets.addChild(sprite);
+      this.socketSprites.set(i, sprite);
+    }
+    return sprite;
+  }
+
+  private setPatch(sprite: Sprite, frame: string): void {
+    const tex = this.art.sheetTexture(this.lv.gone!.sheet, frame);
+    sprite.visible = !!tex;
+    if (!tex) return;
+    sprite.texture = tex;
+    sprite.anchor.set(tex.defaultAnchor?.x ?? 0.5, tex.defaultAnchor?.y ?? 0.5);
+  }
+
+  /** Every socket full (a new level). */
+  private refill(): void {
+    this.socketAge = new Array<number>(this.lv.gone?.count ?? 0).fill(-1);
+    this.emptySockets = 0;
+    this.nextSocket = 0;
+    this.lastSocket = -1;
+    for (const sp of this.socketSprites.values()) sp.visible = false;
+  }
+
+  private stepBees(dt: number): void {
+    const gone = this.lv.gone;
+    if (!gone || !this.emptySockets) return;
+    const riseAt = this.reloadS - gone.riseBeforeS;
+    for (let i = 0; i < this.socketAge.length; i++) {
+      if (this.socketAge[i]! < 0) continue;
+      const age = (this.socketAge[i]! += dt);
+      const k = Math.floor((age - riseAt) * gone.rise.fps);
+      if (k < 0) continue;
+      const sprite = this.socketSprite(i);
+      if (k >= gone.rise.frames) {
+        sprite.visible = false;
+        this.socketAge[i] = -1;
+        this.emptySockets--;
+        continue;
+      }
+      this.setPatch(sprite, gone.rise.names.replace('FF', String(i).padStart(2, '0')).replace('KK', String(k).padStart(2, '0')));
+    }
+  }
+
+  /** Where the bee that just left sat (steel bees), else the muzzle. */
+  shotFrom(): { gx: number; gy: number; heightM: number } {
+    const s = this.lastSocket >= 0 ? this.lv.gone?.socketsM[this.lastSocket] : undefined;
+    if (!s) return this.muzzle();
+    return { gx: this.gx + s[0] / this.metresPerTile, gy: this.gy + s[1] / this.metresPerTile, heightM: s[2] };
+  }
+
   private stopIdle(): void {
     this.idleClip = -1;
     this.idleNext = -1;
@@ -350,7 +451,9 @@ export class SpriteTowerView implements TowerView {
    */
   private stepIdle(dt: number): void {
     const idle = this.lv.idle;
-    if (!idle?.clips.length || this.wreck) {
+    // While sockets stand empty the bees' own idle clips would show them full: hold those back.
+    const held = this.emptySockets > 0 && idle?.play !== 'loop';
+    if (!idle?.clips.length || this.wreck || held) {
       if (this.idle.visible) this.idle.visible = false;
       return;
     }
