@@ -1249,3 +1249,43 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
 .sh-price .st-bad { color: #ff8a6a; }
 .sh-price.sh-big { font-size: 24px; }
 .sh-body > .sb-list + .sh-price, .sh-body > .sb-opens + .sh-price { margin-top: 14px; }
+
+/* Glanceable chips and mini bars (floating menus, panels, sheets). */
+.ichips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ichip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px 3px 5px; background: rgba(255, 255, 255, 0.06); font-size: 13px; color: var(--muted); }
+.ichip b { color: var(--text); font-variant-numeric: tabular-nums; }
+.ichip svg { width: 15px; height: 15px; fill: none; stroke: var(--brass-hi, #ffd27a); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ichip .ico { width: 14px; height: 14px; }
+.st-chips { justify-content: center; margin: 4px 0 10px; }
+.st-chips .ichip { font-size: 16px; padding: 6px 10px; }
+.hpm { display: flex; align-items: center; gap: 6px; margin: 3px 0 2px; }
+.hpm svg { width: 13px; height: 13px; flex: none; fill: none; stroke: #8fe07c; stroke-width: 2; }
+.hpm i { flex: 1; min-width: 70px; height: 6px; background: linear-gradient(90deg, #7bd36a var(--hp), rgba(255, 255, 255, 0.1) var(--hp)); clip-path: polygon(2px 0, 100% 0, calc(100% - 2px) 100%, 0 100%); }
+.hpm.mid i { background: linear-gradient(90deg, #e3b343 var(--hp), rgba(255, 255, 255, 0.1) var(--hp)); }
+.hpm.mid svg { stroke: #e3b343; }
+.hpm.low i { background: linear-gradient(90deg, #e0563c var(--hp), rgba(255, 255, 255, 0.1) var(--hp)); }
+.hpm.low svg { stroke: #e0563c; }
+.hpm b { font: 600 12px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; min-width: 2.4em; text-align: right; }
+.lvp { display: inline-block; vertical-align: 2px; margin-left: 4px; padding: 2px 6px; font: 600 11px/1 var(--display); letter-spacing: 0.06em; color: #1b140a; background: var(--brass, #d39a3f); }
+.lvp.rank { background: transparent; color: var(--gold, #f3c46a); padding: 2px 0; letter-spacing: -0.1em; font-size: 14px; }
+.lvp.bad { background: #7a2a1e; color: #ffd9cf; }
+.stats.job span { display: inline-flex; align-items: center; gap: 5px; }
+.stats.job svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+.xtag { margin-left: 6px; padding: 2px 5px; font: 600 11px/1 var(--display); background: rgba(0, 0, 0, 0.25); color: #3b2508; }
+.lossbar { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.lossbar svg { width: 16px; height: 16px; flex: none; fill: none; stroke: #e0563c; stroke-width: 2; }
+.lossbar i { flex: 1; height: 8px; background: linear-gradient(90deg, #e0563c var(--hp), rgba(255, 255, 255, 0.1) var(--hp)); box-shadow: inset -2px 0 0 #ffd27a; }
+.lossbar b { font: 600 14px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
+.lossbar small { color: var(--muted); font-size: 11px; }
+.lv-mode { grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
+.lv-mode-ico { width: 30px; height: 22px; fill: none; stroke: var(--brass-hi, #ffd27a); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lv-waves { display: inline-flex; align-items: center; gap: 3px; }
+.lv-waves svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.lt-slots { display: flex; gap: 6px; }
+.lt-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 5px; background: rgba(255, 255, 255, 0.06); font: 600 12px/1 var(--display); color: var(--text); }
+.lt-chip svg { width: 14px; height: 14px; fill: none; stroke: var(--brass-hi, #ffd27a); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.lt-sheet-set { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lt-sheet-set .lt-pips { display: inline-flex; gap: 3px; }
+.lt-sheet-set b { color: var(--text); font-variant-numeric: tabular-nums; }
+.lt-medal-ico { margin-left: 4px; }
+.sb-v small { color: var(--muted); font-size: 12px; }

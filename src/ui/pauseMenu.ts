@@ -127,7 +127,6 @@ export class PauseMenu {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
             ${t('install.button')}
           </button>
-          <p class="pm-note">${t('install.why')}</p>
           ${way === 'ios' && this.iosHelp
             ? `<ol class="pm-ios">
                 <li>${t('install.ios1', { icon: SHARE_ICON })}</li>
@@ -160,9 +159,8 @@ export class PauseMenu {
         <section class="pm-group">
           <h2>${t('pause.quality')}</h2>
           <div class="pm-seg" role="radiogroup">
-            ${QUALITIES.map((v) => `<button class="${q === v ? 'on' : ''}" role="radio" aria-checked="${q === v}" data-pm="quality:${v}">${t(`quality.${v}`)}</button>`).join('')}
+            ${QUALITIES.map((v) => `<button class="${q === v ? 'on' : ''}" role="radio" aria-checked="${q === v}" data-pm="quality:${v}" title="${t(`quality.${v}.hint`)}">${t(`quality.${v}`)}</button>`).join('')}
           </div>
-          <p class="pm-note">${t(`quality.${q}.hint`)}</p>
         </section>
         <section class="pm-group">
           <h2>${t('pause.language')}</h2>

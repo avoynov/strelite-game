@@ -179,8 +179,7 @@ export class Arsenal {
       </div>
       <footer class="ars-foot">
         <div class="ars-vets base-only" aria-live="polite"></div>
-        ${many ? `<div class="ars-dots" role="tablist">${TOWER_IDS.map((id, i) => `<button class="ars-dot" role="tab" data-ars="goto" data-i="${i}" aria-label="${t(`tower.${id}`)}"></button>`).join('')}</div>
-        <p class="ars-hint">${t('arsenal.swipe')}</p>` : ''}
+        ${many ? `<div class="ars-dots" role="tablist">${TOWER_IDS.map((id, i) => `<button class="ars-dot" role="tab" data-ars="goto" data-i="${i}" aria-label="${t(`tower.${id}`)}"></button>`).join('')}</div>` : ''}
         <button class="btn go ars-start" data-ars="start"><span class="not-base">${t('arsenal.start')}</span><span class="base-only">${t('arsenal.pick')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
       </footer>`;
   }
@@ -266,8 +265,7 @@ export class Arsenal {
   private targetHtml(def: ArsenalDef): string {
     if (!def.targeting) return '';
     const text = tMaybe(`target.${def.targeting}`, { n: def.maxArmor ?? '' }) ?? def.targeting;
-    const fallback = def.targeting === 'first' ? '' : `<small>${t('target.fallback')}</small>`;
-    return `<p class="ars-target"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span><span class="ars-target-label">${t('target.label')}</span> <b>${text}</b>${fallback}</span></p>`;
+    return `<p class="ars-target"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span><span class="ars-target-label">${t('target.label')}</span> <b>${text}</b></span></p>`;
   }
 
   /** Draw (or redraw) every gun picture at the current turntable frame. */

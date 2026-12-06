@@ -112,8 +112,11 @@ const STAT_ICON = {
   gold: '<svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg>',
 };
 
+/** 1 → I, 11 → XI. */
+const romanN = (n: number) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][n] ?? String(n);
+
 /** One stat bar: icon, short name, value now with the gain, and a bar filled to now (gain in green) against the best level. */
-type StatBar = { ico: string; label: string; now: number; next?: number; max: number; digits?: number };
+type StatBar = { ico: string; label: string; now: number; next?: number; max: number; digits?: number; of?: boolean };
 
 /** A sheet over the base, opened from a building's bar: its full description, or a list too long for the bar. */
 type SheetKind = 'info' | 'traps' | 'ground' | 'order';
@@ -322,7 +325,8 @@ export class Hud {
       this.floatMin = { w: 0, h: 0 };
       this.floatMaxY = Infinity;
     }
-    const fl = this.floatHtml();
+    // The end card owns the screen: no floating menu over it.
+    const fl = g.phase === 'won' || g.phase === 'lost' ? '' : this.floatHtml();
     if (fl !== this.lastFloat) {
       const fresh = this.float.hidden || !this.lastFloat;
       this.float.innerHTML = fl ? `<div class="float-card">${fl}</div>` : '';
@@ -457,7 +461,12 @@ export class Hud {
       const mend = g.repairAllCost();
       // Nothing picked: no hint (the buildings explain themselves when tapped), so the panel may stay away.
       const hint = armed === 'fence' ? t('hint.fence', { cost: g.fenceCost() }) : isTrapId(armed) ? t('hint.trap', { cost: TRAPS[armed].cost }) : armedGun(armed) ? t('hint.place', { name: t(`tower.${armedGun(armed)!}`) }) : '';
-      const lost = g.phase === 'wave' ? `<span class="strength">${t('base.lost', { n: Math.round(g.lostShare() * 100), max: Math.round(BASE_RULES.lossShare * 100) })}</span>` : '';
+      const lostPct = Math.round(g.lostShare() * 100);
+      const maxPct = Math.round(BASE_RULES.lossShare * 100);
+      // Destroyed so far, against the line where the attack stops.
+      const lost = g.phase === 'wave'
+        ? `<div class="lossbar" title="${escapeHtml(t('base.lost', { n: lostPct, max: maxPct }))}">${ICON.flag}<i style="--hp:${Math.min(100, (lostPct / maxPct) * 100).toFixed(1)}%"></i><b>${lostPct}%<small>/${maxPct}%</small></b></div>`
+        : '';
       const mendRow = mend > 0 || lost ? `<div class="base-row">${lost}${mend > 0 && g.phase !== 'won' && g.phase !== 'lost' ? `<button class="chip" data-action="repairAll" ${g.money <= 0 ? 'disabled' : ''}>${t('action.repairAll')}<span class="cost"><span class="ico ico-gold"></span>${mend}</span></button>` : ''}</div>` : '';
       body = hint || mendRow
         ? `<div class="picker base-idle">
@@ -547,7 +556,7 @@ export class Hud {
           <span class="gun-ico fence-ico fence-${f.level}" aria-hidden="true"></span>
           <div class="info">
             <div class="title">${escapeHtml(t(`fence.${f.level}` as MessageKey))}</div>
-            <div class="stats"><span>${t('stat.hp')} <b>${Math.ceil(f.hp)}/${f.maxHp}</b></span></div>
+            ${this.hpMini(f.hp, f.maxHp)}
           </div>
           <div class="actions">
             ${up === null
@@ -587,8 +596,7 @@ export class Hud {
           <span class="gun-ico trap-ico trap-${tr.kind}" aria-hidden="true"></span>
           <div class="info">
             <div class="title">${escapeHtml(t(`trap.${tr.kind}`))} · ${tr.armed ? t('trap.armed') : t('trap.spent')}</div>
-            <div class="stats"><span>${escapeHtml(t(`trap.${tr.kind}.role` as MessageKey))}</span></div>
-            <div class="stats muted"><span>${t('trap.title')}: ${t('trap.count', { n: g.traps.length, cap: g.trapLimit })}</span></div>
+            <div class="stats ichips"><span class="ichip" title="${escapeHtml(t('trap.title'))}">${ICON.trap}<b>${g.traps.length}/${g.trapLimit}</b></span></div>
           </div>
           <div class="actions">
             ${tr.armed ? '' : `<button class="btn primary" data-action="trapRecharge" ${g.money < def.recharge || tr.patch > 0 ? 'disabled' : ''}>${t('trap.recharge')}<span class="cost"><span class="ico ico-gold"></span>${def.recharge}</span></button>`}
@@ -602,7 +610,7 @@ export class Hud {
       body = `
         <div class="row">
           <div class="info">
-            <div class="title">${escapeHtml(t(`tower.${tower.def}`))} · ${t('tower.level', { n: tower.level + 1 })} · ${t('stat.wreck')}</div>
+            ${this.nameLv(t(`tower.${tower.def}`), tower.level + 1, ` <span class="lvp bad">${escapeHtml(t('stat.wreck'))}</span>`)}
             ${tower.job ? `<div class="stats job"><span>${t('building.inWork', { time: formatDuration((tower.job.endsAt - Date.now()) / 1000) })}</span></div>` : ''}
           </div>
           <div class="actions">
@@ -625,15 +633,13 @@ export class Hud {
           ? t(hqReady ? 'why.levelAfter' : 'why.levelHq', { n: tower.level + 2, h: gate.hq, now: g.hqLevelNow() + 1 })
           : gate
           ? t('why.levelLab', { n: tower.level + 2 })
-          : g.inBattle
-          ? t('why.battlePrice', { x: BASE_RULES.battleUpgrade })
           : '';
       body = `
         <div class="row">
           <div class="info">
-            <div class="title">${escapeHtml(t(`tower.${tower.def}`))} · ${t('tower.level', { n: tower.level + 1 })}${rank ? ` · ${escapeHtml(rankName(rank))}` : ''}</div>
-            ${tower.job ? `<div class="stats job"><span>${t(tower.job.kind === 'build' ? 'job.build' : 'job.upgrade', { n: tower.level + 2, time: formatDuration((tower.job.endsAt - Date.now()) / 1000) })}</span></div>` : ''}
-            ${g.mode === 'siege' ? `<div class="stats muted"><span>${t('stat.hp')} <b>${Math.ceil(tower.hp)}/${tower.maxHp}</b></span></div>` : ''}
+            ${this.nameLv(t(`tower.${tower.def}`), tower.level + 1, rank ? ` <span class="lvp rank" title="${escapeHtml(rankName(rank))}">${'›'.repeat(rank)}</span>` : '')}
+            ${tower.job ? `<div class="stats job"><span>${ICON.clock}${tower.job.kind === 'build' ? '' : `${romanN(tower.level + 2)} · `}${formatDuration((tower.job.endsAt - Date.now()) / 1000)}</span></div>` : ''}
+            ${g.mode === 'siege' ? this.hpMini(tower.hp, tower.maxHp) : ''}
             ${this.aimHtml(tower)}
           </div>
           <div class="actions">
@@ -645,7 +651,7 @@ export class Hud {
               ? `<button class="btn" disabled>${t(hqReady ? 'tower.levelAfter' : 'tower.levelHq', { n: tower.level + 2, h: gate.hq })}</button>`
               : gate
               ? `<button class="btn" data-action="lab">${t('tower.levelLocked', { n: tower.level + 2 })}</button>`
-              : `<button class="btn primary" data-action="upgrade">${t('action.upgrade')}<span class="cost"><span class="ico ico-gold"></span>${up}</span></button>`}
+              : `<button class="btn primary" data-action="upgrade">${t('action.upgrade')}<span class="cost"><span class="ico ico-gold"></span>${up}</span>${g.inBattle ? `<span class="xtag" title="${escapeHtml(t('why.battlePrice', { x: BASE_RULES.battleUpgrade }))}">×${BASE_RULES.battleUpgrade}</span>` : ''}</button>`}
             ${this.repairHtml(tower)}
             <button class="btn" data-action="sell">${t('action.sell')}<span class="cost">+${g.sellValue(tower)}</span></button>
           </div>
@@ -659,8 +665,7 @@ export class Hud {
   /** Level pips: filled up to now, the next one lit, the rest dim; with "IV → V" beside them. */
   private levelsHtml(now: number, next: number | undefined, max: number): string {
     const pips = Array.from({ length: max }, (_, i) => `<i class="${i < now ? 'on' : i === now && next ? 'nx' : ''}"></i>`).join('');
-    const rn = (n: number) => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][n] ?? String(n);
-    return `<div class="sb-lv"><span class="sb-pips">${pips}</span><b>${rn(now)}${next ? `<em>→</em>${rn(next)}` : ''}</b></div>`;
+    return `<div class="sb-lv"><span class="sb-pips">${pips}</span><b>${romanN(now)}${next ? `<em>→</em>${romanN(next)}` : ''}</b></div>`;
   }
 
   /** Stat bars: what a level brings, readable at a glance (numbers and bars, no sentences). */
@@ -674,7 +679,7 @@ export class Hud {
         const b = r.next === undefined ? a : Math.max(a, Math.min(100, (r.next / max) * 100));
         const gain = r.next !== undefined ? r.next - r.now : 0;
         const gainTxt = Math.abs(gain) >= 10 ** -d / 2 ? `<em class="${gain > 0 ? 'up' : 'down'}">${gain > 0 ? '+' : '−'}${f(Math.abs(gain), d)}</em>` : '';
-        return `<div class="sb"><span class="sb-ico">${r.ico}</span><span class="sb-l">${escapeHtml(r.label)}</span><b class="sb-v">${f(r.now, d)}${gainTxt}</b><i class="sb-bar" style="--a:${a.toFixed(1)}%;--b:${b.toFixed(1)}%"></i></div>`;
+        return `<div class="sb"><span class="sb-ico">${r.ico}</span><span class="sb-l">${escapeHtml(r.label)}</span><b class="sb-v">${f(r.now, d)}${r.of ? `<small>/${f(max, d)}</small>` : ''}${gainTxt}</b><i class="sb-bar" style="--a:${a.toFixed(1)}%;--b:${b.toFixed(1)}%"></i></div>`;
       })
       .join('')}</div>`;
   }
@@ -732,6 +737,18 @@ export class Hud {
     const opens = hqBrings(hqLevel);
     if (!opens.length) return '';
     return `<div class="sb-opens"><span>${escapeHtml(t('sb.opens'))}</span>${opens.map((o) => `<b>${escapeHtml(t(`tower.${o.gun}` as MessageKey))} ${roman(o.levels)}</b>`).join('')}</div>`;
+  }
+
+  /** A small health bar with the number on it (green, amber when hurt, red when low). */
+  private hpMini(hp: number, max: number): string {
+    const pct = max > 0 ? Math.max(0, Math.min(100, (hp / max) * 100)) : 0;
+    const tone = pct > 60 ? '' : pct > 30 ? ' mid' : ' low';
+    return `<div class="hpm${tone}" title="${escapeHtml(t('stat.hp'))}">${STAT_ICON.hp}<i style="--hp:${pct.toFixed(1)}%"></i><b>${Math.ceil(hp)}</b></div>`;
+  }
+
+  /** Name with the level as a small roman pill. */
+  private nameLv(name: string, level: number, extra = ''): string {
+    return `<div class="title">${escapeHtml(name)} <span class="lvp">${romanN(level)}</span>${extra}</div>`;
   }
 
   /** Cost, time and free builders in one glanceable line. */
@@ -843,11 +860,11 @@ export class Hud {
         title = t('step.attack', { n: bs.attack });
         body = `<div class="st-vs"><span><small>${t('step.you')}</small><b>${s.you}</b></span><i>vs</i><span><small>${t('step.enemy')}</small><b>${s.enemy}</b></span></div>
           <p class="sh-note ${s.you >= s.enemy ? 'st-good' : 'st-bad'}">${escapeHtml(t(s.you >= s.enemy ? 'step.ahead' : 'step.behind'))}</p>
-          <ul class="st-list">
-            <li>${escapeHtml(t('step.waves', { n: g.totalWaves }))}</li>
-            <li>${escapeHtml(t('step.gold', { x: BASE_RULES.goldFactor }))}</li>
-            <li>${escapeHtml(t('step.stop', { max: Math.round(BASE_RULES.lossShare * 100) }))}</li>
-          </ul>
+          <div class="stats ichips st-chips">
+            <span class="ichip" title="${escapeHtml(t('step.waves', { n: g.totalWaves }))}">${ICON.swords}<b>${g.totalWaves}</b></span>
+            <span class="ichip" title="${escapeHtml(t('step.gold', { x: BASE_RULES.goldFactor }))}"><span class="ico ico-gold"></span><b>×${BASE_RULES.goldFactor}</b></span>
+            <span class="ichip" title="${escapeHtml(t('step.stop', { max: Math.round(BASE_RULES.lossShare * 100) }))}">${ICON.flag}<b>${Math.round(BASE_RULES.lossShare * 100)}%</b></span>
+          </div>
           <p class="sh-warn">${escapeHtml(t('step.risk'))}</p>`;
         go = t('action.provoke');
         break;
@@ -1082,9 +1099,11 @@ export class Hud {
       if (what === 'muster' && !ruined) {
         const s2 = base.stars();
         const toMedal = STARS.perMedal * (medalsFor(s2.total) + 1) - s2.total;
-        extra = `<p class="sh-note">${escapeHtml(t('stars.total', { n: s2.total, m: s2.medals, left: toMedal }))}</p>`;
+        const inMedal = STARS.perMedal - toMedal;
+        extra = `<div class="sb-list">${this.barsHtml([{ ico: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg>', label: t('stars.toMedal', { n: toMedal }), now: inMedal, max: STARS.perMedal, of: true }])}</div>
+          <div class="stats ichips"><span class="ichip" title="${escapeHtml(t('stars.total', { n: s2.total, m: s2.medals, left: toMedal }))}">★<b>${s2.total}</b></span><span class="ichip">🎖<b>${s2.medals}</b></span></div>`;
       }
-      if (what === 'arsenal') extra = `<p class="sh-note">${escapeHtml(t('info.gunCount', { n: g.towers.length, cap: g.gunLimit ?? 0 }))}${g.trapLimit > 0 ? ` · ${escapeHtml(t('info.traps', { n: g.traps.length, cap: g.trapLimit }))}` : ''}</p>`;
+      if (what === 'arsenal') extra = `<div class="stats ichips"><span class="ichip" title="${escapeHtml(t('info.gunCount', { n: g.towers.length, cap: g.gunLimit ?? 0 }))}">${ICON.cannon}<b>${g.towers.length}/${g.gunLimit ?? 0}</b></span>${g.trapLimit > 0 ? `<span class="ichip" title="${escapeHtml(t('info.traps', { n: g.traps.length, cap: g.trapLimit }))}">${ICON.trap}<b>${g.traps.length}/${g.trapLimit}</b></span>` : ''}</div>`;
       body = `${hp}
         ${up ? this.levelsHtml(level + 1, nl + 1, maxBuildingLevel(what) + 1) : ''}
         ${this.barsHtml(this.buildingBars(what, level, up ? nl : undefined).slice(1))}
@@ -1132,16 +1151,11 @@ export class Hud {
   private statsHtml(def: TowerDef, lvl: TowerLevel): string {
     const rate = 1 / lvl.fireInterval;
     // A flame has no shots: show how hot it starts and how hot it gets.
+    const chip = (ico: string, label: string, v: string | number) => `<span class="ichip" title="${escapeHtml(label)}">${ico}<b>${v}</b></span>`;
     const fire = def.projectile === 'beam'
-      ? `<span>${t('stat.flame')} <b>${Math.round((def.rampFrom ?? lvl.damage) * (lvl.damage / def.levels[0].damage))}–${lvl.damage}</b></span>`
-      : `<span>${t('stat.damage')} <b>${lvl.damage}</b></span>
-      <span>${t('stat.rate')} <b>${rate.toFixed(rate < 1 ? 2 : 1)}</b></span>
-      <span>${t('stat.dps')} <b>${(lvl.damage * rate).toFixed(1)}</b></span>`;
-    return `<div class="stats">
-      ${fire}
-      <span>${t('stat.range')} <b>${lvl.range}</b></span>
-      ${lvl.splash ? `<span>${t('stat.splash')} <b>${lvl.splash}</b></span>` : ''}
-    </div>`;
+      ? chip(STAT_ICON.flame, t('stat.flame'), `${Math.round((def.rampFrom ?? lvl.damage) * (lvl.damage / def.levels[0].damage))}–${lvl.damage}`)
+      : chip(STAT_ICON.damage, t('stat.damage'), lvl.damage) + chip(STAT_ICON.rate, t('stat.rate'), rate.toFixed(rate < 1 ? 2 : 1));
+    return `<div class="stats ichips">${fire}${chip(STAT_ICON.range, t('stat.range'), lvl.range)}${lvl.splash ? chip(STAT_ICON.splash, t('stat.splash'), lvl.splash) : ''}</div>`;
   }
 
   /** What the gun aims at, as a switch once research opened a second mode. */
