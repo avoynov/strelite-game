@@ -12,8 +12,7 @@ import { TowerArt } from './render/towers/spriteTowerView';
 import { ENEMIES, TICK, TOWERS } from './sim/content';
 import { FixedStep } from './sim/fixedStep';
 import { Game, type ActionResult } from './sim/game';
-import { buildArcMap, buildPathMap, type Mode } from './sim/maps';
-import { levelArcMap, levelMap } from './sim/levels';
+import { buildArcMap, type Mode } from './sim/maps';
 import { readAimPrefs } from './aimPrefs';
 import { LevelSelect } from './ui/levels';
 import { attachGestures } from './ui/gestures';
@@ -28,6 +27,10 @@ import { BASE_MAP, baseTakings, BUILDING_KINDS, buildingHp, jobPrice, liberate, 
 import { attackStrength, defenceStrength } from './sim/strength';
 import { Hud, rankName, type BaseHud, type BaseResult, type MissionResult } from './ui/hud';
 import { GameAudio } from './audio/audio';
+import { baseStart, gameFromStart, Recorder, ReplayRunner, type Replay, type ReplayStart } from './sim/replay';
+import { ReplayStore } from './replayStore';
+import { Chronicle, ReplayBar } from './ui/replayView';
+import type { Upgrades } from './sim/research';
 import type { SoundName } from './audio/synth';
 import { installWay, onInstallChange, promptInstall } from './pwa/install';
 import { AUTO_STEPS, FrameWatch, qualityFor, readChoice, saveAutoStep, saveChoice, startStep, type QualityChoice } from './perf';
@@ -184,14 +187,20 @@ async function start(): Promise<void> {
   /** Once a battle at the base is over: how it went. */
   let baseResult: BaseResult | null = null;
 
+  /** Research the game was set up with (a base attack's replay starts from it). */
+  let setUpWith: Upgrades | null = null;
+  /** Where the running mission began (its replay starts there); null in the base. */
+  let missionStart: ReplayStart | null = null;
   const newGame = (level: number) => {
+    setUpWith = research.upgrades();
+    missionStart = null;
     if (mode === 'siege') {
       // The base: one fixed field; the attack number comes from the saved base.
       baseStore.settle();
       syncLab();
       return new Game(buildArcMap(BASE_MAP, 'siege'), {
         level: baseStore.state.attack,
-        upgrades: research.upgrades(),
+        upgrades: setUpWith,
         aimPrefs: readAimPrefs(),
         trapAuto: readTrapAuto(),
         base: {
@@ -203,20 +212,46 @@ async function start(): Promise<void> {
         },
       });
     }
-    return new Game(mode === 'path' ? buildPathMap(levelMap(level)) : buildArcMap(levelArcMap(level), mode), {
+    missionStart = {
+      mode,
       level,
-      upgrades: research.upgrades(),
+      upgrades: setUpWith,
       aimPrefs: readAimPrefs(),
       // Traps follow the base's headquarters, whatever the battle.
       hqLevel: baseStore.state.buildings.hq.level,
       trapAuto: readTrapAuto(),
-    });
+    };
+    return gameFromStart(missionStart);
   };
   // A battle left running last time picks up where it stopped (unless a level was asked for in the address).
   const saved = params.has('level') ? null : readBattle();
   let game = newGame(saved && saved.mode === mode ? saved.level : startLevel());
   const resumed = !!saved && saved.mode === mode && game.restoreBattle(saved.save);
   if (saved && !resumed) clearBattle();
+
+  // ---- replays ---------------------------------------------------------------
+  // Each battle is recorded as it is fought (its start and the moves made), and
+  // the last ones are kept to be watched again: from the end screen, and in the
+  // headquarters' chronicle.
+  const replays = new ReplayStore();
+  /** The battle just over, when it was recorded. */
+  let lastReplay: Replay | null = null;
+  const record = (g: Game, start: ReplayStart, resumedHere = false) => {
+    const copy = JSON.parse(JSON.stringify(start)) as ReplayStart;
+    new Recorder(g, copy, (r) => {
+      // Only the game on the field counts (one left behind may still end).
+      if (g !== game) return;
+      replays.add(r);
+      lastReplay = r;
+      chronicle.invalidate();
+    }, resumedHere);
+  };
+  /** Missions are recorded from their first moment (or from where a closed one was picked up). */
+  const recordMission = (resumedSave: unknown = null) => {
+    if (!missionStart) return;
+    record(game, resumedSave ? { ...missionStart, battle: resumedSave as ReplayStart['battle'] } : missionStart, !!resumedSave);
+  };
+  recordMission(resumed ? saved!.save : null);
 
   /** Path and arc modes: keep the running battle, or forget it once over. */
   const saveBattle = () => {
@@ -289,6 +324,13 @@ async function start(): Promise<void> {
       hud.showToast(t('toast.raid'));
       audio.play('waveStart');
     },
+    // The base is set up afresh from what stands (as the replay will be), and the recording starts.
+    beforeAttack: () => {
+      if (!game.base || game.phase !== 'build' || game.wave > 0 || game.raidTime !== null) return;
+      goTo('siege');
+      record(game, baseStart(game, { upgrades: setUpWith, aimPrefs: game.aimPrefs, trapAuto: game.trapAuto, speed: fast, clock: Date.now() }));
+    },
+    openChronicle: () => chronicle.open(),
   };
   /** Gold this battle put in the treasury when it ended; null while it runs. */
   let banked: number | null = null;
@@ -329,6 +371,10 @@ async function start(): Promise<void> {
       return [...tiers].sort((a, b) => a.tier - b.tier).map((x) => ({ tier: x.tier, fromHq: x.fromHq, open: x.fromHq <= hq + 1, on: x.tier === on }));
     },
     setGround: (tier) => writeGroundTier(tier),
+    hasReplay: () => !!lastReplay,
+    watchReplay: () => {
+      if (lastReplay) watchReplay(lastReplay);
+    },
   });
 
   /** Open the base, or a mission (path or arc) at a level. */
@@ -347,6 +393,8 @@ async function start(): Promise<void> {
       board.destroy();
       clearBattle();
       game = newGame(level);
+      lastReplay = null;
+      recordMission();
       banked = null;
       baseResult = null;
       missionResult = null;
@@ -492,7 +540,10 @@ async function start(): Promise<void> {
         else if (a.hp > 0 && b.hp <= 0) hud.showToast(t('toast.built', { name: t(`building.${k}`) }));
       }
       // In peace the base is rebuilt at once with the new levels; during an attack they count from the next.
-      if (game.base && game.phase === 'build' && game.wave === 0) hud.restartAt(game.level);
+      if (game.base && game.phase === 'build' && game.wave === 0) {
+        if (viewing) restartAfterReplay = true;
+        else hud.restartAt(game.level);
+      }
     }
     // A new order is sealed at local midnight.
     if (progress.roll()) hud.invalidate();
@@ -502,6 +553,10 @@ async function start(): Promise<void> {
   // Leaving the app pauses the battle and saves it; coming back shows the pause screen.
   const onHide = () => {
     saveBase();
+    if (viewing) {
+      viewing.playing = false;
+      return;
+    }
     if (!paused && game.phase !== 'won' && game.phase !== 'lost' && !arsenal.isOpen && !lab.isOpen && !levels.isOpen) pause();
     else saveBattle();
   };
@@ -655,6 +710,7 @@ async function start(): Promise<void> {
   let dragging: { kind: 'paint'; what: 'fence' | TrapId; at: { x: number; y: number }; laid: number; fail: ActionResult | null } | { kind: 'move'; dx: number; dy: number } | null = null;
   const dragBuild = {
     start: (sx: number, sy: number): boolean => {
+      if (viewing) return false;
       const cell = board.cellAt(sx, sy);
       if (!cell || !armed) return false;
       if (selection?.kind === 'place') {
@@ -723,7 +779,8 @@ async function start(): Promise<void> {
   };
 
   // A tap places the picked gun's outline, puts down a fence, or selects the gun or fence standing there.
-  attachGestures(app.canvas, () => board.camera, (sx, sy) => {
+  attachGestures(app.canvas, () => (viewing ? viewing.board.camera : board.camera), (sx, sy) => {
+    if (viewing) return;
     const cell = board.cellAt(sx, sy);
     const tower = cell ? game.towerAt(cell.x, cell.y) : undefined;
     const fence = cell ? game.fenceAt(cell.x, cell.y) : undefined;
@@ -785,13 +842,230 @@ async function start(): Promise<void> {
   }, { capture: true });
 
   /** A sound placed where it happens: panned across the screen, quieter off it. */
-  const playAt = (name: SoundName, gx: number, gy: number, gain = 1) => {
-    const p = board.gridToScreen(gx, gy);
+  const playAt = (b: BoardRenderer, name: SoundName, gx: number, gy: number, gain = 1) => {
+    const p = b.gridToScreen(gx, gy);
     const w = app.screen.width;
     const h = app.screen.height;
     const off = p.x < -w * 0.1 || p.x > w * 1.1 || p.y < -h * 0.1 || p.y > h * 1.1;
     audio.play(name, Math.max(-1, Math.min(1, (p.x / w) * 2 - 1)) * 0.7, gain * (off ? 0.35 : 1));
   };
+
+  /** What happened in a step, on the board and in sound; `live` also does what the battle itself brings (toasts, orders, saves). */
+  const showEvents = (g: Game, b: BoardRenderer, live: boolean) => {
+    for (const ev of g.drainEvents()) {
+      if (ev.type === 'shot') {
+        b.onShot(ev.towerId, ev.projectileId);
+        const tw = g.towerById(ev.towerId);
+        const snd = tw && SHOT_SOUND[tw.def];
+        if (tw && snd) playAt(b, snd, tw.x, tw.y);
+      }
+      else if (ev.type === 'burst') {
+        b.onBurst(ev.x, ev.y, ev.radius);
+        playAt(b, 'burst', ev.x, ev.y, Math.min(1, 0.6 + ev.radius * 0.2));
+      }
+      else if (ev.type === 'impact') {
+        b.onImpact(ev.x, ev.y, ev.air);
+        playAt(b, 'impact', ev.x, ev.y);
+      }
+      else if (ev.type === 'rail') {
+        b.onRail(ev.towerId, ev.x1, ev.y1, ev.x2, ev.y2);
+        playAt(b, 'railgun', ev.x1, ev.y1);
+      }
+      else if (ev.type === 'trap' && ev.kind !== 'mine') playAt(b, 'impact', ev.x, ev.y);
+      else if (ev.type === 'heal') b.addFloat('+', ev.x, ev.y, 0x7bd36a);
+      else if (ev.type === 'disarmed') b.addFloat(t('trap.disarmed'), ev.x, ev.y, 0xe0624f);
+      else if (ev.type === 'flash') b.onFlash(ev.towerId, ev.x, ev.y, ev.aim, ev.cone, ev.range, ev.big);
+      else if (ev.type === 'bounce') {
+        b.onBounce(ev.x1, ev.y1, ev.x2, ev.y2);
+        playAt(b, 'impact', ev.x2, ev.y2);
+      }
+      else if (ev.type === 'kill') {
+        b.onKill(ev.enemyId);
+        b.addFloat(`+${ev.reward}`, ev.x, ev.y, 0xf2c94c, 'air' in ENEMIES[ev.def]);
+        playAt(b, DEATH_SOUND[ev.def], ev.x, ev.y, ev.def === 'moto' ? 0.6 : 1);
+        if (live) reportOrder({ type: 'kill', def: ev.def });
+      }
+      else if (ev.type === 'rankUp') {
+        const tw = g.towerById(ev.towerId);
+        if (tw) {
+          if (live) hud.showToast(t('toast.rankUp', { name: t(`tower.${tw.def}`), rank: rankName(ev.rank) }));
+          b.addFloat(rankName(ev.rank), tw.x, tw.y, 0xf2c94c);
+        }
+      }
+      else if (ev.type === 'leak') audio.play('leak');
+      else if (ev.type === 'blast') {
+        b.onBurst(ev.x, ev.y, ev.radius);
+        playAt(b, 'burst', ev.x, ev.y);
+      }
+      else if (ev.type === 'strike') {
+        b.onStrike(ev.kind, ev.x1, ev.y1, ev.x2, ev.y2);
+        const def = g.enemies.find((e) => e.id === ev.enemyId)?.def;
+        playAt(b, ev.kind === 'ram' ? 'ram' : def === 'tank' || def === 'fortress' ? 'tankGun' : 'rifle', ev.x1, ev.y1);
+      }
+      else if (ev.type === 'wrecked') {
+        b.onWrecked(ev.x, ev.y, ev.size);
+        playAt(b, 'wrecked', ev.x, ev.y);
+        if (!live) continue;
+        if (ev.building) onRuined(ev.building);
+        else if (!ev.fence) hud.showToast(t('toast.gunWrecked'));
+      }
+      else if (ev.type === 'built') {
+        audio.play('build');
+        const tw = g.towerById(ev.towerId);
+        if (tw && live) hud.showToast(ev.kind === 'build' ? t('toast.built', { name: t(`tower.${tw.def}`) }) : t('toast.jobDone', { name: t(`tower.${tw.def}`), n: tw.level + 1 }));
+      }
+      else if (ev.type === 'waveStart') {
+        audio.play('waveStart');
+        if (!live) continue;
+        if (g.base && ev.wave === 1) saveBase();
+        saveBattle();
+      }
+      else if (ev.type === 'waveClear') {
+        if (live) hud.showToast(t('toast.waveClear', { n: ev.wave, bonus: ev.bonus }));
+        // The last wave's stinger is the win fanfare instead.
+        if (ev.wave < g.totalWaves) audio.play('waveClear');
+        if (live) saveBattle();
+      }
+      else if (ev.type === 'won') audio.play('won');
+      else if (ev.type === 'lost') audio.play('lost');
+    }
+  };
+
+  // ---- watching a replay ------------------------------------------------------
+  // The battle plays again on a game and board of its own; the one on the field
+  // waits hidden, and its screens with it.
+
+  interface Viewing {
+    replay: Replay;
+    runner: ReplayRunner;
+    board: BoardRenderer;
+    playing: boolean;
+    speed: number;
+    acc: number;
+    /** The step being sought, while the slider was moved. */
+    target: number | null;
+  }
+  let viewing: Viewing | null = null;
+  /** A base rebuild that came due while a replay was on; done on leaving it. */
+  let restartAfterReplay = false;
+  const replayBar = new ReplayBar({
+    close: () => stopReplay(),
+    toggle: () => {
+      if (!viewing) return;
+      if (viewing.runner.done) {
+        seekReplay(0);
+        viewing.playing = true;
+      } else viewing.playing = !viewing.playing;
+    },
+    setSpeed: (sp) => {
+      if (viewing) viewing.speed = sp;
+    },
+    seek: (step) => seekReplay(step),
+  });
+  document.body.appendChild(replayBar.el);
+  const chronicle = new Chronicle({
+    attacks: () => replays.attacks,
+    battles: () => replays.battles,
+    watch: (id) => {
+      const r = replays.find(id);
+      if (r) watchReplay(r);
+    },
+    close: () => hud.update(),
+  });
+  document.body.appendChild(chronicle.el);
+
+  const layoutReplay = () => {
+    if (!viewing) return;
+    const top = (replayBar.el.querySelector('.rp-top') as HTMLElement).getBoundingClientRect().bottom;
+    const bar = (replayBar.el.querySelector('.rp-bar') as HTMLElement).getBoundingClientRect().top;
+    const pad = 6;
+    const view = { x: pad, y: top + pad, w: app.screen.width - 2 * pad, h: Math.max(80, bar - top - 2 * pad) };
+    viewing.board.layout(view, app.screen.width, app.screen.height, app.renderer.resolution);
+  };
+  /** A fresh run of the replay from its start, on a new board. */
+  const runReplay = (v: Viewing) => {
+    v.board.destroy();
+    v.runner = new ReplayRunner(v.replay);
+    v.board = new BoardRenderer(v.runner.game, art, ART_URL);
+    app.stage.addChild(v.board.root);
+    v.acc = 0;
+    layoutReplay();
+  };
+  function watchReplay(r: Replay): void {
+    if (viewing) stopReplay();
+    chronicle.close();
+    selection = null;
+    armed = null;
+    loop.paused = true;
+    audio.setLoop('greekfire', 0);
+    board.root.visible = false;
+    document.body.classList.add('replaying');
+    const runner = new ReplayRunner(r);
+    const b = new BoardRenderer(runner.game, art, ART_URL);
+    app.stage.addChild(b.root);
+    // Straight to the fighting: the quiet setting up before the first wave is skipped (the slider goes back to it).
+    const first = r.waves[0] ?? 0;
+    viewing = { replay: r, runner, board: b, playing: true, speed: 2, acc: 0, target: first > 0 ? Math.max(0, first - Math.round(2 / TICK)) : null };
+    replayBar.show(r);
+    layoutReplay();
+  }
+  function stopReplay(): void {
+    if (!viewing) return;
+    viewing.board.destroy();
+    viewing = null;
+    replayBar.hide();
+    document.body.classList.remove('replaying');
+    board.root.visible = true;
+    loop.paused = paused;
+    audio.setLoop('greekfire', 0);
+    watch.reset();
+    if (restartAfterReplay) {
+      restartAfterReplay = false;
+      if (game.base && game.phase === 'build' && game.wave === 0) hud.restartAt(game.level);
+    }
+    relayout();
+  }
+  function seekReplay(step: number): void {
+    if (!viewing) return;
+    const to = Math.max(0, Math.min(viewing.replay.steps, Math.round(step)));
+    if (to < viewing.runner.step) runReplay(viewing);
+    viewing.target = to;
+  }
+  /** A frame of the replay: seeking runs ahead without sound, playing goes at its speed. */
+  const replayFrame = (v: Viewing, frame: number) => {
+    let alpha = 1;
+    if (v.target !== null) {
+      const t0 = performance.now();
+      while (v.runner.step < v.target && performance.now() - t0 < 28) v.runner.advance();
+      v.runner.game.drainEvents();
+      if (v.runner.step >= v.target) v.target = null;
+      v.acc = 0;
+    } else if (v.playing && !v.runner.done) {
+      v.acc += Math.min(frame, 0.25) * v.speed;
+      while (v.acc >= TICK && !v.runner.done) {
+        v.runner.advance();
+        v.acc -= TICK;
+      }
+      alpha = v.runner.done ? 1 : v.acc / TICK;
+      showEvents(v.runner.game, v.board, false);
+    }
+    if (v.runner.done) v.playing = false;
+    let flames = 0;
+    for (const tw of v.runner.game.towers) if (tw.def === 'greekfire' && tw.firing) flames++;
+    audio.setLoop('greekfire', !v.playing || !flames ? 0 : Math.min(1, 0.55 + 0.15 * flames));
+    v.board.render(alpha, null, null, v.playing && v.target === null ? frame * v.speed : 0, null);
+    replayBar.update({
+      replay: v.replay,
+      step: v.runner.step,
+      playing: v.playing,
+      speed: v.speed,
+      wave: v.runner.game.wave,
+      totalWaves: v.runner.game.totalWaves,
+      seeking: v.target !== null,
+      astray: v.runner.done && !v.runner.matches(),
+    });
+  };
+  window.addEventListener('resize', () => requestAnimationFrame(layoutReplay));
 
   // `?debug` exposes a hook for automated browser checks.
   if (new URLSearchParams(location.search).has('debug')) {
@@ -805,6 +1079,9 @@ async function start(): Promise<void> {
         research: () => research,
         base: () => baseStore,
         audio: () => audio,
+        replays: () => replays,
+        watch: (r: Replay) => watchReplay(r),
+        viewing: () => viewing,
       },
     });
   }
@@ -812,82 +1089,12 @@ async function start(): Promise<void> {
   app.ticker.add((ticker) => {
     if (cheats.gold || cheats.instant) applyCheats();
     const frame = ticker.deltaMS / 1000;
-    const alpha = loop.advance(frame);
-    for (const ev of game.drainEvents()) {
-      if (ev.type === 'shot') {
-        board.onShot(ev.towerId, ev.projectileId);
-        const tw = game.towerById(ev.towerId);
-        const snd = tw && SHOT_SOUND[tw.def];
-        if (tw && snd) playAt(snd, tw.x, tw.y);
-      }
-      else if (ev.type === 'burst') {
-        board.onBurst(ev.x, ev.y, ev.radius);
-        playAt('burst', ev.x, ev.y, Math.min(1, 0.6 + ev.radius * 0.2));
-      }
-      else if (ev.type === 'impact') {
-        board.onImpact(ev.x, ev.y, ev.air);
-        playAt('impact', ev.x, ev.y);
-      }
-      else if (ev.type === 'rail') {
-        board.onRail(ev.towerId, ev.x1, ev.y1, ev.x2, ev.y2);
-        playAt('railgun', ev.x1, ev.y1);
-      }
-      else if (ev.type === 'trap' && ev.kind !== 'mine') playAt('impact', ev.x, ev.y);
-      else if (ev.type === 'heal') board.addFloat('+', ev.x, ev.y, 0x7bd36a);
-      else if (ev.type === 'disarmed') board.addFloat(t('trap.disarmed'), ev.x, ev.y, 0xe0624f);
-      else if (ev.type === 'flash') board.onFlash(ev.towerId, ev.x, ev.y, ev.aim, ev.cone, ev.range, ev.big);
-      else if (ev.type === 'bounce') {
-        board.onBounce(ev.x1, ev.y1, ev.x2, ev.y2);
-        playAt('impact', ev.x2, ev.y2);
-      }
-      else if (ev.type === 'kill') {
-        board.onKill(ev.enemyId);
-        board.addFloat(`+${ev.reward}`, ev.x, ev.y, 0xf2c94c, 'air' in ENEMIES[ev.def]);
-        playAt(DEATH_SOUND[ev.def], ev.x, ev.y, ev.def === 'moto' ? 0.6 : 1);
-        reportOrder({ type: 'kill', def: ev.def });
-      }
-      else if (ev.type === 'rankUp') {
-        const tw = game.towerById(ev.towerId);
-        if (tw) {
-          hud.showToast(t('toast.rankUp', { name: t(`tower.${tw.def}`), rank: rankName(ev.rank) }));
-          board.addFloat(rankName(ev.rank), tw.x, tw.y, 0xf2c94c);
-        }
-      }
-      else if (ev.type === 'leak') audio.play('leak');
-      else if (ev.type === 'blast') {
-        board.onBurst(ev.x, ev.y, ev.radius);
-        playAt('burst', ev.x, ev.y);
-      }
-      else if (ev.type === 'strike') {
-        board.onStrike(ev.kind, ev.x1, ev.y1, ev.x2, ev.y2);
-        const def = game.enemies.find((e) => e.id === ev.enemyId)?.def;
-        playAt(ev.kind === 'ram' ? 'ram' : def === 'tank' || def === 'fortress' ? 'tankGun' : 'rifle', ev.x1, ev.y1);
-      }
-      else if (ev.type === 'wrecked') {
-        board.onWrecked(ev.x, ev.y, ev.size);
-        playAt('wrecked', ev.x, ev.y);
-        if (ev.building) onRuined(ev.building);
-        else if (!ev.fence) hud.showToast(t('toast.gunWrecked'));
-      }
-      else if (ev.type === 'built') {
-        audio.play('build');
-        const tw = game.towerById(ev.towerId);
-        if (tw) hud.showToast(ev.kind === 'build' ? t('toast.built', { name: t(`tower.${tw.def}`) }) : t('toast.jobDone', { name: t(`tower.${tw.def}`), n: tw.level + 1 }));
-      }
-      else if (ev.type === 'waveStart') {
-        audio.play('waveStart');
-        if (game.base && ev.wave === 1) saveBase();
-        saveBattle();
-      }
-      else if (ev.type === 'waveClear') {
-        hud.showToast(t('toast.waveClear', { n: ev.wave, bonus: ev.bonus }));
-        // The last wave's stinger is the win fanfare instead.
-        if (ev.wave < game.totalWaves) audio.play('waveClear');
-        saveBattle();
-      }
-      else if (ev.type === 'won') audio.play('won');
-      else if (ev.type === 'lost') audio.play('lost');
+    if (viewing) {
+      replayFrame(viewing, frame);
+      return;
     }
+    const alpha = loop.advance(frame);
+    showEvents(game, board, true);
     // When the battle ends, the gold it earned and did not spend goes to the treasury (plus a win bonus).
     // The flamethrowers roar while any of them pours fire.
     let flames = 0;
