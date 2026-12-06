@@ -14,7 +14,7 @@ import { roadCentreLines, stripOutline } from './road';
 import { PlaceholderTowerView } from './towers/placeholderTowerView';
 import { SpriteTowerView, type Density, type TowerArt } from './towers/spriteTowerView';
 import { readGroundTier } from '../groundPrefs';
-import { frameForAim, groundTier, shotEffects, spriteScale, type GroundArtDef, type GroundTier, type ProjectileArtDef } from './towers/towerArt';
+import { frameForAim, groundTier, newestGround, shotEffects, spriteScale, type GroundArtDef, type GroundTier, type ProjectileArtDef } from './towers/towerArt';
 import type { TowerView } from './towers/towerView';
 
 /** What the build menu has picked: a gun, fences (siege mode) or a kind of trap. */
@@ -362,7 +362,8 @@ export class BoardRenderer {
 
   /** The ground tier the headquarters stands at (null: the art has one ground for all). */
   private tier(): GroundTier | null {
-    return groundTier(this.art?.manifest, this.game.hqLevelNow(), readGroundTier());
+    const hq = this.game.hqLevelNow();
+    return groundTier(this.art?.manifest, hq, readGroundTier(newestGround(this.art?.manifest, hq)));
   }
 
   /** Whether the ground is paved now (guns, buildings and traps then show without soil patches). */
