@@ -282,7 +282,7 @@ def _bosses(k, root, level, s, reg=None):
 # the game's darts per level must equal BEES_N (src/sim/content.ts). Few enough to see each socket
 # empty, enough that the sunflower spiral still reads.
 BEES_N = {1: 34, 2: 40, 3: 48, 4: 55, 5: 64, 6: 76, 7: 89}
-BOSS_FILL = float(os.environ.get("BEES_FILL", 1.05))   # boss size against the plain sqrt scaling
+BOSS_FILL = float(os.environ.get("BEES_FILL", 0.8))   # boss size against the plain sqrt scaling
 SPREAD = float(os.environ.get("BEES_SPREAD", 0.55))     # rows spread evenly (0.5 = equal area per bee)
 
 
@@ -293,7 +293,7 @@ def boss_mean(level):
 
 ROUND_DIRS = 16            # a bee in flight is drawn by its heading, its tip forward (user 2026-12-05)
 ROUND_FRAME_M = 1.4
-ROUND_MIN_M = 0.38         # a flying bee is its level's boss (mean size), never smaller than this so it reads
+ROUND_MIN_M = 0.0          # a flying bee is exactly its level's boss (mean size; user 2026-12-06: bees at 75%)
 
 
 def build_round(k, parent, level):

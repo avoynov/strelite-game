@@ -33977,6 +33977,90 @@
    "blend": "normal",
    "loop": true,
    "note": "dark smoke column over a damaged building or gun; loop. Pair with fire_burn at the breach; anchor = the base of the column"
+  },
+  "bee_launch_L1": {
+   "sheet": "effects/bee_launch_L1",
+   "frames": "bee_launch_L1",
+   "count": 12,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "blend": "normal",
+   "note": "steel bees L1: plays once where a bee lifts off its socket (dust); anchor = the socket (towers.bees.levels[i].gone.fromPx)"
+  },
+  "bee_launch_L2": {
+   "sheet": "effects/bee_launch_L2",
+   "frames": "bee_launch_L2",
+   "count": 12,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "blend": "normal",
+   "note": "steel bees L2: plays once where a bee lifts off its socket (smoke); anchor = the socket (towers.bees.levels[i].gone.fromPx)"
+  },
+  "bee_launch_L3": {
+   "sheet": "effects/bee_launch_L3",
+   "frames": "bee_launch_L3",
+   "count": 10,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "blend": "add",
+   "note": "steel bees L3: plays once where a bee lifts off its socket (sparks); anchor = the socket (towers.bees.levels[i].gone.fromPx)"
+  },
+  "bee_launch_L4": {
+   "sheet": "effects/bee_launch_L4",
+   "frames": "bee_launch_L4",
+   "count": 10,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "blend": "add",
+   "note": "steel bees L4: plays once where a bee lifts off its socket (sun); anchor = the socket (towers.bees.levels[i].gone.fromPx)"
+  },
+  "bee_launch_L5": {
+   "sheet": "effects/bee_launch_L5",
+   "frames": "bee_launch_L5",
+   "count": 12,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "blend": "add",
+   "note": "steel bees L5: plays once where a bee lifts off its socket (magic); anchor = the socket (towers.bees.levels[i].gone.fromPx)"
+  },
+  "bee_launch_L6": {
+   "sheet": "effects/bee_launch_L6",
+   "frames": "bee_launch_L6",
+   "count": 12,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "blend": "add",
+   "note": "steel bees L6: plays once where a bee lifts off its socket (magic); anchor = the socket (towers.bees.levels[i].gone.fromPx)"
+  },
+  "bee_launch_L7": {
+   "sheet": "effects/bee_launch_L7",
+   "frames": "bee_launch_L7",
+   "count": 14,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "blend": "add",
+   "note": "steel bees L7: plays once where a bee lifts off its socket (magic); anchor = the socket (towers.bees.levels[i].gone.fromPx)"
   }
  },
  "projectiles": {
