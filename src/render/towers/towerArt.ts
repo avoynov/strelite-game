@@ -27,6 +27,8 @@ export interface TowerArtLevel {
   states?: { wreck?: { sheet: string; frame: string } };
   /** Little clips played now and then while the gun stands (steel bees), drawn over it. */
   idle?: TowerIdleArt;
+  /** Steel bees: the sockets every bee of a burst leaves empty, and the new bees rising in them. */
+  gone?: TowerGoneArt;
   /** The base without its soil patch, drawn instead of `base` on paved ground (same anchor). */
   baseBare?: { sheet: string; frame: string };
 }
@@ -43,6 +45,23 @@ export interface TowerIdleArt {
   /** `loop`: the one clip plays over and over with no gap (its last frame is the base frame). */
   play: 'random' | 'inTurn' | 'loop';
   clips: { id: string; sheet: string; frames: number; names: string }[];
+}
+
+/**
+ * Steel bees: every bee of the phiale flies in each burst (`count` = the level's
+ * darts). Dart FF leaves from `socketsM[FF]` (grid x, y, height in metres from
+ * the tower, like `muzzleM`); from then patch `names` (FF the two-digit dart) is
+ * drawn over the base: its socket is empty. `riseBeforeS` before the reload each
+ * empty socket plays `rise.names` (FF the dart, KK the frame) once, and only the
+ * base shows again. All patches are in one sheet and share the base's anchor.
+ */
+export interface TowerGoneArt {
+  sheet: string;
+  names: string;
+  count: number;
+  riseBeforeS: number;
+  rise: { names: string; frames: number; fps: number };
+  socketsM: [number, number, number][];
 }
 
 /**

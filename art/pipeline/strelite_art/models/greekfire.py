@@ -50,10 +50,10 @@ STYLE = {
             rope="hemp", plat="timber_varnish"),                 # copper and lacquered wood (user 2026-11-22)
     3: dict(wood="timber_oak", fit="bronze_old", pipe="bronze_old", nozzle="bronze_old", vessel="bronze_old",
             rope="hemp", plat="timber_oak"),
-    4: dict(wood="timber_oak", fit="iron_black", pipe="bronze_old", nozzle="iron_black", vessel="iron_black",
-            rope="hemp", plat="timber_oak"),
+    4: dict(wood="timber_oak", fit="iron_black", pipe="gold_trim", nozzle="iron_black", vessel="iron_black",
+            rope="hemp", plat="copper"),               # gold siphon and hose, copper stand (user 2026-12-05)
     5: dict(wood="silver_satin", fit="gold_trim", pipe="gold_trim", nozzle="gold_trim", vessel="silver_satin",
-            rope="steel_cable", plat="timber_oak"),
+            rope="steel_cable", plat="obsidian"),           # obsidian stand (user 2026-12-05)
     6: dict(wood="stone_jet", fit="silver", pipe="silver", nozzle="silver", vessel="stone_jet",
             rope="steel_cable", plat="stone_jet"),
     7: dict(wood="stone_jet", fit="gold_trim", pipe="b67_platinum", nozzle="gold_trim", vessel="stone_jet",
@@ -110,10 +110,12 @@ def _platform(k, root, level, s):
     if level >= 6:
         from .lamia import platform_myth
         return platform_myth(k, root, level)
-    for i in range(7):                                   # a square plank floor on two sleepers
+    if level in (4, 5):
+        _stand(k, root, level, W)
+    for i in range(7 if level < 4 else 0):               # a square plank floor on two sleepers
         x = -1.2 + i * 0.4
         k.box("plank", (0.38, 2.6, 0.08), (x, 0, 0.16), W, parent=root, bevel=0.008)
-    for y in (-1.0, 1.0):
+    for y in ((-1.0, 1.0) if level < 4 else ()):
         k.box("sleeper", (2.8, 0.22, 0.14), (0, y, 0.07), W, parent=root, bevel=0.01)
     k.cylinder("swivel_post", 0.16, 0.2, (0, 0, 0.2), s["fit"] if level > 1 else W, segs=16, parent=root)
     if level == 2:                                       # iron ring the carriage slides on
@@ -129,6 +131,32 @@ def _platform(k, root, level, s):
             d = Vector((math.cos(a), math.sin(a), 0))
             k.box("tooth", (0.05, 0.03, 0.05), d * 0.44 + Vector((0, 0, 0.235)), m, rot=(0, 0, a), parent=root,
                   bevel=False)
+
+
+def _stand(k, root, level, W):
+    """4: a deck of riveted copper plates on copper-sheathed sleepers with a raised rim; 5: a stepped
+    plinth of polished obsidian with gold lines between the steps (user 2026-12-05). Top at 0.2 m."""
+    if level == 4:
+        for y in (-1.0, 1.0):
+            k.box("sleeper", (2.8, 0.22, 0.12), (0, y, 0.06), W, parent=root, bevel=0.012)
+        for i in range(4):                               # 4 x 4 plates, small gaps read as seams
+            for j in range(4):
+                c = Vector((-0.975 + i * 0.65, -0.975 + j * 0.65, 0.16))
+                k.box("deck_plate", (0.63, 0.63, 0.08), c, W, parent=root, bevel=0.01)
+                for u in (-0.27, 0.27):
+                    for v in (-0.27, 0.27):
+                        _ball(k, root, c + Vector((u, v, 0.04)), 0.016, "brass", subdiv=1)
+        for sx in (-1, 1):                               # raised rim along the edges
+            k.box("deck_rim", (0.08, 2.68, 0.07), (sx * 1.32, 0, 0.215), W, parent=root, bevel=0.01)
+            k.box("deck_rim", (2.68, 0.08, 0.07), (0, sx * 1.32, 0.215), W, parent=root, bevel=0.01)
+        return
+    for z, h, side in ((0.0, 0.1, 2.9), (0.1, 0.1, 2.6)):  # two polished steps
+        k.box("plinth_step", (side, side, h), (0, 0, z + h / 2), W, parent=root, bevel=0.025)
+        for sx in (-1, 1):                               # a gold line round the top edge of each step
+            k.box("plinth_gold", (side + 0.01, 0.025, 0.012), (0, sx * side / 2, z + h - 0.01), "gold_trim",
+                  parent=root, bevel=False)
+            k.box("plinth_gold", (0.025, side + 0.01, 0.012), (sx * side / 2, 0, z + h - 0.01), "gold_trim",
+                  parent=root, bevel=False)
 
 
 def _fuel_pile(k, root, level, s):
@@ -166,7 +194,7 @@ def _amphora(k, parent, base, r, mat):
 
 # -- the turning carriage ------------------------------------------------------------------
 def _carriage(k, t, level, s):
-    W = s["wood"] if level != 5 else "timber_oak"
+    W = {4: "copper", 5: "obsidian"}.get(level, s["wood"])      # 4-5: the stand in copper / obsidian (user 2026-12-05)
     for sx in (-1, 1):
         k.box("cheek", (0.14, 2.3, 0.22), (sx * 0.7, -0.1, DECK_Z - 0.12), W, parent=t, bevel=0.01)
     k.box("deck", (1.6, 2.3, 0.08), (0, -0.1, DECK_Z), W, parent=t, bevel=0.008)

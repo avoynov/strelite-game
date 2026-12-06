@@ -165,8 +165,10 @@ export interface Tower {
   retargetIn: number;
   /** Lens: enemies it gave up on (too little health left to be worth it). */
   dropped?: number[];
-  /** Darts: darts still to loose in this burst. */
+  /** Darts: bees in the phiale, ready to fly. */
   burst: number;
+  /** Darts: one entry per empty socket, oldest first: seconds until a new bee fills it. */
+  refills?: number[];
   /** Siege mode: health; the gun is wrecked at 0 (in the base it stays as a wreck to rebuild). Unused elsewhere. */
   hp: number;
   maxHp: number;
@@ -260,6 +262,8 @@ export interface Projectile {
   /** Dart: seconds of its loop before it heads in, and seconds it has circled with nothing to strike. */
   loop?: number;
   idle?: number;
+  /** Dart: seconds until it looks again whether its target is still worth it. */
+  recheck?: number;
   /** Harpoon: the hook slows what it strikes. */
   hook?: boolean;
 }
@@ -342,8 +346,21 @@ const BOSS_STUN_GUARD = 3;
 const STUN_GUARD = 1.5;
 /** Darts: seconds between darts of a burst; seconds of the loop each makes before heading in; seconds one circles with nothing to strike before it drops. */
 const DART_GAP = 0.07;
-const DART_LOOP = 0.35;
+/** Darts: a whole burst leaves within this many seconds, however many bees the phiale holds. */
+const DART_BURST = 1.5;
+const DART_LOOP = 0.6;   // long enough for the bees' figures in the air (render: beeFigure)
 const DART_IDLE = 2;
+/**
+ * Darts: a bee passes over an enemy when more than this share of its damage
+ * would be overkill by the forecast (1: only enemies that will be dead before
+ * it strikes). With DART_TURN, bees in flight look again every DART_RECHECK
+ * seconds and turn away from such a target. Tested 2026-12-06 over 54 battles:
+ * a 0.5 rule and turning in flight cost ~2% of kills (wounded enemies left
+ * alive), so both are off; the forecast alone gains a little.
+ */
+const DART_WASTE = 1;
+const DART_TURN = false;
+const DART_RECHECK = 0.2;
 /** Rockets: a rocket whose target is gone bursts where it is. */
 /** Harpoon: the hook (research) slows its target by this share, for this many seconds. */
 const HOOK_SLOW = 0.4;
@@ -385,6 +402,25 @@ export const RAID = { speed: 7, riders: 3 };
 const ARMY_INTERVAL = 0.45;
 
 /** Deterministic pseudo-random number in [0, 1) from an integer. */
+/** One enemy's forecast (see Game.buildForecast). */
+interface Forecast {
+  /** Rounds in flight at it: [seconds to strike, damage after armour, round id] triples. */
+  arr: number[];
+  /** Flame damage per second after armour. */
+  dps: number;
+  /** Lens: share of its health burnt each second, from `lensAt` seconds on. */
+  lensK: number;
+  lensAt: number;
+  /** Guns locked on it: [first strike in s, seconds between shots, damage after armour] triples. */
+  shots: number[];
+}
+
+function fcFor(m: Map<number, Forecast>, id: number): Forecast {
+  let f = m.get(id);
+  if (!f) m.set(id, (f = { arr: [], dps: 0, lensK: 0, lensAt: 0, shots: [] }));
+  return f;
+}
+
 function hash01(n: number): number {
   let h = n | 0;
   h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
@@ -2180,7 +2216,9 @@ export class Game {
   }
 
   private fireTowers(dt: number): void {
-    this.incoming = null;
+    this.forecast = null;
+    this.dartReach.clear();
+    const darts: Tower[] = [];
     for (const t of this.towers) {
       t.cooldown = Math.max(0, t.cooldown - dt);
       t.firing = false;
@@ -2188,9 +2226,9 @@ export class Game {
       if (t.job?.kind === 'build' || isWreck(t)) continue;
       const def: TowerDef = this.defOf(t.def);
       const lvl = this.levelOf(t);
-      // Darts: a burst under way goes on, each dart with its own target.
+      // Darts go last, once every other gun has fired this tick (their forecast counts those rounds).
       if (def.projectile === 'darts') {
-        this.fireDarts(t, def, lvl, dt);
+        darts.push(t);
         continue;
       }
       const target = this.pickTarget(t);
@@ -2252,8 +2290,8 @@ export class Game {
         p.hit = [];
       }
       if (lvl.pct !== undefined && (this.upgrades?.gun[t.def].spool ?? 0) > 0) p.hook = true;
-      this.addIncoming(p);
     }
+    for (const t of darts) this.fireDarts(t, this.defOf(t.def), this.levelOf(t), dt);
   }
 
   /** Put a round in flight from a gun. */
@@ -2290,34 +2328,110 @@ export class Game {
     return isBoss(e.def) ? BOSS_PCT : 1;
   }
 
-  /** Damage already on its way to each enemy, after armour (rounds that follow it, shells bursting on it). */
-  private incoming: Map<number, number> | null = null;
+  /**
+   * What will happen to each enemy over the next few seconds, for the bees:
+   * rounds in flight, flame and lens burning it, and the next shots of guns
+   * locked on it. Built once a tick, only when a bee asks (see buildForecast).
+   */
+  private forecast: Map<number, Forecast> | null = null;
 
-  private incomingTo(e: Enemy): number {
-    if (!this.incoming) {
-      this.incoming = new Map();
-      for (const p of this.projectiles) this.addIncoming(p);
-    }
-    return this.incoming.get(e.id) ?? 0;
+  private forecastOf(e: Enemy): Forecast | undefined {
+    return (this.forecast ??= this.buildForecast()).get(e.id);
   }
 
-  private addIncoming(p: Projectile): void {
-    const m = this.incoming;
+  private buildForecast(): Map<number, Forecast> {
+    const m = new Map<number, Forecast>();
+    this.forecast = m;
+    for (const p of this.projectiles) this.addForecast(p);
+    for (const t of this.towers) {
+      if (!t.targetId || t.job?.kind === 'build' || isWreck(t)) continue;
+      const def: TowerDef = this.defOf(t.def);
+      const kind = def.projectile;
+      if (kind === 'darts' || kind === 'flash') continue;
+      const e = this.enemies.find((o) => o.id === t.targetId && o.alive);
+      if (!e) continue;
+      const lvl = this.levelOf(t);
+      const f = fcFor(m, e.id);
+      if (kind === 'beam') {
+        if (t.heat <= 0) continue;
+        const full = lvl.damage;
+        const from = (def.rampFrom ?? full) * (full / def.levels[0]!.damage);
+        const dps = from + (full - from) * (def.rampTime ? Math.min(1, t.heat / def.rampTime) : 1);
+        f.dps += afterArmor(dps / BEAM_HITS_PER_SECOND, this.armorOf(e), def.pierce) * BEAM_HITS_PER_SECOND;
+      } else if (kind === 'lens') {
+        f.lensK += (lvl.pct ?? 0) * this.pctFactor(e);
+        f.lensAt = Math.max(f.lensAt, (def.focus ?? 0) - t.heat);
+      } else {
+        const raw = lvl.pct !== undefined ? lvl.pct * e.maxHp * this.pctFactor(e) : lvl.damage;
+        const travel = kind === 'rail' ? 0 : Math.hypot(e.x - t.x, e.y - t.y) / lvl.projectileSpeed;
+        f.shots.push(t.cooldown + travel, lvl.fireInterval, afterArmor(raw, this.armorOf(e), def.pierce));
+      }
+    }
+    return m;
+  }
+
+  /** Seconds until a round in flight strikes, by where it is now. */
+  private etaOf(p: Projectile, x: number, y: number): number {
+    return (p.kind === 'dart' ? Math.max(0, p.loop ?? 0) : 0) + Math.hypot(x - p.x, y - p.y) / p.speed;
+  }
+
+  /** Count a round in flight in the forecast (shells: every enemy in the blast). */
+  private addForecast(p: Projectile): void {
+    const m = this.forecast;
     if (!m) return;
     if (p.kind === 'shell') {
+      const eta = this.etaOf(p, p.tx, p.ty);
       for (const e of this.enemies) {
         if (!e.alive || e.air || Math.hypot(e.x - p.tx, e.y - p.ty) > p.splash + ENEMIES[e.def].radius) continue;
-        m.set(e.id, (m.get(e.id) ?? 0) + afterArmor(p.damage, this.armorOf(e), p.pierce));
+        fcFor(m, e.id).arr.push(eta, afterArmor(p.damage, this.armorOf(e), p.pierce), p.id);
       }
       return;
     }
-    const e = this.enemies.find((o) => o.id === p.targetId);
-    if (e) m.set(e.id, (m.get(e.id) ?? 0) + afterArmor(p.damage, this.armorOf(e), p.pierce));
+    const e = this.enemies.find((o) => o.id === p.targetId && o.alive);
+    if (e) fcFor(m, e.id).arr.push(this.etaOf(p, e.x, e.y), afterArmor(p.damage, this.armorOf(e), p.pierce), p.id);
   }
 
-  /** An enemy the rounds already in flight will kill. */
-  private doomed(e: Enemy): boolean {
-    return this.incomingTo(e) >= e.hp;
+  /** A dart turned to another enemy: move it in the forecast. */
+  private moveForecast(p: Projectile, from: number): void {
+    const f = this.forecast?.get(from);
+    if (f) {
+      for (let i = 0; i < f.arr.length; i += 3) {
+        if (f.arr[i + 2] === p.id) {
+          f.arr.splice(i, 3);
+          break;
+        }
+      }
+    }
+    this.addForecast(p);
+  }
+
+  /**
+   * Health an enemy is expected to have `T` seconds from now, by the forecast,
+   * leaving out the round `skip` (a bee asking about its own target). Rounds
+   * in flight count only if they strike by then, or with `all` every one of
+   * them (they are on their way and will strike, whoever comes first).
+   */
+  private hpAt(e: Enemy, T: number, skip = 0, all = false): number {
+    const f = this.forecastOf(e);
+    if (!f) return e.hp;
+    let hp = e.hp - f.dps * T;
+    const a = f.arr;
+    for (let i = 0; i < a.length; i += 3) if ((all || a[i]! <= T) && a[i + 2] !== skip) hp -= a[i + 1]!;
+    const s = f.shots;
+    for (let i = 0; i < s.length; i += 3) {
+      const step = Math.max(0.05, s[i + 1]!);
+      for (let at = s[i]!; at <= T; at += step) hp -= s[i + 2]!;
+    }
+    if (f.lensK > 0 && T > f.lensAt && hp > 0) hp *= Math.exp(-f.lensK * (T - f.lensAt));
+    return hp;
+  }
+
+  /** Share of a bee's damage (after armour) that would be overkill on `e`, striking `T` seconds from now; 1 when `e` will be dead by then. */
+  private dartWaste(e: Enemy, damage: number, pierce: number, T: number, skip = 0, all = false): number {
+    const left = this.hpAt(e, T, skip, all);
+    if (left <= 0) return 1;
+    const d = afterArmor(damage, this.armorOf(e), pierce);
+    return d > left ? (d - left) / d : 0;
   }
 
   /** Lens: seconds between looks for the healthiest. */
@@ -2381,46 +2495,131 @@ export class Game {
   }
 
   /**
-   * Darts: when the pause is over a burst begins; the darts leave one after
-   * another, each picking its own target (see pickDart) and making a loop or
-   * two before it heads in.
+   * Darts: the phiale holds `darts` bees, ready to fly. While there are bees
+   * and enemies the forecast does not see dead by the time a bee would
+   * strike, they leave one after another, each picking its own target (see pickDart) and making a loop or two before it
+   * heads in. Bees with nothing to fly at wait, ready. Each bee reloads on its
+   * own (user 2026-12-06): a new one fills its socket the level's fire
+   * interval after it left.
    */
   private fireDarts(t: Tower, def: TowerDef, lvl: TowerLevel, dt: number): void {
-    if (t.burst <= 0) {
-      if (t.cooldown > 0 || !this.candidates(t).length) return;
-      t.burst = (lvl.darts ?? 1) + (this.upgrades?.gun[t.def].darts ?? 0);
-      t.heat = 0;
+    const full = (lvl.darts ?? 1) + (this.upgrades?.gun[t.def].darts ?? 0);
+    const refills = (t.refills ??= []);
+    for (let i = 0; i < refills.length; i++) refills[i]! -= dt;
+    while (refills.length && refills[0]! <= 0) {
+      refills.shift();
+      t.burst++;
     }
+    // A new gun, or a level that holds more bees: the sockets that are not waiting for a bee are full.
+    if (t.burst + refills.length < full) t.burst = full - refills.length;
     t.heat -= dt;
     while (t.burst > 0 && t.heat <= 0) {
       const target = this.pickDart(t);
-      if (!target) {
-        t.burst = 0;
-        break;
-      }
+      if (!target) break;
       t.aim = Math.atan2(target.y - t.y, target.x - t.x);
       const p = this.launch(t, 'dart', target.id, lvl.damage, def, lvl, target.x, target.y);
       p.loop = DART_LOOP * (0.6 + 0.8 * hash01(p.id * 7919));
       p.idle = 0;
-      this.addIncoming(p);
+      p.recheck = DART_RECHECK * hash01(p.id * 31);
+      this.addForecast(p);
       t.burst--;
-      t.heat += DART_GAP;
+      refills.push(lvl.fireInterval);
+      t.heat += Math.min(DART_GAP, DART_BURST / Math.max(1, full));
     }
-    if (t.burst <= 0) t.cooldown = lvl.fireInterval;
+    if (t.heat < 0) t.heat = 0;                 // waiting for a target banks no time
   }
 
-  /** A dart's target: at random, nearer ones likelier and armoured ones less, never one the rounds in flight will kill. */
-  private pickDart(t: Tower, from: { x: number; y: number } = t, salt = 0): Enemy | undefined {
-    const list = this.candidates(t).filter((e) => !this.doomed(e));
-    if (!list.length) return undefined;
-    const w = list.map((e) => 1 / (1 + Math.hypot(e.x - from.x, e.y - from.y)) / (1 + 0.15 * this.armorOf(e)));
-    const sum = w.reduce((a, b) => a + b, 0);
-    let r = hash01(this.nextId * 2654435761 + t.id * 97 + salt) * sum;
-    for (let i = 0; i < list.length; i++) {
-      r -= w[i]!;
-      if (r <= 0) return list[i];
+  /** Enemies in reach of each bee gun this tick (dead ones drop out by the forecast: hpAt <= 0). */
+  private dartReach = new Map<number, Enemy[]>();
+
+  /**
+   * A dart's target. Each enemy in range is weighed by what will have happened
+   * to it by the time this bee strikes (see hpAt): enemies the forecast sees
+   * dead by then, or (DART_WASTE < 1) where more of the bee's damage would be
+   * overkill, are left out. Of the rest one is picked at random, nearer ones
+   * likelier and armoured ones less. When none is left but some would still
+   * take part of the hit, the bee takes the one that wastes least; when all of
+   * them will be dead by then, none (a bee in the phiale waits, ready).
+   * `p`: a bee already in flight.
+   */
+  private pickDart(t: Tower, from: { x: number; y: number } = t, salt = 0, p?: Projectile): Enemy | undefined {
+    const def: TowerDef = this.defOf(t.def);
+    const lvl = this.levelOf(t);
+    const damage = p ? p.damage : lvl.damage;
+    const speed = p ? p.speed : lvl.projectileSpeed;
+    const loop = p ? Math.max(0, p.loop ?? 0) : DART_LOOP * (0.6 + 0.8 * hash01(this.nextId * 7919));
+    const skip = p ? p.id : 0;
+    const good: Enemy[] = [];
+    const w: number[] = [];
+    let best: Enemy | undefined;
+    let bestWaste = 1;
+    let bestD = Infinity;
+    let reach = this.dartReach.get(t.id);
+    if (!reach) this.dartReach.set(t.id, (reach = this.candidates(t)));
+    for (const e of reach) {
+      const d = Math.hypot(e.x - from.x, e.y - from.y);
+      // Its own target: only rounds that beat it there count (the later of two bees turns away, not both);
+      // any other: every round on its way counts, so a new bee never piles onto a strike already made.
+      const all = !p || e.id !== p.targetId;
+      const waste = this.dartWaste(e, damage, def.pierce, loop + d / speed, skip, all);
+      if (waste < 1 && waste <= DART_WASTE) {
+        good.push(e);
+        w.push(1 / (1 + d) / (1 + 0.15 * this.armorOf(e)));
+      } else if (waste < bestWaste || (waste === bestWaste && waste < 1 && d < bestD)) {
+        best = e;
+        bestWaste = waste;
+        bestD = d;
+      }
     }
-    return list[list.length - 1];
+    if (!good.length) return best;
+    let r = hash01(this.nextId * 2654435761 + t.id * 97 + salt) * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < good.length; i++) {
+      r -= w[i]!;
+      if (r <= 0) return good[i];
+    }
+    return good[good.length - 1];
+  }
+
+  /**
+   * Bees in flight look again every DART_RECHECK seconds. One circling with
+   * nothing to strike looks for a target. With DART_TURN, one whose target the
+   * forecast sees dead before it strikes (other rounds, fire, lens, the next
+   * shots of guns locked on it), or past DART_WASTE, turns to a better enemy.
+   * Runs before anything moves this tick, so the forecast still matches.
+   */
+  private recheckDarts(dt: number): void {
+    let byId: Map<number, Enemy> | undefined;
+    for (const p of this.projectiles) {
+      if (p.kind !== 'dart') continue;
+      p.recheck = (p.recheck ?? 0) - dt;
+      if (p.recheck > 0) continue;
+      p.recheck = Math.max(p.recheck + DART_RECHECK, DART_RECHECK * 0.5);
+      if (!byId) {
+        byId = new Map();
+        for (const e of this.enemies) if (e.alive) byId.set(e.id, e);
+      }
+      const target = byId.get(p.targetId);
+      const tower = this.towerById(p.towerId);
+      if (!tower) continue;
+      if (!target) {
+        // A bee circling with nothing to strike looks for a new target only this often (one that just lost its target looks at once, as it moves).
+        if (!p.idle) continue;
+        const next = this.pickDart(tower, p, p.id, p);
+        if (next) {
+          p.targetId = next.id;
+          this.addForecast(p);
+        }
+        continue;
+      }
+      if (!DART_TURN) continue;
+      const waste = this.dartWaste(target, p.damage, p.pierce, this.etaOf(p, target.x, target.y), p.id);
+      if (waste < 1 && waste <= DART_WASTE) continue;
+      const next = this.pickDart(tower, p, p.id, p);
+      if (!next || next === target) continue;
+      const from = p.targetId;
+      p.targetId = next.id;
+      this.moveForecast(p, from);
+    }
   }
 
   /** Flame: damage per second ramps from `rampFrom` to full while it stays on one target. */
@@ -2674,15 +2873,19 @@ export class Game {
   }
 
   private moveProjectiles(dt: number): void {
+    if (this.projectiles.some((p) => p.kind === 'dart')) this.recheckDarts(dt);
     const keep: Projectile[] = [];
     for (const p of this.projectiles) {
       const tower = this.towerById(p.towerId);
       if (p.kind !== 'shell') {
         let target = this.enemies.find((e) => e.id === p.targetId && e.alive);
-        if (!target && (p.kind === 'disc' || p.kind === 'dart')) {
+        if (!target && (p.kind === 'disc' || (p.kind === 'dart' && !p.idle))) {
           // A disc picks the next by its bounce rule; a dart one nobody else will kill.
-          target = p.kind === 'disc' ? this.nextBounce(p, p.x, p.y) : tower ? this.pickDart(tower, p, p.id) : undefined;
-          if (target) p.targetId = target.id;
+          target = p.kind === 'disc' ? this.nextBounce(p, p.x, p.y) : tower ? this.pickDart(tower, p, p.id, p) : undefined;
+          if (target) {
+            p.targetId = target.id;
+            if (p.kind === 'dart') this.addForecast(p);
+          }
         }
         if (!target) {
           if (p.kind === 'rocket') {

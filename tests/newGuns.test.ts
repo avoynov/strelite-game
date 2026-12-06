@@ -97,6 +97,48 @@ describe('new guns', () => {
     expect(shots.length).toBeLessThanOrEqual(2 * TOWERS.bees.levels[0].darts!);
   });
 
+  it('steel bees: no bee flies at an enemy that other rounds will kill before it strikes', () => {
+    const g = scenario([{ enemy: 'infantry', count: 6, hp: 1e5, interval: 0.4 }]);
+    const id = buildNear(g, 'bees', 4, 2);
+    const t = g.towerById(id)!;
+    // Hold the bees back until the enemies are in range, then look at one of them.
+    t.burst = 0;
+    t.refills = Array(TOWERS.bees.levels[0].darts!).fill(1e9);
+    g.startWave();
+    const sim = g as unknown as {
+      candidates(t: unknown): { id: number; hp: number; x: number; y: number }[];
+      pickDart(t: unknown, from?: unknown, salt?: number, p?: unknown): { id: number } | undefined;
+      launch(t: unknown, kind: string, targetId: number, damage: number, def: unknown, lvl: unknown, tx: number, ty: number): { id: number; loop?: number; targetId: number; recheck?: number };
+      forecast: unknown;
+    };
+    for (let i = 0; i < 60 / TICK && sim.candidates(t).length < 3; i++) g.step(TICK);
+    const near = sim.candidates(t);
+    expect(near.length).toBeGreaterThanOrEqual(2);
+    const [a] = near;
+    const bee = TOWERS.bees.levels[0].damage;
+    const def = TOWERS.bees;
+    const lvl = TOWERS.bees.levels[0];
+    const picks = (n: number) => {
+      const seen = new Set<number>();
+      for (let i = 0; i < n; i++) {
+        sim.forecast = null;
+        g.nextId += 1;
+        const e = sim.pickDart(t);
+        if (e) seen.add(e.id);
+      }
+      return seen;
+    };
+    // Another gun's round, striking first, will kill `a`: no bee goes there.
+    a.hp = 1e5;
+    const shot = sim.launch(t, 'direct', a.id, 1e5, def, lvl, a.x, a.y);
+    (shot as { x: number; y: number }).x = a.x;
+    (shot as { x: number; y: number }).y = a.y;
+    expect(picks(200).has(a.id)).toBe(false);
+    // With a fifth of a bee's damage left there, the bees still fly at it.
+    (shot as { damage?: number }).damage = 1e5 - 0.2 * bee;
+    expect(picks(200).has(a.id)).toBe(true);
+  });
+
   it('tailspear locks on to the rearmost enemy in range', () => {
     const g = scenario([{ enemy: 'truck', count: 8, hp: 1e5, interval: 0.5 }]);
     const id = buildNear(g, 'zadnoper', 6, 2);
