@@ -3,6 +3,8 @@ import type { AudioSettings } from '../audio/audio';
 import type { QualityChoice } from '../perf';
 import type { InstallWay } from '../pwa/install';
 import type { Cheats } from '../cheats';
+import { exportSave, pickSaveFile, queueSave, readBackup } from '../save/backup';
+import { parseSave, type SaveFile } from '../save/saveFile';
 
 export interface PauseCallbacks {
   audio(): AudioSettings;
@@ -19,7 +21,18 @@ export interface PauseCallbacks {
   setCheats(c: Partial<Cheats>): void;
   /** The menu closed: play on. */
   resume(): void;
+  /** A short message over the game. */
+  toast(text: string): void;
 }
+
+/** A save waiting for the player's yes before it replaces the current one. */
+interface Pending {
+  from: 'file' | 'backup';
+  save: SaveFile;
+}
+
+const when = (at: number) =>
+  new Date(at).toLocaleString(getLang() === 'bg' ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const QUALITIES: readonly QualityChoice[] = ['auto', 'high', 'low'];
 const LANGS: readonly Lang[] = ['bg', 'en'];
@@ -35,6 +48,9 @@ const ADD_ICON = '<svg class="pm-share" viewBox="0 0 24 24" aria-hidden="true"><
 export class PauseMenu {
   readonly el: HTMLElement;
   private iosHelp = false;
+  private pending: Pending | null = null;
+  /** The browser promised to keep the save (null until asked). */
+  private persisted: boolean | null = null;
 
   constructor(private readonly cb: PauseCallbacks) {
     this.el = document.createElement('div');
@@ -73,6 +89,9 @@ export class PauseMenu {
           this.cb.setCheats({ [key]: !this.cb.cheats()[key] });
           break;
         }
+        case 'save':
+          this.onSave(value ?? '');
+          return;
         case 'toBase':
           this.el.hidden = true;
           this.cb.toBase();
@@ -95,6 +114,12 @@ export class PauseMenu {
 
   open(): void {
     this.iosHelp = false;
+    this.pending = null;
+    void navigator.storage?.persisted?.().then((p) => {
+      if (p === this.persisted) return;
+      this.persisted = p;
+      this.invalidate();
+    }, () => {});
     this.render();
     this.el.hidden = false;
     this.el.querySelector<HTMLElement>('[data-pm="resume"]')?.focus({ preventScroll: true });
@@ -108,6 +133,68 @@ export class PauseMenu {
 
   invalidate(): void {
     if (this.isOpen) this.render();
+  }
+
+  private onSave(what: string): void {
+    switch (what) {
+      case 'export':
+        void exportSave(localStorage).catch(() => this.cb.toast(t('save.exportFailed')));
+        return;
+      case 'import':
+        void pickSaveFile().then((text) => {
+          if (text === null) return;
+          const save = parseSave(text);
+          if (typeof save === 'string') {
+            this.cb.toast(t(`save.error.${save}`));
+            return;
+          }
+          this.pending = { from: 'file', save };
+          this.invalidate();
+        });
+        return;
+      case 'backup': {
+        const save = readBackup(localStorage);
+        if (save) this.pending = { from: 'backup', save };
+        break;
+      }
+      case 'cancel':
+        this.pending = null;
+        break;
+      case 'confirm':
+        if (!this.pending) return;
+        queueSave(sessionStorage, this.pending.save);
+        location.reload();
+        return;
+    }
+    this.render();
+  }
+
+  private saveSection(): string {
+    if (this.pending) {
+      return `<section class="pm-group pm-save">
+          <h2>${t('save.title')}</h2>
+          <p class="pm-warn">${t(this.pending.from === 'file' ? 'save.confirmFile' : 'save.confirmBackup', { when: when(this.pending.save.at) })}</p>
+          <div class="pm-btns">
+            <button class="btn" data-pm="save:cancel">${t('save.cancel')}</button>
+            <button class="btn primary" data-pm="save:confirm">${t('save.replace')}</button>
+          </div>
+        </section>`;
+    }
+    let backup: SaveFile | null = null;
+    try {
+      backup = readBackup(localStorage);
+    } catch {
+      // Blocked storage: no backup to offer.
+    }
+    return `<section class="pm-group pm-save">
+        <h2>${t('save.title')}</h2>
+        <div class="pm-btns">
+          <button class="btn" data-pm="save:export">${t('save.export')}</button>
+          <button class="btn" data-pm="save:import">${t('save.import')}</button>
+        </div>
+        ${backup ? `<button class="btn pm-backup" data-pm="save:backup">${t('save.restore', { when: when(backup.at) })}</button>` : ''}
+        <p class="pm-note">${t(this.persisted ? 'save.kept' : 'save.why')}</p>
+      </section>`;
   }
 
   private render(): void {
@@ -170,6 +257,7 @@ export class PauseMenu {
             ${LANGS.map((l) => `<button class="${getLang() === l ? 'on' : ''}" role="radio" aria-checked="${getLang() === l}" data-pm="lang:${l}">${t(`lang.${l}`)}</button>`).join('')}
           </div>
         </section>
+        ${this.saveSection()}
         ${install}
         <section class="pm-group pm-test">
           <h2>${t('cheat.title')}</h2>
