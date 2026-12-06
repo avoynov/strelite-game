@@ -83,7 +83,7 @@ interface ShotOrigin {
  * a weave, or straight), all smooth curves (no sharp turns, user 2026-12-06), drawn as an offset from the simulated path that fades
  * out before it strikes, so the hit lands where the game says.
  */
-const BEE_FIGURES = ['loop', 'corkscrew', 'eight', 'swoop', 'weave', 'loop', 'straight'] as const;
+const BEE_FIGURES = ['loop', 'corkscrew', 'eight', 'swoop', 'weave', 'loop', 'loop'] as const;
 
 function beeFigure(id: number, age: number, left: number): { side: number; ahead: number; up: number } {
   const r = (n: number) => {
@@ -119,7 +119,17 @@ function beeFigure(id: number, age: number, left: number): { side: number; ahead
     side = R * Math.sin(th * 0.7) * turn;
     up = R * 0.4 * Math.sin(th * 1.4) + R * 0.3;
   }
-  return { side: side * w, ahead: ahead * w, up: up * w };
+  // Late in the flight (user 2026-12-06): one more loop the loop shortly before the hit, whatever the figure.
+  const lateP = 0.45 + 0.15 * r(6);
+  const into = (0.15 + lateP - left) / lateP;
+  let lateAhead = 0, lateUp = 0;
+  if (into > 0 && into < 1 && r(7) < 0.75) {
+    const a = 2 * Math.PI * (into * into * (3 - 2 * into));   // eased in and out: no sharp turn
+    const k = Math.min(1, age / 0.12);
+    lateAhead = R * Math.sin(a) * k;
+    lateUp = R * (1 - Math.cos(a)) * k;
+  }
+  return { side: side * w, ahead: ahead * w + lateAhead, up: up * w + lateUp };
 }
 
 /** Steel bees in flight, per level: trail colour, and the glow of the bees that glow on the phiale (4-7). */
