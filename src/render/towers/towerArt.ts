@@ -1,3 +1,4 @@
+import { timingFor, timingPos, timingTimeTo } from './fireTiming';
 /**
  * Rendered tower art (style В, photoreal): manifest types and the few numbers the
  * game needs to place it. The files live in public/art and are produced by
@@ -70,28 +71,22 @@ export function fireSheet(fire: TowerFireArt, dir: number): { sheet: string; ani
 }
 
 /**
- * Which fire frame (1-based) shows `age` seconds after a shot, or 0 once the
- * animation is over. Wind-up and release play at `fps`; the reload frames are
- * spread over what is left of `reload`. When the reload is shorter than the
- * animation at full speed, all of it plays faster to fit.
+ * Where the shot animation is `age` seconds after a shot: a fractional frame
+ * (1-based; 3.4 is frame 3 blending 40% into frame 4; frames + 1 is the aim
+ * frame), or 0 once it is over. The pace is the gun's own (FIRE_TIMING).
  */
-export function fireFrameAt(fire: TowerFireArt, age: number, reload: number): number {
-  const full = fire.frames / fire.fps;
-  const k = reload > 0 && reload < full ? reload / full : 1;
-  const step = k / fire.fps;
-  const lead = fire.reloadFrom - 1;
-  if (age < lead * step) return 1 + Math.floor(age / step);
-  const tail = fire.frames - lead;
-  const rest = Math.max(tail * step, reload - lead * step);
-  const f = lead + 1 + Math.floor(((age - lead * step) / rest) * tail);
-  return f > fire.frames ? 0 : f;
+export function fireFramePos(fire: TowerFireArt, age: number, reload: number, tower = ''): number {
+  return timingPos(timingFor(tower, fire), age, reload);
+}
+
+/** Which fire frame (1-based) shows `age` seconds after a shot, or 0 once the animation is over. */
+export function fireFrameAt(fire: TowerFireArt, age: number, reload: number, tower = ''): number {
+  return Math.floor(fireFramePos(fire, age, reload, tower));
 }
 
 /** Seconds from the start of a shot animation to the frame where the round leaves. */
-export function releaseDelay(fire: TowerFireArt, reload: number): number {
-  const full = fire.frames / fire.fps;
-  const k = reload > 0 && reload < full ? reload / full : 1;
-  return ((fire.releaseFrame - 1) * k) / fire.fps;
+export function releaseDelay(fire: TowerFireArt, reload: number, tower = ''): number {
+  return timingTimeTo(timingFor(tower, fire), fire.releaseFrame, reload);
 }
 
 export interface TowerArtDef {

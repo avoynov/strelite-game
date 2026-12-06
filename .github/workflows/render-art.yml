@@ -28,6 +28,14 @@ jobs:
           if q.get("branch") != os.environ["GITHUB_REF_NAME"]:      # carried here by a merge: not ours
               q = {}
           jobs = [{"kind": "tower", "model": m, "level": l} for m, ls in q.get("towers", {}).items() for l in ls]
+          # Only the shot frames of a gun, its directions split over `chunks` jobs (a long shot does
+          # not fit one job): {"model": {"levels": [..], "chunks": n}}. Fix the manifest's fire entry by hand.
+          for m, f in q.get("fire", {}).items():
+              n = f.get("chunks", 4)
+              for l in f["levels"]:
+                  for c in range(n):
+                      jobs.append({"kind": "fire", "model": m, "level": l,
+                                   "dirs": " ".join(str(i) for i in range(32) if i % n == c)})
           jobs += [{"kind": "bare", "model": m, "level": 0, "levels": " ".join(map(str, ls))}
                    for m, ls in q.get("bare", {}).items()]                    # bases without the soil patch
           jobs += [{"kind": "ground", "model": "tier", "level": t} for t in q.get("ground", [])]   # HQ ground tiers 2-5
@@ -50,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    name: ${{ matrix.kind }} ${{ matrix.model }} ${{ matrix.level }}
+    name: ${{ matrix.kind }} ${{ matrix.model }} ${{ matrix.level }} ${{ matrix.dirs }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -70,6 +78,7 @@ jobs:
           LEVEL: ${{ matrix.level }}
           STATES: ${{ matrix.states }}
           LEVELS: ${{ matrix.levels }}
+          DIRS: ${{ matrix.dirs }}
         run: |
           set -euo pipefail
           run() { "$@" > render.log 2>&1 || { tail -60 render.log; exit 1; }; grep -cE '^\[(render|round)' render.log || true; }
@@ -77,6 +86,10 @@ jobs:
             run python3 render_sprites.py --model "$MODEL" --style photoreal --levels "$LEVEL" --dirs 32 \
               --fire --fire-dirs 32 --fire-samples 20 --ground patch --ppm 32 --samples 32 --out ../out
             python3 pack_atlas.py --src ../out --dst ../../public/art --models "$MODEL" --levels "$LEVEL"
+          elif [ "$KIND" = fire ]; then
+            run python3 render_sprites.py --model "$MODEL" --style photoreal --levels "$LEVEL" --dirs 32 \
+              --only-dir -1 $DIRS --fire --fire-dirs 32 --fire-samples 20 --ground patch --ppm 32 --samples 32 --out ../out
+            python3 pack_atlas.py --src ../out --dst ../../public/art --models "$MODEL" --levels "$LEVEL" --fire-only $DIRS
           elif [ "$KIND" = bare ]; then
             run python3 render_sprites.py --model "$MODEL" --style photoreal --levels $LEVELS --ground bare \
               --ppm 32 --samples 32 --out ../out
@@ -116,7 +129,7 @@ jobs:
           du -sh frag
       - uses: actions/upload-artifact@v4
         with:
-          name: art-${{ matrix.kind }}-${{ matrix.model }}-${{ matrix.level }}
+          name: art-${{ matrix.kind }}-${{ matrix.model }}-${{ matrix.level }}-${{ strategy.job-index }}
           path: frag
           retention-days: 7
 
