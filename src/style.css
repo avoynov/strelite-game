@@ -1267,3 +1267,13 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
 .uc-name { font: 600 16px/1.15 var(--display); text-transform: uppercase; letter-spacing: 0.04em; }
 .uc-line { color: var(--text); opacity: 0.88; }
 @media (prefers-reduced-motion: reduce) { .unit-card { transition: none; } }
+
+/* ---- hint: one small strip, rare ---------------------------------------- */
+.hint-pill {
+  position: fixed; left: 50%; top: calc(var(--safe-top) + 106px); z-index: 18;
+  max-width: min(420px, calc(100vw - 24px)); padding: 6px 12px; cursor: pointer;
+  background: rgba(16, 19, 14, 0.92); border: 1px solid rgba(242, 201, 76, 0.4); border-radius: 6px;
+  font-size: 12px; line-height: 1.3; text-align: center; color: var(--text);
+  transform: translate(-50%, -6px); opacity: 0; pointer-events: none; transition: opacity 200ms ease, transform 200ms ease;
+}
+.hint-pill.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }

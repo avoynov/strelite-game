@@ -542,4 +542,6 @@ export const en: Record<MessageKey, string> = {
   'enemy.tank.beat': "Howitzer and railgun. ZIS-3 stops at armour 10.",
   'enemy.fortress.what': "Boss: huge armour and health, comes on the last wave.",
   'enemy.fortress.beat': "Railgun and highly upgraded heavy guns.",
+  'hint.air': "Flyers are getting through. These bring them down: {guns}.",
+  'hint.armor': "{name}: the armour stops your guns. These get through: {guns}.",
 };

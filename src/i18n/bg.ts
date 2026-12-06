@@ -541,6 +541,8 @@ export const bg = {
   'enemy.tank.beat': "Гаубица и Релсотрон. ЗИС-3 спира до броня 10.",
   'enemy.fortress.what': "Главатар: огромна броня и живот, идва в последната вълна.",
   'enemy.fortress.beat': "Релсотрон и високо надградени тежки оръдия.",
+  'hint.air': "Въздушните минават. Свалят ги: {guns}.",
+  'hint.armor': "{name}: бронята спира оръдията ти. Пробиват я: {guns}.",
 } as const;
 
 export type MessageKey = keyof typeof bg;

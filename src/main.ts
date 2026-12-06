@@ -11,7 +11,7 @@ import { PortraitArt } from './render/portraitArt';
 import { TowerArt } from './render/towers/spriteTowerView';
 import { ENEMIES, TICK, TOWERS } from './sim/content';
 import { FixedStep } from './sim/fixedStep';
-import { Game, type ActionResult } from './sim/game';
+import { Game, isWreck, type ActionResult } from './sim/game';
 import { buildArcMap, buildPathMap, type Mode } from './sim/maps';
 import { levelArcMap, levelMap } from './sim/levels';
 import { readAimPrefs } from './aimPrefs';
@@ -35,6 +35,7 @@ import { PauseMenu } from './ui/pauseMenu';
 import { Coach } from './ui/coach';
 import { coachSteps } from './ui/coachSteps';
 import { UnitCards } from './ui/unitCard';
+import { Hints, hintForLeak } from './ui/hints';
 import { CHEAT_GOLD, readCheats, writeCheats } from './cheats';
 import type { EnemyId, TowerId } from './sim/content';
 
@@ -490,6 +491,9 @@ async function start(): Promise<void> {
     },
   );
   document.body.appendChild(cards.el);
+  // Few, small hints, only when something gets through that the field has no answer to.
+  const hints = new Hints();
+  document.body.appendChild(hints.el);
   // A finished item is announced wherever the player is.
   let doneCount = research.state.done.length;
   let ticks = 0;
@@ -889,7 +893,11 @@ async function start(): Promise<void> {
           board.addFloat(rankName(ev.rank), tw.x, tw.y, 0xf2c94c);
         }
       }
-      else if (ev.type === 'leak') audio.play('leak');
+      else if (ev.type === 'leak') {
+        audio.play('leak');
+        const field = game.towers.map((tw) => ({ def: tw.def, level: tw.level, standing: !isWreck(tw) && tw.job?.kind !== 'build' }));
+        hints.offer(hintForLeak(ev.def, field, research.upgrades().guns));
+      }
       else if (ev.type === 'blast') {
         board.onBurst(ev.x, ev.y, ev.radius);
         playAt('burst', ev.x, ev.y);
@@ -912,6 +920,7 @@ async function start(): Promise<void> {
       }
       else if (ev.type === 'waveStart') {
         audio.play('waveStart');
+        if (ev.wave === 1) hints.newBattle();
         if (game.base && ev.wave === 1) saveBase();
         saveBattle();
       }
