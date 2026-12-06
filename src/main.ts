@@ -34,6 +34,7 @@ import { AUTO_STEPS, FrameWatch, qualityFor, readChoice, saveAutoStep, saveChoic
 import { PauseMenu } from './ui/pauseMenu';
 import { Coach } from './ui/coach';
 import { coachSteps } from './ui/coachSteps';
+import { UnitCards } from './ui/unitCard';
 import { CHEAT_GOLD, readCheats, writeCheats } from './cheats';
 import type { EnemyId, TowerId } from './sim/content';
 
@@ -477,6 +478,18 @@ async function start(): Promise<void> {
     highestWon() > 0 || research.state.done.length > 0,
   );
   document.body.appendChild(coach.el);
+  // The first time an enemy shows up, or a gun opens: a small card at the side; the battle runs on.
+  const cards = new UnitCards(
+    {
+      enemy: (id) => art?.enemyIconCss(id, 64) ?? '',
+      gun: (id) => art?.iconCss(id, 64) ?? '',
+    },
+    {
+      enemies: (Object.keys(ENEMIES) as EnemyId[]).filter((id) => ENEMIES[id].unlockLevel <= highestWon()),
+      guns: research.upgrades().guns,
+    },
+  );
+  document.body.appendChild(cards.el);
   // A finished item is announced wherever the player is.
   let doneCount = research.state.done.length;
   let ticks = 0;
@@ -494,6 +507,7 @@ async function start(): Promise<void> {
       hud.invalidate();
     }
     doneCount = done.length;
+    cards.sawGuns(research.upgrades().guns);
     // The base is saved every second, and its builders finish on the clock.
     saveBase();
     const before = baseStore.state;
@@ -832,6 +846,7 @@ async function start(): Promise<void> {
   app.ticker.add((ticker) => {
     if (cheats.gold || cheats.instant) applyCheats();
     coach.tick(paused || arsenal.isOpen || lab.isOpen || levels.isOpen);
+    for (const e of game.enemies) cards.sawEnemy(e.def);
     const frame = ticker.deltaMS / 1000;
     const alpha = loop.advance(frame);
     for (const ev of game.drainEvents()) {
