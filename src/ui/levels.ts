@@ -131,7 +131,7 @@ export class LevelSelect {
           </nav>`
         : ''}
       <ol class="lv-list">${items.join('')}</ol>
-      <footer class="lab-foot">
+      <footer class="lab-foot lv-foot">
         <button class="btn" data-lv="close">${t('action.back')}</button>
       </footer>`;
   }
