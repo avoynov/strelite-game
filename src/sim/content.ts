@@ -411,7 +411,7 @@ export const TOWERS = {
     targeting: 'swarm',
     pierce: 0.25,
     hitsAir: true,
-    levels: levelsWith({ cost: 340, damage: 30, fireInterval: 3.5, range: 9.5, projectileSpeed: 13, darts: 34 }, [
+    levels: levelsWith({ cost: 340, damage: 30, fireInterval: 3.5, range: 9.5, projectileSpeed: 8, darts: 34 }, [
       { damage: 10.6 }, { darts: 40, damage: 14.6 }, { darts: 48, damage: 19.2 }, { darts: 55, damage: 27.9 },
       { darts: 64, damage: 46.4 }, { darts: 76, damage: 51 }, { darts: 89, damage: 60.2 },
     ]),

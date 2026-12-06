@@ -73,6 +73,8 @@ interface ShotOrigin {
   bee?: number;
   /** Steel bees: where the bee was drawn last frame (grid cells, height in tiles), for its heading and trail. */
   last?: [number, number, number];
+  /** Steel bees: screen point where the bee last left a puff of its trail. */
+  puffAt?: [number, number];
 }
 
 /**
@@ -92,12 +94,14 @@ function beeFigure(id: number, age: number, left: number): { side: number; ahead
   const R = 0.28 + 0.2 * r(2);                       // tiles
   const P = 0.4 + 0.25 * r(3);                       // seconds per turn
   const turn = r(4) < 0.5 ? 1 : -1;
-  const w = Math.min(1, Math.max(0, age / 0.12)) * Math.min(1, Math.max(0, left / 0.35));
+  // Figures all the way, easing out only in the last moment before the hit.
+  const w = Math.min(1, Math.max(0, age / 0.12)) * Math.min(1, Math.max(0, left / 0.15));
   const th = (2 * Math.PI * Math.max(0, age - 0.05)) / P;
   let side = 0, ahead = 0, up = 0;
   if (fig === 'loop') {
-    // One or two loops the loop: up, over backwards and down, then on.
-    const a = Math.min(th, 2 * Math.PI * (1 + Math.floor(r(5) * 2)));
+    // Loops the loop again and again, a short straight run between them.
+    const cyc = th % (2 * Math.PI * (1.5 + r(5)));
+    const a = Math.min(cyc, 2 * Math.PI);
     ahead = R * Math.sin(a);
     up = R * (1 - Math.cos(a));
     side = 0.15 * R * Math.sin(a / 2) * turn;
@@ -121,6 +125,11 @@ function beeFigure(id: number, age: number, left: number): { side: number; ahead
 /** Steel bees in flight, per level: trail colour, and the glow of the bees that glow on the phiale (4-7). */
 const BEE_TRAIL = [0xdcdcd2, 0x8c8c8c, 0xc8d2e6, 0xffd873, 0xb873ff, 0xbf80ff, 0xd99cff];
 const BEE_GLOW = [0, 0, 0, 0xffd873, 0xb066ff, 0xb873ff, 0xc98cff];
+/** Steel bees: the faint see-through smoke ("burnt air") each bee leaves along its figures, per level. */
+const BEE_SMOKE = [0xe6e2da, 0xb4b2ae, 0xd8d4cc, 0xffe9b8, 0xd9c2ff, 0xdccaff, 0xe6d4ff];
+const PUFF_LIFE = 0.6;
+const PUFF_STEP_PX = 5;
+const PUFF_MAX = 1500;
 
 const FLOAT_LIFE = 0.9;
 const STRIKE_LIFE = 0.18;
@@ -192,6 +201,8 @@ export class BoardRenderer {
   /** Rendered one-shot animations, when the art has them. */
   private readonly effects: Effects | null;
   private readonly shotOrigins = new Map<number, ShotOrigin>();
+  /** Steel bees: puffs of their trails, in screen pixels, aging out over PUFF_LIFE. */
+  private beeSmoke: { x: number; y: number; age: number; color: number }[] = [];
   /** Rendered rounds in flight, by projectile id. */
   private readonly rounds = new Container();
   private readonly roundSprites = new Map<number, Sprite>();
@@ -1088,6 +1099,12 @@ export class BoardRenderer {
   private drawShots(alpha: number, dt: number): void {
     const g = this.shots;
     g.clear();
+    // Steel bees' trails: faint puffs that spread and thin out where the bees have flown.
+    this.beeSmoke = this.beeSmoke.filter((q) => (q.age += dt) < PUFF_LIFE);
+    for (const q of this.beeSmoke) {
+      const k = q.age / PUFF_LIFE;
+      g.circle(q.x, q.y - 4 * k, 1.6 + 4 * k).fill({ color: q.color, alpha: 0.26 * (1 - k) * (1 - k) });
+    }
     const live = new Set<number>();
     for (const p of this.game.projectiles) {
       live.add(p.id);
@@ -1134,6 +1151,10 @@ export class BoardRenderer {
         }
         const x = isoX(gx, gy);
         const y = isoY(gx, gy, h);
+        if (o.bee && (!o.puffAt || Math.hypot(x - o.puffAt[0], y - o.puffAt[1]) > PUFF_STEP_PX) && this.beeSmoke.length < PUFF_MAX) {
+          this.beeSmoke.push({ x, y, age: 0, color: BEE_SMOKE[o.bee - 1] ?? 0xffffff });
+          o.puffAt = [x, y];
+        }
         const dx = isoX(p.tx, p.ty) - x;
         const dy = isoY(p.tx, p.ty, hit) - y;
         const d = Math.hypot(dx, dy) || 1;
