@@ -1,5 +1,6 @@
 import { ENEMIES, ENEMY_IDS, FENCE_LEVELS, TICK, TOWER_IDS, TOWERS, type TowerId } from '../../src/sim/content';
 import type { Game } from '../../src/sim/game';
+import { arcHalfWidth } from '../../src/sim/levels';
 import { TRAP_IDS, TRAPS, trapOpen, type TrapId } from '../../src/sim/traps';
 
 /**
@@ -18,8 +19,10 @@ function trafficOf(g: Game): Float32Array {
   if (g.mode === 'path') {
     for (let i = 0; i < t.length; i++) if (grid.cells[i] === 'path') t[i] = 1;
   } else {
-    for (const s of g.map.arcSpawns ?? []) {
-      // Edge cells the enemies come from all through the level count alike.
+    // Edge cells the enemies can come from on this level (the arc at its widest) count alike;
+    // walkers cross the field in straight lines, so the far sides of the band see none of them.
+    const wide = arcHalfWidth(1, 1, g.level);
+    for (const s of (g.map.arcSpawns ?? []).filter((c) => Math.abs(c.off) <= wide)) {
       for (let c: { x: number; y: number } | null = s; c; c = g.flow.next(c.x, c.y)) {
         if (g.mode === 'siege' && g.fenceAt(c.x, c.y)) break;
         t[grid.index(c.x, c.y)]! += 1 / 8;

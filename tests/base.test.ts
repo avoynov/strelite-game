@@ -83,13 +83,48 @@ describe('the base', () => {
     g.step(TICK);
     expect(t.job).toBeUndefined();
     expect(g.drainEvents().some((e) => e.type === 'built')).toBe(true);
-    // Raising it takes time too, the same in battle; it stays at its level until done.
+    // Raising it takes time too; it stays at its level until done.
     expect(g.upgrade(t.id).ok).toBe(true);
     expect(t.level).toBe(0);
     clock.ms += gunJobSeconds('zis3', 1) * 1000;
     g.step(TICK);
     expect(t.level).toBe(1);
     expect(t.maxHp).toBe(gunHp(t.size, 1));
+  });
+
+  it('during an attack only guns are raised: at once, at a higher price; fences and buildings wait', () => {
+    const { g, wallet } = baseGame(100_000, () => only('infantry', 50, 1e6));
+    const [hx, hy] = HQ_SPOT;
+    expect(g.buildFence(hx - 2, hy + 3).ok).toBe(true);
+    const f = g.fences[0]!;
+    const t = g.towers[0]!;
+    expect(g.inBattle).toBe(false);
+    const peace = g.upgradeCost(t)!;
+    expect(peace).toBe(TOWERS[t.def].levels[1]!.cost);
+    g.startWave();
+    expect(g.inBattle).toBe(true);
+    const war = g.upgradeCost(t)!;
+    expect(war).toBe(Math.round((peace * BASE_RULES.battleUpgrade) / 5) * 5);
+    const before = wallet.gold;
+    expect(g.upgrade(t.id).ok).toBe(true);
+    expect(t.level).toBe(1);
+    expect(t.job).toBeUndefined();
+    expect(wallet.gold).toBe(before - war);
+    expect(g.upgradeFence(f.id)).toEqual({ ok: false, reason: 'inBattle' });
+  });
+
+  it('research done while the game runs counts at once, and the reason a level is shut is told', () => {
+    const state = newBase();
+    state.buildings.hq.level = 10;
+    const { g } = baseGame(1e6, undefined, state);
+    g.setUpgrades(upgrades([], TOWER_IDS));
+    const t = g.towers[0]!;
+    t.level = 2;
+    expect(g.canRaise(t)).toBe(false);
+    expect(g.levelGate(t)).toEqual({ kind: 'lab' });
+    g.setUpgrades(upgrades(['lvl4.crossbow'], TOWER_IDS));
+    expect(g.canRaise(t)).toBe(true);
+    expect(g.levelGate(t)).toBeNull();
   });
 
   it('a gun still being built does not fire', () => {
