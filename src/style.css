@@ -1154,8 +1154,8 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
   position: absolute; inset: 0; z-index: 8;
   display: grid; place-items: center; padding: calc(var(--safe-top) + 16px) 14px calc(var(--safe-bottom) + 16px);
   background: rgba(6, 8, 5, 0.55);
-  animation: sh-fade 160ms ease;
 }
+.hud-sheet.pop { animation: sh-fade 160ms ease; }
 .hud-sheet[hidden] { display: none; }
 @keyframes sh-fade { from { opacity: 0; } }
 .sheet-card {
@@ -1164,10 +1164,11 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
   padding: 16px 18px 18px;
   background: var(--steel); clip-path: var(--cut4);
   box-shadow: inset 0 3px 0 var(--edge);
-  animation: float-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
   touch-action: pan-y;
 }
-@media (prefers-reduced-motion: reduce) { .hud-sheet, .sheet-card { animation: none; } }
+/* Only when the sheet first opens: redraws while it is open (numbers ticking in battle) must not pop it again. */
+.hud-sheet.pop .sheet-card { animation: float-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@media (prefers-reduced-motion: reduce) { .hud-sheet.pop, .hud-sheet.pop .sheet-card { animation: none; } }
 .sh-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .sh-head h3 { margin: 2px 0 0; font: 600 24px/1.05 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--brass-hi, #ffd27a); }
 .sh-body { display: grid; gap: 14px; font-size: 15px; line-height: 1.4; }
@@ -1177,7 +1178,7 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
 .sh-body li::before { content: ''; position: absolute; left: 2px; top: 0.55em; width: 6px; height: 6px; background: var(--brass); transform: rotate(45deg); }
 .sh-hp { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: baseline; font-size: 13px; color: var(--muted); }
 .sh-hp b { color: var(--text); font-variant-numeric: tabular-nums; }
-.sh-hp i { grid-column: 1 / -1; height: 6px; background: linear-gradient(90deg, #7bd36a var(--p), rgba(255, 255, 255, 0.08) var(--p)); }
+.sh-hp i { grid-column: 1 / -1; height: 6px; background: linear-gradient(90deg, #7bd36a var(--hp), rgba(255, 255, 255, 0.08) var(--hp)); }
 .sh-next { padding: 12px 12px 12px 14px; background: rgba(211, 154, 63, 0.08); box-shadow: inset 3px 0 0 var(--brass); }
 .sh-price { display: flex; gap: 16px; margin-top: 10px; font: 600 15px/1 var(--display); letter-spacing: 0.04em; }
 .sh-price > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -1220,3 +1221,80 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
 .sh-price .muted { color: var(--muted); font-size: 13px; }
 .st-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 16px; }
 .st-actions .btn { justify-content: center; }
+
+/* Upgrade steps and building sheets: stat bars instead of sentences (scan at a glance). */
+.sb-lv { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.sb-pips { display: flex; gap: 3px; flex: 1; }
+.sb-pips i { flex: 1; max-width: 22px; height: 6px; background: rgba(255, 255, 255, 0.1); transform: skewX(-20deg); }
+.sb-pips i.on { background: var(--brass, #d39a3f); }
+.sb-pips i.nx { background: #7bd36a; box-shadow: 0 0 6px rgba(123, 211, 106, 0.6); }
+.sb-lv b { font: 600 20px/1 var(--display); letter-spacing: 0.06em; color: var(--text); white-space: nowrap; }
+.sb-lv b em { font-style: normal; color: var(--muted); margin: 0 6px; font-size: 15px; }
+.sb-list { display: grid; gap: 9px; }
+.sb { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 3px 8px; }
+.sb-ico svg { width: 18px; height: 18px; display: block; fill: none; stroke: var(--brass-hi, #ffd27a); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sb-l { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-v { font: 600 17px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sb-v em { font-style: normal; font-size: 14px; margin-left: 6px; }
+.sb-v em.up { color: #8fe07c; }
+.sb-v em.down { color: #ff8a6a; }
+.sb-bar {
+  grid-column: 2 / -1; height: 7px;
+  background: linear-gradient(90deg, var(--brass, #d39a3f) var(--a), #7bd36a var(--a), #7bd36a var(--b), rgba(255, 255, 255, 0.08) var(--b));
+  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+}
+.sb-opens { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.sb-opens > span { font: 600 11px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--brass); }
+.sb-opens b { padding: 4px 8px; background: rgba(123, 211, 106, 0.14); color: #b8efab; font-weight: 600; }
+.sh-price .st-bad { color: #ff8a6a; }
+.sh-price.sh-big { font-size: 24px; }
+.sh-body > .sb-list + .sh-price, .sh-body > .sb-opens + .sh-price { margin-top: 14px; }
+
+/* Glanceable chips and mini bars (floating menus, panels, sheets). */
+.ichips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ichip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px 3px 5px; background: rgba(255, 255, 255, 0.06); font-size: 13px; color: var(--muted); }
+.ichip b { color: var(--text); font-variant-numeric: tabular-nums; }
+.ichip svg { width: 15px; height: 15px; fill: none; stroke: var(--brass-hi, #ffd27a); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.ichip .ico { width: 14px; height: 14px; }
+.st-chips { justify-content: center; margin: 4px 0 10px; }
+.st-chips .ichip { font-size: 16px; padding: 6px 10px; }
+.hpm { display: flex; align-items: center; gap: 6px; margin: 3px 0 2px; }
+.hpm svg { width: 13px; height: 13px; flex: none; fill: none; stroke: #8fe07c; stroke-width: 2; }
+.hpm i { flex: 1; min-width: 70px; height: 6px; background: linear-gradient(90deg, #7bd36a var(--hp), rgba(255, 255, 255, 0.1) var(--hp)); clip-path: polygon(2px 0, 100% 0, calc(100% - 2px) 100%, 0 100%); }
+.hpm.mid i { background: linear-gradient(90deg, #e3b343 var(--hp), rgba(255, 255, 255, 0.1) var(--hp)); }
+.hpm.mid svg { stroke: #e3b343; }
+.hpm.low i { background: linear-gradient(90deg, #e0563c var(--hp), rgba(255, 255, 255, 0.1) var(--hp)); }
+.hpm.low svg { stroke: #e0563c; }
+.hpm b { font: 600 12px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; min-width: 2.4em; text-align: right; }
+.lvp { display: inline-block; vertical-align: 2px; margin-left: 4px; padding: 2px 6px; font: 600 11px/1 var(--display); letter-spacing: 0.06em; color: #1b140a; background: var(--brass, #d39a3f); }
+.lvp.rank { background: transparent; color: var(--gold, #f3c46a); padding: 2px 0; letter-spacing: -0.1em; font-size: 14px; }
+.lvp.bad { background: #7a2a1e; color: #ffd9cf; }
+.stats.job span { display: inline-flex; align-items: center; gap: 5px; }
+.stats.job svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+.xtag { margin-left: 6px; padding: 2px 5px; font: 600 11px/1 var(--display); background: rgba(0, 0, 0, 0.25); color: #3b2508; }
+.lossbar { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.lossbar svg { width: 16px; height: 16px; flex: none; fill: none; stroke: #e0563c; stroke-width: 2; }
+.lossbar i { flex: 1; height: 8px; background: linear-gradient(90deg, #e0563c var(--hp), rgba(255, 255, 255, 0.1) var(--hp)); box-shadow: inset -2px 0 0 #ffd27a; }
+.lossbar b { font: 600 14px/1 var(--display); color: var(--text); font-variant-numeric: tabular-nums; }
+.lossbar small { color: var(--muted); font-size: 11px; }
+.lv-mode { grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
+.lv-mode-ico { width: 30px; height: 22px; fill: none; stroke: var(--brass-hi, #ffd27a); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lv-waves { display: inline-flex; align-items: center; gap: 3px; }
+.lv-waves svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.lt-slots { display: flex; gap: 6px; }
+.lt-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 5px; background: rgba(255, 255, 255, 0.06); font: 600 12px/1 var(--display); color: var(--text); }
+.lt-chip svg { width: 14px; height: 14px; fill: none; stroke: var(--brass-hi, #ffd27a); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.lt-sheet-set { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lt-sheet-set .lt-pips { display: inline-flex; gap: 3px; }
+.lt-sheet-set b { color: var(--text); font-variant-numeric: tabular-nums; }
+.lt-medal-ico { margin-left: 4px; }
+.sb-v small { color: var(--muted); font-size: 12px; }
+/* Levels: the main button sits on the right. */
+.lv-foot { justify-content: flex-end; }
+.tap-tip {
+  position: fixed; left: 0; top: 0; z-index: 100; max-width: min(280px, calc(100vw - 16px));
+  padding: 7px 10px; background: #0d0f0b; color: var(--text); font-size: 13px; line-height: 1.3;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), inset 0 2px 0 var(--brass, #d39a3f);
+  pointer-events: none; animation: sh-fade 120ms ease;
+}
+.tap-tip[hidden] { display: none; }

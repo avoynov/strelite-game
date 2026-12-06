@@ -652,7 +652,7 @@ export class Lab {
           </button>
         </div>`;
     }
-    const slots = `<p class="lt-slots">${t('lab.building', { n: lab.level + 1, slots: labSlots(lab) })}</p>`;
+    const slots = `<p class="lt-slots" title="${esc(t('lab.building', { n: lab.level + 1, slots: labSlots(lab) }))}"><span class="lt-chip">${ICON.flask}${ROMAN[lab.level + 1] ?? lab.level + 1}</span><span class="lt-chip">${ICON.clock}×${labSlots(lab)}</span></p>`;
     return runs.join('') + nextHtml + slots;
   }
 
@@ -815,7 +815,7 @@ export class Lab {
         </button>`;
     }
     const setLine = set && p
-      ? `<p class="lt-sheet-set">${esc(t('lab.ofSet', { name: setName(set.id), n: p.done, total: p.total }))} · ${esc(t('lab.setBonus', { bonus: setBonus(set.id) }))}</p>`
+      ? `<p class="lt-sheet-set" title="${esc(t('lab.ofSet', { name: setName(set.id), n: p.done, total: p.total }))}"><span class="lt-pips" aria-hidden="true">${Array.from({ length: p.total }, (_, i) => `<i${i < p.done ? ' class="on"' : ''}></i>`).join('')}</span><b>${p.done}/${p.total}</b><span class="lt-medal-ico">🎖</span>${esc(setBonus(set.id))}</p>`
       : '';
     return `
       <div class="lt-scrim" data-lt="scrim"></div>
