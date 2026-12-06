@@ -1154,8 +1154,8 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
   position: absolute; inset: 0; z-index: 8;
   display: grid; place-items: center; padding: calc(var(--safe-top) + 16px) 14px calc(var(--safe-bottom) + 16px);
   background: rgba(6, 8, 5, 0.55);
-  animation: sh-fade 160ms ease;
 }
+.hud-sheet.pop { animation: sh-fade 160ms ease; }
 .hud-sheet[hidden] { display: none; }
 @keyframes sh-fade { from { opacity: 0; } }
 .sheet-card {
@@ -1164,10 +1164,11 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
   padding: 16px 18px 18px;
   background: var(--steel); clip-path: var(--cut4);
   box-shadow: inset 0 3px 0 var(--edge);
-  animation: float-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
   touch-action: pan-y;
 }
-@media (prefers-reduced-motion: reduce) { .hud-sheet, .sheet-card { animation: none; } }
+/* Only when the sheet first opens: redraws while it is open (numbers ticking in battle) must not pop it again. */
+.hud-sheet.pop .sheet-card { animation: float-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@media (prefers-reduced-motion: reduce) { .hud-sheet.pop, .hud-sheet.pop .sheet-card { animation: none; } }
 .sh-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .sh-head h3 { margin: 2px 0 0; font: 600 24px/1.05 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--brass-hi, #ffd27a); }
 .sh-body { display: grid; gap: 14px; font-size: 15px; line-height: 1.4; }

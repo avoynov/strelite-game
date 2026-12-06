@@ -165,6 +165,8 @@ export class Hud {
   private lastBbar = '';
   private readonly sheet: HTMLElement;
   private lastSheet = '';
+  /** What the open sheet is about, so a redraw of the same sheet (numbers ticking in battle) does not pop it in again. */
+  private sheetKey = '';
   private sheetOpen: { kind: SheetKind; what: BuildingKind } | null = null;
   private readonly toast: HTMLElement;
   private readonly endScreen: HTMLElement;
@@ -340,9 +342,25 @@ export class Hud {
     }
     const sh = this.step ? this.stepHtml() : this.sheetHtml();
     if (sh !== this.lastSheet) {
+      const key = this.step
+        ? `step:${this.step.action}:${this.step.def ?? ''}:${selKey}`
+        : `sheet:${this.sheetOpen?.kind ?? ''}:${this.sheetOpen?.what ?? ''}`;
+      const fresh = this.sheet.hidden || !this.lastSheet || key !== this.sheetKey;
+      // Keep the reader's scroll place when only the numbers change.
+      const scroll = fresh ? 0 : (this.sheet.querySelector('.sheet-card')?.scrollTop ?? 0);
       this.sheet.innerHTML = sh;
       this.sheet.hidden = !sh;
       this.lastSheet = sh;
+      this.sheetKey = sh ? key : '';
+      // Pop in only when it first opens, not on every shot that changes a number in it.
+      this.sheet.classList.remove('pop');
+      if (sh && fresh) {
+        void this.sheet.offsetWidth;
+        this.sheet.classList.add('pop');
+      } else if (scroll) {
+        const card = this.sheet.querySelector('.sheet-card');
+        if (card) card.scrollTop = scroll;
+      }
     }
 
     const result = base?.result() ?? null;
