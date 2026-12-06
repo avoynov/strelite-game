@@ -10,6 +10,7 @@ import {
   frameForAim,
   frameName,
   groundTier,
+  newestGround,
   moveFrameName,
   releaseDelay,
   spriteScale,
@@ -196,10 +197,12 @@ describe('movement loops', () => {
     const manifest = JSON.parse(readFileSync(join(ART, 'towers.json'), 'utf8')) as TowerArtManifest;
     const tiers = manifest.ground?.tiers ?? [];
     expect(tiers.length).toBeGreaterThan(1);
-    // Headquarters levels are 0-based in the game, `fromHq` 1-based. A headquarters only unlocks a
-    // ground: until the player picks one, the first stays; a pick it does not reach falls back.
+    // Headquarters levels are 0-based in the game, `fromHq` 1-based. A headquarters unlocks a
+    // ground; with no pick the newest unlocked is laid; a pick it does not reach falls back.
     const top = tiers.at(-1)!;
-    expect(groundTier(manifest, 10)?.tier).toBe(tiers[0]!.tier);
+    expect(groundTier(manifest, 10)?.tier).toBe(top.tier);
+    expect(groundTier(manifest, 0)?.tier).toBe(tiers[0]!.tier);
+    expect(newestGround(manifest, 10)).toBe(top.tier);
     for (const t of tiers) {
       expect(groundTier(manifest, t.fromHq - 1, t.tier)).toBe(t);
       expect(groundTier(manifest, 10, t.tier)).toBe(t);
