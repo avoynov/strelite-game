@@ -1157,7 +1157,6 @@ export class Hud {
     const fire = def.projectile === 'beam'
       ? chip(STAT_ICON.flame, t('stat.flame'), `${Math.round((def.rampFrom ?? lvl.damage) * (lvl.damage / def.levels[0].damage))}–${lvl.damage}`)
       : chip(STAT_ICON.damage, t('stat.damage'), lvl.damage) +
-        chip(STAT_ICON.rate, t('stat.rate'), rate.toFixed(rate < 1 ? 2 : 1)) +
         chip(STAT_ICON.dps, t('stat.dpsLong'), `${(lvl.damage * (lvl.darts ?? 1) * rate).toFixed(1)}/${t('unit.sec.short')}`);
     return `<div class="stats ichips">${fire}${chip(STAT_ICON.range, t('stat.range'), lvl.range)}${lvl.splash ? chip(STAT_ICON.splash, t('stat.splash'), lvl.splash) : ''}</div>`;
   }
