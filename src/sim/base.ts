@@ -184,6 +184,8 @@ export const BASE_RULES = {
   treasuryLoss: 0.2,
   /** A wrecked gun sells for this share of its normal price. */
   wreckSale: 0.5,
+  /** During an attack a gun is raised at once, but costs this many times its normal price. */
+  battleUpgrade: 1.5,
 };
 
 export interface BaseGun {
@@ -454,7 +456,8 @@ export function jobPrice(b: BaseState, what: BuildingKind): { kind: BaseJob['kin
 }
 
 /** `hqLevel`: the laboratory cannot rise above the headquarters' level. */
-export type JobError = 'maxLevel' | 'hqLevel' | 'running' | 'noBuilder' | 'noGold' | 'occupied';
+/** `inBattle`: nothing but guns is raised during an attack (the game checks that, not `jobError`). */
+export type JobError = 'maxLevel' | 'hqLevel' | 'running' | 'noBuilder' | 'noGold' | 'occupied' | 'inBattle';
 
 export function jobError(b: BaseState, what: BuildingKind, gold: number): JobError | null {
   if (b.occupied && what === 'hq') return 'occupied';

@@ -299,7 +299,7 @@ export type GameEvent =
   | { type: 'won' }
   | { type: 'lost' };
 
-export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' | 'noArsenal' | 'wreck' | 'trapCap' | 'trapHq' | 'armed' };
+export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' | 'noArsenal' | 'wreck' | 'trapCap' | 'trapHq' | 'armed' | 'inBattle' };
 
 export interface GameOptions {
   /** Map level, 1-based: decides which guns can be built and which enemies attack. */
@@ -457,7 +457,7 @@ export class Game {
   private shields: Enemy[] = [];
   /** Re-arm spent traps between waves by themselves while there is gold. */
   trapAuto = true;
-  private readonly hqOutside: number;
+  private hqOutside: number;
 
   private nextId = 1;
   private currentWave: WaveSpec | null = null;
@@ -467,7 +467,7 @@ export class Game {
   /** Units dropped during this step (by destroyed APCs); join after it. */
   private dropped: Enemy[] = [];
   private readonly waves: (n: number, level: number, hq?: number, total?: number) => WaveSpec;
-  private readonly upgrades: Upgrades | null;
+  private upgrades: Upgrades | null;
   /** Targeting mode the player last set per gun kind; new guns of that kind take it. */
   aimPrefs: Partial<Record<TowerId, Targeting>> = {};
   /** Kill gold not yet paid out as a whole coin (stronger attackers pay fractions more). */
@@ -956,9 +956,30 @@ export class Game {
     return d;
   }
 
-  /** Cost of the next level, or null at max level. */
+  /** Cost of the next level, or null at max level. During an attack in the base it costs more (BASE_RULES.battleUpgrade). */
   upgradeCost(tower: Tower): number | null {
-    return TOWERS[tower.def].levels[tower.level + 1]?.cost ?? null;
+    const cost = TOWERS[tower.def].levels[tower.level + 1]?.cost;
+    if (cost === undefined) return null;
+    return this.inBattle ? Math.round((cost * BASE_RULES.battleUpgrade) / 5) * 5 : cost;
+  }
+
+  /**
+   * Base mode: an attack is on, from the raid that provokes it until it is won
+   * or lost. Then nothing is raised but guns (at a higher price, at once).
+   */
+  get inBattle(): boolean {
+    return !!this.base && (this.raidTime !== null || this.wave > 0) && this.phase !== 'won' && this.phase !== 'lost';
+  }
+
+  /** Research finished while the game runs: it counts at once (gun levels, effects, aims). */
+  setUpgrades(u: Upgrades): void {
+    this.upgrades = u;
+    this.defCache.clear();
+  }
+
+  /** Outside the base: the headquarters rose while the battle ran; new levels open at once. */
+  setHqOutside(hq: number): void {
+    this.hqOutside = hq;
   }
 
   /**
@@ -1129,11 +1150,13 @@ export class Game {
     if (!this.canRaise(t)) return { ok: false, reason: 'levelLocked' };
     if (t.job) return { ok: false, reason: 'busy' };
     if (this.money < cost) return { ok: false, reason: 'noMoney' };
-    if (this.freeBuilders() <= 0) return { ok: false, reason: 'noBuilder' };
+    const battle = this.inBattle;
+    if (this.base && !battle && this.freeBuilders() <= 0) return { ok: false, reason: 'noBuilder' };
     this.money -= cost;
     t.stats.invested += cost;
-    // In the base a builder raises it in real time; it keeps firing at its old level meanwhile.
-    if (this.base) t.job = { kind: 'upgrade', endsAt: this.now() + (gunJobSeconds(t.def, t.level + 1) * 1000) / (this.base.speed ?? 1) };
+    // In the base at peace a builder raises it in real time; it keeps firing at its old level meanwhile.
+    // During an attack it is raised at once, at the higher price.
+    if (this.base && !battle) t.job = { kind: 'upgrade', endsAt: this.now() + (gunJobSeconds(t.def, t.level + 1) * 1000) / (this.base.speed ?? 1) };
     else this.raise(t);
     return { ok: true };
   }
@@ -1177,6 +1200,7 @@ export class Game {
     if (!f) return { ok: false, reason: 'notFound' };
     const cost = this.fenceUpgradeCost(f);
     if (cost === null) return { ok: false, reason: 'maxLevel' };
+    if (this.inBattle) return { ok: false, reason: 'inBattle' };
     if (this.money < cost) return { ok: false, reason: 'noMoney' };
     this.money -= cost;
     f.level++;
