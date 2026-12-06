@@ -543,6 +543,16 @@ export const bg = {
   'enemy.fortress.beat': "Релсотрон и високо надградени тежки оръдия.",
   'hint.air': "Въздушните минават. Свалят ги: {guns}.",
   'hint.armor': "{name}: бронята спира оръдията ти. Пробиват я: {guns}.",
+  'book.guns': "Оръжия",
+  'book.enemies': "Врагове",
+  'book.unseen': "Още не си го срещал.",
+  'book.count': "Срещнати: {n} от {of}",
+  'book.air': "Лети",
+  'book.ground': "По земята",
+  'book.boss': "Главатар",
+  'book.hp': "Живот",
+  'book.armor': "Броня",
+  'book.speed': "Скорост",
 } as const;
 
 export type MessageKey = keyof typeof bg;

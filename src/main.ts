@@ -591,6 +591,12 @@ async function start(): Promise<void> {
             .slice(0, 3)
             .map((tw) => ({ def: tw.def, level: tw.level, kills: tw.vet ?? 0, rank: rankName(game.rank(tw)) }))
         : [],
+    // Enemies whose art is in (the new ones wait for theirs), by the map they first come on.
+    enemies: () =>
+      (Object.keys(ENEMIES) as EnemyId[])
+        .sort((a, b) => ENEMIES[a].unlockLevel - ENEMIES[b].unlockLevel)
+        .map((id) => ({ id, seen: cards.hasSeen(id), css: art?.enemyIconCss(id, 96) ?? '' }))
+        .filter((e) => e.css),
   });
   document.body.appendChild(arsenal.el);
 

@@ -67,6 +67,10 @@ export class UnitCards {
     this.el.addEventListener('click', () => this.next());
   }
 
+  hasSeen(id: EnemyId): boolean {
+    return this.enemies.has(id);
+  }
+
   /** An enemy is on the field: its card, the first time. */
   sawEnemy(id: EnemyId): void {
     if (this.enemies.has(id)) return;
