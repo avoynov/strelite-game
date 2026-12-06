@@ -74,6 +74,30 @@ def _shell(k, root, base, d, length, r, body, band="copper", tip=None):
             rot=d.to_track_quat("Z", "Y").to_euler(), parent=root, segs=16, tube_segs=4)
 
 
+def ball_pile(k, root, base, r=0.17, layers=3, mat="iron_black"):
+    """A pyramid of cast shot on the ground: dark, round, unlike anything at the other buildings."""
+    base = Vector(base)
+    for layer in range(layers):
+        n = layers + 1 - layer
+        for i in range(n):
+            for j in range(n):
+                if j >= n - (0 if layer else 0) and False:
+                    continue
+                c = base + Vector(((i - (n - 1) / 2) * 2 * r, (j - (n - 1) / 2) * 2 * r, r + layer * r * 1.42))
+                _ball(k, root, c, r, mat)
+
+
+def gun_barrel(k, root, p0, d, length=2.4, r=0.2, mat="iron_black"):
+    """A big smoothbore barrel (breech, trunnions, muzzle swell) to hang from the lifting rig."""
+    d = Vector(d).normalized()
+    prof = [(0, 0.0), (0.02, r * 0.9), (0.15, r), (0.3, r * 1.08), (0.36, r * 0.95), (length * 0.85, r * 0.7),
+            (length * 0.92, r * 0.85), (length, r * 0.8), (length, r * 0.35)]
+    k.lathe("hung_barrel", prof, mat, segs=20, loc=Vector(p0), rot=d.to_track_quat("Y", "Z").to_euler(), parent=root)
+    side = d.cross(Vector((0, 0, 1))).normalized()
+    mid = Vector(p0) + d * length * 0.42
+    k.tube("trunnion", mid - side * (r + 0.12), mid + side * (r + 0.12), 0.06, mat, parent=root, segs=10)
+
+
 def _munitions(k, root, level, rnd):
     base = Vector((-2.4, -3.0, 0))
     if level == 1:                                      # bundle of spears and bolts lashed together
@@ -117,7 +141,7 @@ def _munitions(k, root, level, rnd):
             _shell(k, root, base + Vector((-0.4 + i * 0.2, -0.12 + j * 0.24, 0.1)), (0, 0, 1), 0.8, 0.075, body, band)
 
 
-TROPHY = {1: ("timber_honey", "iron_forged"), 2: ("iron_forged", "iron_black"), 3: ("iron_black", "iron_forged"),
+TROPHY = {1: ("iron_black", "iron_forged"), 2: ("iron_forged", "iron_black"), 3: ("iron_black", "iron_forged"),
           4: ("bronze_old", "iron_black"), 5: ("gold_trim", "bronze_old")}
 
 
@@ -171,7 +195,7 @@ def _l1(k, root, rnd):
     for i in range(n):
         x = x0 - 0.3 + (i + 0.5) * (x1 - x0 + 0.6) / n
         k.box("roof_plank", ((x1 - x0 + 0.6) / n - 0.015, (y1 - y0) + 0.8, 0.04),
-              (x, (y0 + y1) / 2, h + 0.3 + rnd.uniform(-0.01, 0.01)), "timber_raw",
+              (x, (y0 + y1) / 2, h + 0.3 + rnd.uniform(-0.01, 0.01)), "tar_dull",
               rot=(slope + rnd.uniform(-0.01, 0.01), 0, 0), parent=root, bevel=0.006)
     k.box("floor", (x1 - x0, y1 - y0, 0.04), ((x0 + x1) / 2, (y0 + y1) / 2, 0.02), "dirt_fill", parent=root,
           bevel=False)
@@ -198,9 +222,13 @@ def _l1(k, root, rnd):
                "timber_raw", parent=root)
     k.hose("hoist_rope", [g + Vector((0, 0, 1.1)), g + Vector((0, -0.05, 3.2)), g + Vector((0, -0.12, 3.25)),
                           g + Vector((0, -0.12, 1.6))], 0.012, "rope", parent=root)
-    bd.crate(k, root, g + Vector((0, -0.12, 1.3)), (0.6, 0.45, 0.5), 0.1, mat="timber_raw")
-    k.box("sign_board", (2.4, 0.06, 0.9), (X0 + GATE_S, Y0 - 0.2, 2.25), "timber_raw", parent=root, bevel=0.01)
-    trophy(k, root, (X0 + GATE_S, Y0 - 0.28, 2.3), 1, w=2.0)
+    # a gun barrel on the hook (it used to be a crate: the arsenal must read as the gun store)
+    k.hose("barrel_sling", [g + Vector((0, -0.7, 1.55)), g + Vector((0, -0.12, 1.62)), g + Vector((0, 0.45, 1.55))],
+           0.015, "rope", parent=root)
+    gun_barrel(k, root, g + Vector((0, -1.45, 1.38)), (0, 1, 0), length=2.3, r=0.19)
+    ball_pile(k, root, (-0.5, -3.3, 0), r=0.16, layers=3)
+    k.box("sign_board", (2.8, 0.06, 1.1), (X0 + GATE_S, Y0 - 0.2, 2.3), "timber_raw", parent=root, bevel=0.01)
+    trophy(k, root, (X0 + GATE_S, Y0 - 0.28, 2.35), 1, w=2.6)
     k.flag("pennant", 0.8, 0.35, g + Vector((1.0, 0, 3.55)), "paint_blue", parent=root, waves=2, amp=0.05)
 
 
@@ -240,8 +268,8 @@ def _l2(k, root, rnd):
     k.beam("lintel", (X0 + gs[0] - 0.2, y0 - 0.08, 2.75), (X0 + gs[1] + 0.2, y0 - 0.08, 2.75), (0.22, 0.2),
            "timber_tarred", parent=root)
     _doors(k, root, rnd, y0, 0.0, GATE_W - 0.1, 2.65, "timber_tarred", "iron_forged")
-    trophy(k, root, (X0 + GATE_S, y0 - 0.12, 3.35), 2, w=1.9)
-    rz = bd.gable_roof(k, root, x0, x1, y0, y1, plinth + h, 1.4, rnd, "timber_tarred", unit=(0.26, 0.24), over=0.4,
+    trophy(k, root, (X0 + GATE_S, y0 - 0.12, 3.4), 2, w=2.5)
+    rz = bd.gable_roof(k, root, x0, x1, y0, y1, plinth + h, 1.4, rnd, "tar_dull", unit=(0.26, 0.24), over=0.4,
                        along="x")
     bd.gable_ends(k, root, x0 - 0.04, x1 + 0.04, y0, y1, plinth + h, rz - 0.04, "timber_tarred", along="x")
     defender.emblem(k, root, (x1 + 0.12, (y0 + y1) / 2, plinth + h + 0.6), (1, 0, 0), h=0.7)
@@ -267,7 +295,8 @@ def _l2(k, root, rnd):
            0.01, "rope", parent=root)
     k.hose("sling", [tip + Vector((0, 0, -1.35)), tip + Vector((-0.3, 0, -1.75)), tip + Vector((0.3, 0, -1.75)),
                      tip + Vector((0, 0, -1.35))], 0.012, "rope", parent=root)
-    _shell(k, root, tip + Vector((-0.7, 0, -1.85)), (1, 0, 0), 1.4, 0.13, "iron_black", "iron_forged")
+    gun_barrel(k, root, tip + Vector((-1.1, 0, -1.95)), (1, 0, 0), length=2.3, r=0.2)
+    ball_pile(k, root, (-0.2, -3.4, 0), r=0.15, layers=3)
 
 
 def _rail(k, root, a, b, sleepers_mat="timber_tarred"):
