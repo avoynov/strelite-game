@@ -6,6 +6,8 @@ const base = process.env.BASE_PATH ?? '/';
 
 export default defineConfig({
   base,
+  // Each deploy gets its own id, so the first start of a new version backs the save up first.
+  define: { __BUILD_ID__: JSON.stringify(process.env.GITHUB_SHA ?? `dev-${Date.now()}`) },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',

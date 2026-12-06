@@ -1,3 +1,5 @@
+// First: a save the player imported is put in place before anything reads it.
+import './save/boot';
 import { Application } from 'pixi.js';
 import './style.css';
 import { getLang, onLangChange, t } from './i18n';
@@ -32,12 +34,16 @@ import type { SoundName } from './audio/synth';
 import { installWay, onInstallChange, promptInstall } from './pwa/install';
 import { AUTO_STEPS, FrameWatch, qualityFor, readChoice, saveAutoStep, saveChoice, startStep, type QualityChoice } from './perf';
 import { PauseMenu } from './ui/pauseMenu';
+import { dueWhileAway, type AwayItem } from './save/away';
+import { showAway } from './ui/away';
 import { CHEAT_GOLD, readCheats, writeCheats } from './cheats';
 import type { EnemyId, TowerId } from './sim/content';
 
 const ART_URL = `${import.meta.env.BASE_URL}art`;
 /** The running path or arc battle, so closing the game does not lose it. */
 const BATTLE_KEY = 'strelite.battle';
+/** Away this long, coming back shows what finished meanwhile. */
+const AWAY_MIN_MS = 60_000;
 
 /** Each gun's report. The flamethrower is a held loop instead; the railgun has its own event. */
 // The new guns borrow the nearest old sound until they get their own.
@@ -164,6 +170,8 @@ async function start(): Promise<void> {
     const b = baseStore.state.buildings;
     research.setLab({ level: b.lab.level, standing: b.lab.hp > 0, hq: b.hq.level });
   };
+  // What the clocks finished while the game was closed, shown once the game is up.
+  const awayAtStart = dueWhileAway(baseStore.state, research.peek(), Date.now());
   baseStore.settle();
   syncLab();
   const progress = new ProgressStore();
@@ -397,6 +405,7 @@ async function start(): Promise<void> {
     }
   };
   const pauseMenu = new PauseMenu({
+    toast: (text) => hud.showToast(text),
     audio: () => audio.settings,
     setAudio: (s) => audio.set(s),
     quality: () => qualityChoice,
@@ -460,9 +469,18 @@ async function start(): Promise<void> {
   // A finished item is announced wherever the player is.
   let doneCount = research.state.done.length;
   let ticks = 0;
+  /** Toasts wait while the game is hidden, and while the "while you were away" card says it all. */
+  let quietUntil = 0;
+  const loud = () => !document.hidden && Date.now() >= quietUntil;
+  const showAwayItems = (items: AwayItem[]) => {
+    if (!items.length) return;
+    quietUntil = Date.now() + 3000;
+    showAway(items, () => hud.invalidate());
+  };
+  showAwayItems(awayAtStart);
   window.setInterval(() => {
     const done = research.state.done;
-    for (const id of done.slice(doneCount)) {
+    if (loud()) for (const id of done.slice(doneCount)) {
       const item = researchItem(id);
       if (item) hud.showToast(t('toast.researchDone', { name: itemName(item) }));
     }
@@ -485,7 +503,7 @@ async function start(): Promise<void> {
       // A battle away from the base goes by the base's headquarters: a new level opens at once.
       if (!game.base) game.setHqOutside(after.buildings.hq.level);
       hud.invalidate();
-      for (const k of BUILDING_KINDS) {
+      if (loud()) for (const k of BUILDING_KINDS) {
         const a = after.buildings[k];
         const b = before.buildings[k];
         if (a.level !== b.level && (k === 'hq' || k === 'lab' || k === 'treasury')) hud.showToast(t('toast.jobDone', { name: t(`building.${k}`), n: a.level + 1 }));
@@ -505,9 +523,19 @@ async function start(): Promise<void> {
     if (!paused && game.phase !== 'won' && game.phase !== 'lost' && !arsenal.isOpen && !lab.isOpen && !levels.isOpen) pause();
     else saveBattle();
   };
+  /** The base and research as they were when the player left, to tell what finished meanwhile. */
+  let leftWith: { at: number; base: typeof baseStore.state; research: ReturnType<typeof research.peek> } | null = null;
   document.addEventListener('visibilitychange', () => {
     audio.setHidden(document.hidden);
-    if (document.hidden) onHide();
+    if (document.hidden) {
+      onHide();
+      leftWith ??= { at: Date.now(), base: baseStore.state, research: research.peek() };
+    } else if (leftWith) {
+      const now = Date.now();
+      // A short look away gets the usual toasts instead.
+      if (now - leftWith.at >= AWAY_MIN_MS) showAwayItems(dueWhileAway(leftWith.base, leftWith.research, now));
+      leftWith = null;
+    }
     watch.reset();
   });
   window.addEventListener('pagehide', onHide);
