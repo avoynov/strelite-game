@@ -1,10 +1,10 @@
 import { t, type MessageKey } from '../i18n';
-import { TOWER_IDS, type Targeting, type TowerDef, type TowerId, type TowerLevel } from '../sim/content';
-import { isWreck, type ActionResult, type Building, type Game, type Structure, type Tower } from '../sim/game';
+import { FENCE_LEVELS, gunHp, TOWER_IDS, TOWERS, type Targeting, type TowerDef, type TowerId, type TowerLevel } from '../sim/content';
+import { isWreck, type ActionResult, type Building, type Fence, type Game, type Structure, type Tower } from '../sim/game';
 import { armedGun, type Armed, type Selection } from '../render/boardRenderer';
 import { isTrapId, TRAP_IDS, TRAPS, trapOpen, type TrapId } from '../sim/traps';
 import { writeTrapAuto } from '../trapPrefs';
-import { arsenalGuns, BASE_RULES, buildingHp, builders, HQ_LEVELS, jobError, jobPrice, LAB_LEVELS, maxBuildingLevel, TREASURY_LEVELS, type BaseState, type BuildingKind, type JobError } from '../sim/base';
+import { arsenalGuns, BASE_RULES, buildingHp, builders, gunJobSeconds, HQ_LEVELS, jobError, jobPrice, LAB_LEVELS, maxBuildingLevel, TREASURY_LEVELS, type BaseState, type BuildingKind, type JobError } from '../sim/base';
 import { formatDuration } from './lab';
 import { writeAimPrefs } from '../aimPrefs';
 import { hqBrings, roman } from '../sim/research';
@@ -62,6 +62,15 @@ export interface BaseHud {
   /** Stars on all mission levels, and medals earned. */
   stars(): { total: number; medals: number };
 }
+
+/**
+ * Actions that first open a step sheet: what the choice costs and brings,
+ * so the last tap is made knowing it (and the small menus stay small).
+ */
+const STEP_ACTIONS = new Set(['upgrade', 'sell', 'rebuildGun', 'job', 'provoke', 'liberate', 'rowUp', 'rowSell']);
+type Step = { action: string; def?: string };
+
+const FENCE_HP = FENCE_LEVELS.map((l) => l.hp);
 
 const JOB_ERR: Record<JobError, MessageKey> = { maxLevel: 'reason.maxLevel', hqLevel: 'reason.labOverHq', running: 'reason.running', noBuilder: 'reason.noBuilder', noGold: 'reason.noMoney', occupied: 'reason.occupiedHq' };
 
@@ -140,6 +149,17 @@ export class Hud {
   private readonly panel: HTMLElement;
   private readonly float: HTMLElement;
   private lastFloat = '';
+  /**
+   * The floating menu's placing, kept while the same thing stays picked so the
+   * menu does not jump as numbers in it change (a gun firing, the bottom bar
+   * growing): which selection, which side of it, and the largest size it has had.
+   */
+  private floatFor = '';
+  private floatSide: 'below' | 'above' | null = null;
+  private floatMin = { w: 0, h: 0 };
+  private floatMaxY = Infinity;
+  /** The step sheet before a weighty choice (upgrade, sell, provoke...), when one is open. */
+  private step: Step | null = null;
   /** Base mode: the small bar of the tapped building (Clash of Clans style) and the sheet it opens. */
   private readonly bbar: HTMLElement;
   private lastBbar = '';
@@ -171,7 +191,8 @@ export class Hud {
     // A tap on the dimmed base round the sheet closes it.
     this.sheet.addEventListener('click', (ev) => {
       if (ev.target === this.sheet) {
-        this.sheetOpen = null;
+        if (this.step) this.step = null;
+        else this.sheetOpen = null;
         this.update();
       }
     });
@@ -275,6 +296,13 @@ export class Hud {
       this.lastPanel = panel;
     }
 
+    const selKey = JSON.stringify(this.cb.getSelection());
+    if (selKey !== this.floatFor) {
+      this.floatFor = selKey;
+      this.floatSide = null;
+      this.floatMin = { w: 0, h: 0 };
+      this.floatMaxY = Infinity;
+    }
     const fl = this.floatHtml();
     if (fl !== this.lastFloat) {
       const fresh = this.float.hidden || !this.lastFloat;
@@ -310,7 +338,7 @@ export class Hud {
       const top = this.panel.getBoundingClientRect().top;
       this.bbar.style.bottom = `${Math.max(0, Math.round(window.innerHeight - top)) + 10}px`;
     }
-    const sh = this.sheetHtml();
+    const sh = this.step ? this.stepHtml() : this.sheetHtml();
     if (sh !== this.lastSheet) {
       this.sheet.innerHTML = sh;
       this.sheet.hidden = !sh;
@@ -444,17 +472,26 @@ export class Hud {
       return;
     }
     this.float.style.visibility = '';
+    // Never shrink while the same thing is picked: changing numbers would make it twitch.
+    const card = this.float.firstElementChild as HTMLElement | null;
+    if (card) {
+      card.style.minWidth = `${this.floatMin.w}px`;
+      card.style.minHeight = `${this.floatMin.h}px`;
+    }
     const w = this.float.offsetWidth;
     const h = this.float.offsetHeight;
+    this.floatMin = { w: Math.max(this.floatMin.w, card?.offsetWidth ?? 0), h: Math.max(this.floatMin.h, card?.offsetHeight ?? 0) };
     const gap = 14;
     const minY = this.top.getBoundingClientRect().bottom + 6;
-    const maxY = this.panel.getBoundingClientRect().top - 6;
-    let y = a.bottom + gap;
-    let below = true;
-    if (y + h > maxY && a.top - gap - h >= minY) {
-      y = a.top - gap - h;
-      below = false;
-    }
+    // The bottom bar grows and shrinks in battle (losses, repair-all): go by the tallest it has been.
+    this.floatMaxY = Math.min(this.floatMaxY, this.panel.getBoundingClientRect().top - 6);
+    const maxY = this.floatMaxY;
+    const fitsBelow = a.bottom + gap + h <= maxY;
+    const fitsAbove = a.top - gap - h >= minY;
+    // Keep the side it opened on while it still fits there.
+    const below = this.floatSide === 'above' ? !fitsAbove && fitsBelow : fitsBelow || !fitsAbove;
+    this.floatSide = below ? 'below' : 'above';
+    let y = below ? a.bottom + gap : a.top - gap - h;
     y = Math.max(minY, Math.min(y, maxY - h));
     const x = Math.max(8, Math.min(a.x - w / 2, window.innerWidth - w - 8));
     this.float.classList.toggle('above', !below);
@@ -482,7 +519,27 @@ export class Hud {
               ? `<button class="btn" disabled>${t('fence.max')}</button>`
               : `<button class="btn primary" data-action="fenceUp" ${g.money < up ? 'disabled' : ''}>${escapeHtml(t(`fence.${f.level + 1}` as MessageKey))}<span class="cost"><span class="ico ico-gold"></span>${up}</span></button>`}
             ${this.repairHtml(f)}
+            ${g.fenceRow(f.id).length > 1 ? `<button class="btn" data-action="fenceRow">${t('fence.row', { n: g.fenceRow(f.id).length })}</button>` : ''}
             <button class="btn" data-action="fenceSell">${t('action.sell')}<span class="cost">+${g.fenceSellValue(f)}</span></button>
+          </div>
+        </div>`;
+    } else if (sel?.kind === 'fences') {
+      const row = sel.ids.map((id) => g.fenceById(id)).filter((x): x is Fence => !!x);
+      const level = Math.min(...row.map((f) => f.level));
+      const ups = row.filter((f) => f.level === level && g.fenceUpgradeCost(f) !== null);
+      const upCost = ups.reduce((a, f) => a + (g.fenceUpgradeCost(f) ?? 0), 0);
+      const sell = row.reduce((a, f) => a + g.fenceSellValue(f), 0);
+      body = `
+        <div class="row">
+          <span class="gun-ico fence-ico fence-${level}" aria-hidden="true"></span>
+          <div class="info">
+            <div class="title">${escapeHtml(t('fence.rowTitle', { name: t(`fence.${level}` as MessageKey), n: row.length }))}</div>
+          </div>
+          <div class="actions">
+            ${ups.length
+              ? `<button class="btn primary" data-action="rowUp" ${g.money < upCost ? 'disabled' : ''}>${escapeHtml(t('fence.rowUp', { name: t(`fence.${level + 1}` as MessageKey) }))}<span class="cost"><span class="ico ico-gold"></span>${upCost}</span></button>`
+              : `<button class="btn" disabled>${t('fence.max')}</button>`}
+            <button class="btn" data-action="rowSell">${t('fence.rowSell')}<span class="cost">+${sell}</span></button>
           </div>
         </div>`;
     } else if (sel?.kind === 'trap' && g.trapById(sel.id)) {
@@ -517,26 +574,17 @@ export class Hud {
           </div>
         </div>`;
     } else if (sel?.kind === 'tower' && g.towerById(sel.id)) {
+      // Small: name, health and the buttons; the numbers come in the step each button opens.
       const tower = g.towerById(sel.id)!;
-      const lvl = g.levelOf(tower);
       const up = g.upgradeCost(tower);
-      const s = tower.stats;
-      const total = s.dealt + s.wasted;
-      const wastedPct = total > 0 ? Math.round((s.wasted / total) * 100) : 0;
+      const rank = g.rank(tower);
       body = `
         <div class="row">
           <div class="info">
-            <div class="title">${escapeHtml(t(`tower.${tower.def}`))} · ${t('tower.level', { n: tower.level + 1 })}</div>
+            <div class="title">${escapeHtml(t(`tower.${tower.def}`))} · ${t('tower.level', { n: tower.level + 1 })}${rank ? ` · ${escapeHtml(rankName(rank))}` : ''}</div>
             ${tower.job ? `<div class="stats job"><span>${t(tower.job.kind === 'build' ? 'job.build' : 'job.upgrade', { n: tower.level + 2, time: formatDuration((tower.job.endsAt - Date.now()) / 1000) })}</span></div>` : ''}
-            ${this.statsHtml(g.defOf(tower.def), lvl)}
+            ${g.mode === 'siege' ? `<div class="stats muted"><span>${t('stat.hp')} <b>${Math.ceil(tower.hp)}/${tower.maxHp}</b></span></div>` : ''}
             ${this.aimHtml(tower)}
-            <div class="stats muted">
-              ${g.mode === 'siege' ? `<span>${t('stat.hp')} ${Math.ceil(tower.hp)}/${tower.maxHp}</span>` : ''}
-              <span>${t('stat.dealt')} ${Math.round(s.dealt)}</span>
-              <span>${t('stat.wasted')} ${Math.round(s.wasted)} (${wastedPct}%)</span>
-              <span>${t('stat.kills')} ${s.kills}</span>
-            </div>
-            ${this.vetHtml(tower)}
           </div>
           <div class="actions">
             ${up === null
@@ -547,13 +595,224 @@ export class Hud {
               ? `<button class="btn" disabled>${t('tower.levelHq', { n: tower.level + 2, h: (g.levelGate(tower) as { hq: number }).hq })}</button>`
               : !g.canRaise(tower)
               ? `<button class="btn" data-action="lab">${t('tower.levelLocked', { n: tower.level + 2 })}</button>`
-              : `<button class="btn primary" data-action="upgrade" ${g.money < up ? 'disabled' : ''}>${t('action.upgrade')}<span class="cost"><span class="ico ico-gold"></span>${up}</span></button>`}
+              : `<button class="btn primary" data-action="upgrade">${t('action.upgrade')}<span class="cost"><span class="ico ico-gold"></span>${up}</span></button>`}
             ${this.repairHtml(tower)}
             <button class="btn" data-action="sell">${t('action.sell')}<span class="cost">+${g.sellValue(tower)}</span></button>
           </div>
         </div>`;
     }
     return body;
+  }
+
+  /** One row of a now → next table; the next value is marked when it is better. */
+  private cmpRow(label: string, now: number | string, next?: number | string, digits = 0): string {
+    const f = (v: number | string) => (typeof v === 'number' ? v.toFixed(digits) : v);
+    const better = typeof now === 'number' && typeof next === 'number' && next > now;
+    return `<tr><th>${escapeHtml(label)}</th><td>${f(now)}</td>${next === undefined ? '' : `<td class="st-arrow">→</td><td class="${better ? 'st-up' : ''}">${f(next)}</td>`}</tr>`;
+  }
+
+  /** A gun's numbers at a level, as table rows (with the next level beside them when given). */
+  private gunRows(def: TowerId, now: TowerLevel, next?: TowerLevel): string {
+    const d = TOWERS[def];
+    const rate = (l: TowerLevel) => 1 / l.fireInterval;
+    const rows: string[] = [];
+    if (d.projectile !== 'beam') {
+      rows.push(this.cmpRow(t('stat.damage'), now.damage, next?.damage, now.damage % 1 ? 1 : 0));
+      rows.push(this.cmpRow(t('stat.rate'), rate(now), next && rate(next), 2));
+      rows.push(this.cmpRow(t('stat.dps'), now.damage * rate(now), next && next.damage * rate(next), 1));
+    } else rows.push(this.cmpRow(t('stat.flame'), now.damage, next?.damage));
+    rows.push(this.cmpRow(t('stat.range'), now.range, next?.range, now.range % 1 ? 1 : 0));
+    if (now.splash || next?.splash) rows.push(this.cmpRow(t('stat.splash'), now.splash ?? 0, next?.splash, 1));
+    return rows.join('');
+  }
+
+  /** What a gun has done so far (and, in the base, its veteran rank). */
+  private recordHtml(tower: Tower): string {
+    const s = tower.stats;
+    const total = s.dealt + s.wasted;
+    const pct = total > 0 ? Math.round((s.wasted / total) * 100) : 0;
+    return `<p class="sh-note">${escapeHtml(t('step.record', { d: Math.round(s.dealt), w: Math.round(s.wasted), p: pct, k: s.kills }))}</p>${this.vetHtml(tower)}`;
+  }
+
+  /**
+   * The step before a weighty choice: what it costs, what it brings and what
+   * is lost, then the button that does it. Empty (and closed) once the thing
+   * it is about is gone.
+   */
+  private stepHtml(): string {
+    const st = this.step!;
+    const g = this.game;
+    const base = this.cb.base();
+    const sel = this.cb.getSelection();
+    const tower = sel?.kind === 'tower' ? g.towerById(sel.id) : undefined;
+    let kicker = '';
+    let title = '';
+    let body = '';
+    let go = '';
+    let goOk = true;
+    const warn: string[] = [];
+    const price = (cost: number) => `<span class="cost"><span class="ico ico-gold"></span>${cost}</span>`;
+    const builderLine = () => {
+      if (!base) return '';
+      const free = g.freeBuilders();
+      if (free <= 0) warn.push(t('reason.noBuilder'));
+      return `<p class="sh-note">${escapeHtml(t('step.builders', { n: Math.max(0, free) }))}</p>`;
+    };
+
+    switch (st.action) {
+      case 'upgrade': {
+        if (!tower) break;
+        const cost = g.upgradeCost(tower);
+        if (cost === null) break;
+        const now = g.levelOf(tower);
+        const plain = g.levelStats(tower.def, tower.level);
+        const raw = g.levelStats(tower.def, tower.level + 1);
+        // The veteran's bonus carries over to the new level.
+        const next = { ...raw, damage: Math.round(raw.damage * (now.damage / plain.damage) * 10) / 10 };
+        const hpNext = tower.maxHp + gunHp(tower.size, tower.level + 1) - gunHp(tower.size, tower.level);
+        kicker = t('step.upgrade');
+        title = `${t(`tower.${tower.def}`)} · ${t('tower.level', { n: tower.level + 2 })}`;
+        const time = base ? formatDuration(gunJobSeconds(tower.def, tower.level + 1) / (base.speed ?? 1)) : '';
+        body = `<table class="st-cmp"><thead><tr><th></th><th>${t('info.now')}</th><th></th><th>${t('info.next', { n: tower.level + 2 })}</th></tr></thead><tbody>
+            ${this.gunRows(tower.def, now, next)}
+            ${g.mode === 'siege' ? this.cmpRow(t('stat.hp'), tower.maxHp, hpNext) : ''}
+          </tbody></table>
+          <div class="sh-price"><span><span class="ico ico-gold"></span>${cost}</span>${base ? `<span>${ICON.clock}${time}</span>` : ''}</div>
+          <p class="sh-note">${escapeHtml(base ? t('step.upgradeBase') : t('step.upgradeNow'))}</p>
+          ${builderLine()}
+          ${this.recordHtml(tower)}`;
+        if (g.money < cost) warn.push(t('reason.noMoney'));
+        goOk = g.money >= cost && g.freeBuilders() > 0 && !tower.job;
+        go = `${t('action.upgrade')}${price(cost)}`;
+        break;
+      }
+      case 'sell': {
+        if (!tower) break;
+        const value = g.sellValue(tower);
+        const rank = g.rank(tower);
+        kicker = t('step.sell');
+        title = `${t(`tower.${tower.def}`)} · ${t('tower.level', { n: tower.level + 1 })}`;
+        body = `<table class="st-cmp"><tbody>${this.gunRows(tower.def, g.levelOf(tower))}</tbody></table>
+          <div class="sh-price"><span>+${value} <span class="ico ico-gold"></span></span><span class="muted">${escapeHtml(t('step.sellOf', { n: Math.round(tower.stats.invested) }))}</span></div>
+          ${this.recordHtml(tower)}
+          ${rank ? `<p class="sh-warn">${escapeHtml(t('step.sellVet', { rank: rankName(rank), k: tower.vet ?? 0 }))}</p>` : ''}
+          ${base && !isWreck(tower) ? `<p class="sh-note">${escapeHtml(t('step.sellBase'))}</p>` : ''}`;
+        go = `${t('action.sell')}<span class="cost">+${value}</span>`;
+        break;
+      }
+      case 'rebuildGun': {
+        if (!tower) break;
+        const cost = g.rebuildCost(tower);
+        kicker = t('step.rebuild');
+        title = `${t(`tower.${tower.def}`)} · ${t('tower.level', { n: tower.level + 1 })}`;
+        body = `<div class="sh-price"><span><span class="ico ico-gold"></span>${cost}</span>${base ? `<span>${ICON.clock}${formatDuration(gunJobSeconds(tower.def, tower.level) / (base.speed ?? 1))}</span>` : ''}</div>
+          <p class="sh-note">${escapeHtml(t('step.rebuildNote'))}</p>
+          ${builderLine()}
+          ${this.recordHtml(tower)}`;
+        if (g.money < cost) warn.push(t('reason.noMoney'));
+        goOk = g.money >= cost && g.freeBuilders() > 0;
+        go = `${t('building.rebuildIt')}${price(cost)}`;
+        break;
+      }
+      case 'job': {
+        const what = g.buildings.find((b) => b.kind === st.def)?.kind;
+        if (!base || !what) break;
+        const bs = base.state();
+        const p = jobPrice(bs, what);
+        if (!p) break;
+        const level = bs.buildings[what].level;
+        const err = jobError(bs, what, g.money);
+        kicker = p.kind === 'rebuild' ? t('step.rebuild') : t('step.upgrade');
+        title = `${t(`building.${what}`)} · ${t('tower.level', { n: p.kind === 'rebuild' ? level + 1 : level + 2 })}`;
+        let lines: string[];
+        if (p.kind === 'upgrade') {
+          const now = this.effectLines(what, level);
+          const was = new Set(now);
+          lines = [t('info.hp', { a: buildingHp(what, level), b: buildingHp(what, level + 1) })];
+          if (what === 'muster') lines.push(t('info.musterNext'));
+          else for (const l of this.effectLines(what, level + 1)) if (!was.has(l)) lines.push(l);
+          if (what === 'hq') {
+            const opens = hqBrings(level + 2);
+            if (opens.length) lines.push(t('building.hqOpens', { n: level + 2, list: opens.map((o) => `${t(`tower.${o.gun}` as MessageKey)} ${roman(o.levels)}`).join(', ') }));
+          }
+        } else lines = [t(`ruin.${what}`)];
+        body = `<section class="sh-next"><ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
+            <div class="sh-price">${p.cost ? `<span><span class="ico ico-gold"></span>${p.cost}</span>` : `<span>${t('bb.free')}</span>`}<span>${ICON.clock}${formatDuration(p.seconds / base.speed)}</span></div>
+          </section>
+          ${builderLine()}`;
+        if (err && err !== 'noBuilder') warn.push(t(JOB_ERR[err]));
+        goOk = !err;
+        go = `${p.kind === 'rebuild' ? t('building.rebuildIt') : t('action.upgrade')}${p.cost ? price(p.cost) : ''}`;
+        break;
+      }
+      case 'provoke': {
+        if (!base) break;
+        const s = base.strength();
+        const bs = base.state();
+        kicker = t('step.provoke');
+        title = t('step.attack', { n: bs.attack });
+        body = `<div class="st-vs"><span><small>${t('step.you')}</small><b>${s.you}</b></span><i>vs</i><span><small>${t('step.enemy')}</small><b>${s.enemy}</b></span></div>
+          <p class="sh-note ${s.you >= s.enemy ? 'st-good' : 'st-bad'}">${escapeHtml(t(s.you >= s.enemy ? 'step.ahead' : 'step.behind'))}</p>
+          <ul class="st-list">
+            <li>${escapeHtml(t('step.waves', { n: g.totalWaves }))}</li>
+            <li>${escapeHtml(t('step.gold', { x: BASE_RULES.goldFactor }))}</li>
+            <li>${escapeHtml(t('step.stop', { max: Math.round(BASE_RULES.lossShare * 100) }))}</li>
+          </ul>
+          <p class="sh-warn">${escapeHtml(t('step.risk'))}</p>`;
+        go = t('action.provoke');
+        break;
+      }
+      case 'liberate': {
+        if (!base) break;
+        const s = base.strength();
+        kicker = t('step.provoke');
+        title = t('action.liberate');
+        body = `<div class="st-vs"><span><small>${t('step.you')}</small><b>${s.you}</b></span><i>vs</i><span><small>${t('step.enemy')}</small><b>${s.enemy}</b></span></div>
+          <p class="sh-note">${escapeHtml(t('base.occupiedFx', { n: base.state().occupied?.length ?? 0 }))}</p>`;
+        go = t('action.liberate');
+        break;
+      }
+      case 'rowUp':
+      case 'rowSell': {
+        if (sel?.kind !== 'fences') break;
+        const row = sel.ids.map((id) => g.fenceById(id)).filter((x): x is Fence => !!x);
+        if (!row.length) break;
+        const level = Math.min(...row.map((f) => f.level));
+        kicker = t('step.row');
+        title = t('fence.rowTitle', { name: t(`fence.${level}` as MessageKey), n: row.length });
+        if (st.action === 'rowSell') {
+          const value = row.reduce((a, f) => a + g.fenceSellValue(f), 0);
+          body = `<div class="sh-price"><span>+${value} <span class="ico ico-gold"></span></span></div>`;
+          go = `${t('fence.rowSell')}<span class="cost">+${value}</span>`;
+        } else {
+          const ups = row.filter((f) => f.level === level && g.fenceUpgradeCost(f) !== null);
+          if (!ups.length) break;
+          const cost = ups.reduce((a, f) => a + (g.fenceUpgradeCost(f) ?? 0), 0);
+          body = `<table class="st-cmp"><tbody>${this.cmpRow(t('stat.hp'), FENCE_HP[level] ?? 0, FENCE_HP[level + 1])}</tbody></table>
+            <p class="sh-note">${escapeHtml(t('step.rowUp', { n: ups.length, name: t(`fence.${level + 1}` as MessageKey) }))}</p>
+            <div class="sh-price"><span><span class="ico ico-gold"></span>${cost}</span></div>`;
+          if (g.money < cost) warn.push(t('reason.noMoney'));
+          goOk = g.money >= cost;
+          go = `${t('action.upgrade')}${price(cost)}`;
+        }
+        break;
+      }
+    }
+    if (!go) {
+      this.step = null;
+      return '';
+    }
+    return `<div class="sheet-card step-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+      <header class="sh-head">
+        <div><p class="lab-kicker">${escapeHtml(kicker)}</p><h3>${escapeHtml(title)}</h3></div>
+        <button class="chip chip-ico" data-action="stepBack" aria-label="${t('info.close')}" title="${t('info.close')}">${ICON.close}</button>
+      </header>
+      <div class="sh-body">${body}${warn.map((w) => `<p class="sh-warn">${escapeHtml(w)}</p>`).join('')}</div>
+      <div class="st-actions">
+        <button class="btn" data-action="stepBack">${t('action.back')}</button>
+        <button class="btn primary" data-action="go" ${goOk ? '' : 'disabled'}>${go}</button>
+      </div>
+    </div>`;
   }
 
   /** Base mode: the gun's veteran rank, all-time kills and the next rank. */
@@ -596,7 +855,7 @@ export class Hud {
     const armed = this.cb.getArmed();
     return this.openTraps()
       .map((k) => `
-          <button class="card trap-card${armed === k ? ' armed' : ''}${g.money < TRAPS[k].cost || g.traps.length >= g.trapLimit ? ' poor' : ''}" data-action="pick" data-def="${k}" aria-pressed="${armed === k}" title="${escapeHtml(t(`trap.${k}.role` as MessageKey))}">
+          <button class="card trap-card${armed === k ? ' armed' : ''}${g.money < TRAPS[k].cost ? ' poor' : ''}" data-action="pick" data-def="${k}" aria-pressed="${armed === k}" ${g.traps.length >= g.trapLimit && armed !== k ? 'disabled' : ''} title="${escapeHtml(t(`trap.${k}.role` as MessageKey))}">
             <span class="gun-ico trap-ico trap-${k}" aria-hidden="true"></span>
             <span class="card-name">${escapeHtml(t(`trap.${k}`))}</span>
             <span class="cost"><span class="ico ico-gold"></span>${TRAPS[k].cost}</span>
@@ -681,8 +940,7 @@ export class Hud {
       sub = `<span class="bb-warn">${escapeHtml(t('base.occupiedFx', { n: st.occupied!.length }))}</span>`;
     } else if (what === 'hq' && !ruined) {
       if (peace) {
-        const s = base.strength();
-        if (!sub) sub = `<span class="strength${s.you >= s.enemy ? ' ahead' : ''}">${t('base.strength', { a: s.you, b: s.enemy })}</span>`;
+        // The strength comparison waits in the step the button opens.
         btns.push(this.bbBtn({ action: 'provoke', icon: ICON.swords, label: t('bb.provoke'), primary: true, title: t('base.provokeHint') }));
       }
       if ((this.cb.grounds?.() ?? []).length >= 2) btns.push(this.bbBtn({ action: 'sheet', def: 'ground', icon: ICON.tiles, label: t('bb.ground') }));
@@ -850,10 +1108,24 @@ export class Hud {
     return `<div class="aim" role="group" aria-label="${escapeHtml(t('target.label'))}"><span>${t('target.label')}</span>${opts}</div>`;
   }
 
-  private onAction(action: string, def?: string): void {
+  private onAction(action: string, def?: string, confirmed = false): void {
     const g = this.game;
     const sel = this.cb.getSelection();
+    if (!confirmed && STEP_ACTIONS.has(action)) {
+      this.step = { action, def };
+      this.update();
+      return;
+    }
     switch (action) {
+      case 'go': {
+        const st = this.step;
+        this.step = null;
+        if (st) this.onAction(st.action, st.def, true);
+        return;
+      }
+      case 'stepBack':
+        this.step = null;
+        break;
       case 'pick': {
         if (isTrapId(def)) {
           this.cb.setArmed(this.cb.getArmed() === def ? null : def);
@@ -928,6 +1200,33 @@ export class Hud {
           g.sellFence(f.id);
           this.cb.setSelection(null);
         }
+        break;
+      }
+      case 'fenceRow': {
+        const f = sel?.kind === 'fence' ? g.fenceById(sel.id) : undefined;
+        if (f) this.cb.setSelection({ kind: 'fences', ids: g.fenceRow(f.id).map((x) => x.id) });
+        break;
+      }
+      case 'rowUp':
+      case 'rowSell': {
+        if (sel?.kind !== 'fences') break;
+        const row = sel.ids.map((id) => g.fenceById(id)).filter((x): x is Fence => !!x);
+        if (action === 'rowSell') {
+          for (const f of row) g.sellFence(f.id);
+          this.cb.setSelection(null);
+          this.cb.done?.();
+          break;
+        }
+        // The whole row goes up one level together, or not at all.
+        const level = Math.min(...row.map((f) => f.level));
+        const ups = row.filter((f) => f.level === level && g.fenceUpgradeCost(f) !== null);
+        const cost = ups.reduce((a, f) => a + (g.fenceUpgradeCost(f) ?? 0), 0);
+        if (g.money < cost) {
+          this.showResult({ ok: false, reason: 'noMoney' });
+          break;
+        }
+        for (const f of ups) g.upgradeFence(f.id);
+        this.cb.done?.();
         break;
       }
       case 'wave':
