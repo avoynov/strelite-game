@@ -30,7 +30,7 @@ export interface TowerLevel {
   bounces?: number;
   /** Lens: share of the target's health now, per second. Harpoon: share of its full health, per hit. */
   pct?: number;
-  /** Darts: how many one burst looses (the burst is followed by the `fireInterval` pause). */
+  /** Darts: how many the gun holds and looses in one burst; each reloads `fireInterval` after it flew. */
   darts?: number;
   /** Flash: radians this level adds to the cone's half-angle. */
   cone?: number;

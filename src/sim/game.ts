@@ -164,8 +164,10 @@ export interface Tower {
   retargetIn: number;
   /** Lens: enemies it gave up on (too little health left to be worth it). */
   dropped?: number[];
-  /** Darts: darts still to loose in this burst. */
+  /** Darts: bees in the phiale, ready to fly. */
   burst: number;
+  /** Darts: one entry per empty socket, oldest first: seconds until a new bee fills it. */
+  refills?: number[];
   /** Siege mode: health; the gun is wrecked at 0 (in the base it stays as a wreck to rebuild). Unused elsewhere. */
   hp: number;
   maxHp: number;
@@ -2274,32 +2276,37 @@ export class Game {
   }
 
   /**
-   * Darts: when the pause is over a burst begins; the darts leave one after
-   * another, each picking its own target (see pickDart) and making a loop or
-   * two before it heads in.
+   * Darts: the phiale holds `darts` bees, ready to fly. While there are bees
+   * and enemies that are not yet doomed, they leave one after another, each
+   * picking its own target (see pickDart) and making a loop or two before it
+   * heads in. Bees with nothing to fly at wait, ready. Each bee reloads on its
+   * own (user 2026-12-06): a new one fills its socket the level's fire
+   * interval after it left.
    */
   private fireDarts(t: Tower, def: TowerDef, lvl: TowerLevel, dt: number): void {
-    if (t.burst <= 0) {
-      if (t.cooldown > 0 || !this.candidates(t).length) return;
-      t.burst = (lvl.darts ?? 1) + (this.upgrades?.gun[t.def].darts ?? 0);
-      t.heat = 0;
+    const full = (lvl.darts ?? 1) + (this.upgrades?.gun[t.def].darts ?? 0);
+    const refills = (t.refills ??= []);
+    for (let i = 0; i < refills.length; i++) refills[i]! -= dt;
+    while (refills.length && refills[0]! <= 0) {
+      refills.shift();
+      t.burst++;
     }
+    // A new gun, or a level that holds more bees: the sockets that are not waiting for a bee are full.
+    if (t.burst + refills.length < full) t.burst = full - refills.length;
     t.heat -= dt;
     while (t.burst > 0 && t.heat <= 0) {
       const target = this.pickDart(t);
-      if (!target) {
-        t.burst = 0;
-        break;
-      }
+      if (!target) break;
       t.aim = Math.atan2(target.y - t.y, target.x - t.x);
       const p = this.launch(t, 'dart', target.id, lvl.damage, def, lvl, target.x, target.y);
       p.loop = DART_LOOP * (0.6 + 0.8 * hash01(p.id * 7919));
       p.idle = 0;
       this.addIncoming(p);
       t.burst--;
-      t.heat += Math.min(DART_GAP, DART_BURST / Math.max(1, lvl.darts ?? 1));
+      refills.push(lvl.fireInterval);
+      t.heat += Math.min(DART_GAP, DART_BURST / Math.max(1, full));
     }
-    if (t.burst <= 0) t.cooldown = lvl.fireInterval;
+    if (t.heat < 0) t.heat = 0;                 // waiting for a target banks no time
   }
 
   /** A dart's target: at random, nearer ones likelier and armoured ones less, never one the rounds in flight will kill. */

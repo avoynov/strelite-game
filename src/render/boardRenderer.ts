@@ -1174,7 +1174,7 @@ export class BoardRenderer {
           const ty = prev ? isoY(prev[0], prev[1], prev[2]) : isoY(p.px, p.py, h);
           const tl = Math.hypot(x - tx, y - ty) || 1;
           const k = Math.min(1, 9 / tl);
-          g.moveTo(x - (x - tx) * k * 1.6, y - (y - ty) * k * 1.6).lineTo(x, y).stroke({ width: 2, color: BEE_TRAIL[o.bee - 1] ?? 0xffffff, alpha: 0.45, cap: 'round' });
+          g.moveTo(x - (x - tx) * k, y - (y - ty) * k).lineTo(x, y).stroke({ width: 1.4, color: BEE_TRAIL[o.bee - 1] ?? 0xffffff, alpha: 0.3, cap: 'round' });
           const glow = BEE_GLOW[o.bee - 1];
           if (glow) g.circle(x, y, 4).fill({ color: glow, alpha: 0.35 });
         }
