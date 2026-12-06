@@ -32,6 +32,8 @@ import type { SoundName } from './audio/synth';
 import { installWay, onInstallChange, promptInstall } from './pwa/install';
 import { AUTO_STEPS, FrameWatch, qualityFor, readChoice, saveAutoStep, saveChoice, startStep, type QualityChoice } from './perf';
 import { PauseMenu } from './ui/pauseMenu';
+import { Coach } from './ui/coach';
+import { coachSteps } from './ui/coachSteps';
 import { CHEAT_GOLD, readCheats, writeCheats } from './cheats';
 import type { EnemyId, TowerId } from './sim/content';
 
@@ -315,7 +317,10 @@ async function start(): Promise<void> {
     setSpeed: (s) => (loop.speed = s),
     restart: (level = game.level) => goTo(mode, level),
     openArsenal: () => arsenal.open(armedGun(armed) ?? undefined),
-    openLab: () => lab.open(),
+    openLab: () => {
+      labSeen = true;
+      lab.open();
+    },
     toBase: () => goTo('siege'),
     banked: () => banked ?? 0,
     missionResult: () => missionResult,
@@ -457,6 +462,21 @@ async function start(): Promise<void> {
     close: () => hud.update(),
   });
   document.body.appendChild(lab.el);
+
+  // A new player's first minutes: one short line at a time, pointing at what to tap.
+  let labSeen = false;
+  const coach = new Coach(
+    coachSteps({
+      game: () => game,
+      selection: () => selection,
+      anchor: (sel) => board.anchorOf(sel),
+      won: () => highestWon(),
+      labSeen: () => labSeen || research.state.done.length > 0,
+      attack: () => baseStore.state.attack,
+    }),
+    highestWon() > 0 || research.state.done.length > 0,
+  );
+  document.body.appendChild(coach.el);
   // A finished item is announced wherever the player is.
   let doneCount = research.state.done.length;
   let ticks = 0;
@@ -811,6 +831,7 @@ async function start(): Promise<void> {
 
   app.ticker.add((ticker) => {
     if (cheats.gold || cheats.instant) applyCheats();
+    coach.tick(paused || arsenal.isOpen || lab.isOpen || levels.isOpen);
     const frame = ticker.deltaMS / 1000;
     const alpha = loop.advance(frame);
     for (const ev of game.drainEvents()) {
