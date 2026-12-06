@@ -71,6 +71,51 @@ interface ShotOrigin {
   round?: { def: ProjectileArtDef; sheet: string; animation: string };
   /** Steel bees: the level, for the bee's trail and glow in flight. */
   bee?: number;
+  /** Steel bees: where the bee was drawn last frame (grid cells, height in tiles), for its heading and trail. */
+  last?: [number, number, number];
+}
+
+/**
+ * Steel bees in the air (user 2026-12-05): each bee flies its own random
+ * figure on the way (a loop the loop, a corkscrew, a figure of eight, a swoop,
+ * a weave, or straight), all smooth curves (no sharp turns, user 2026-12-06), drawn as an offset from the simulated path that fades
+ * out before it strikes, so the hit lands where the game says.
+ */
+const BEE_FIGURES = ['loop', 'corkscrew', 'eight', 'swoop', 'weave', 'loop', 'straight'] as const;
+
+function beeFigure(id: number, age: number, left: number): { side: number; ahead: number; up: number } {
+  const r = (n: number) => {
+    const v = Math.sin(id * 12.9898 + n * 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const fig = BEE_FIGURES[Math.floor(r(1) * BEE_FIGURES.length)]!;
+  const R = 0.28 + 0.2 * r(2);                       // tiles
+  const P = 0.4 + 0.25 * r(3);                       // seconds per turn
+  const turn = r(4) < 0.5 ? 1 : -1;
+  const w = Math.min(1, Math.max(0, age / 0.12)) * Math.min(1, Math.max(0, left / 0.35));
+  const th = (2 * Math.PI * Math.max(0, age - 0.05)) / P;
+  let side = 0, ahead = 0, up = 0;
+  if (fig === 'loop') {
+    // One or two loops the loop: up, over backwards and down, then on.
+    const a = Math.min(th, 2 * Math.PI * (1 + Math.floor(r(5) * 2)));
+    ahead = R * Math.sin(a);
+    up = R * (1 - Math.cos(a));
+    side = 0.15 * R * Math.sin(a / 2) * turn;
+  } else if (fig === 'corkscrew') {
+    side = R * Math.sin(th) * turn;
+    up = R * (1 - Math.cos(th)) * 0.8;
+  } else if (fig === 'eight') {
+    side = R * Math.sin(th) * turn;
+    up = R * 0.5 * (1 + Math.sin(2 * th));
+  } else if (fig === 'swoop') {
+    // A wide rise and a sweep out to one side and back.
+    side = R * 0.9 * Math.sin(th / 2) * turn;
+    up = R * 0.9 * Math.sin(th / 2) ** 2;
+  } else if (fig === 'weave') {
+    side = R * Math.sin(th * 0.7) * turn;
+    up = R * 0.4 * Math.sin(th * 1.4) + R * 0.3;
+  }
+  return { side: side * w, ahead: ahead * w, up: up * w };
 }
 
 /** Steel bees in flight, per level: trail colour, and the glow of the bees that glow on the phiale (4-7). */
@@ -1073,7 +1118,20 @@ export class BoardRenderer {
       } else {
         // Rounds at a flyer climb to it.
         const hit = this.game.enemies.find((e) => e.id === p.targetId)?.air ? this.flyHeight() : HIT_HEIGHT;
-        const h = o.h + (hit - o.h) * t;
+        let h = o.h + (hit - o.h) * t;
+        let prev: [number, number, number] | undefined;
+        if (o.bee) {
+          const fx = p.tx - gx;
+          const fy = p.ty - gy;
+          const fl = Math.hypot(fx, fy) || 1;
+          const left = fl / Math.max(1e-3, p.speed);   // seconds to the target
+          const f = beeFigure(p.id, o.age - o.delay, left);
+          gx += (fx / fl) * f.ahead - (fy / fl) * f.side;
+          gy += (fy / fl) * f.ahead + (fx / fl) * f.side;
+          h = Math.max(0.05, h + f.up);
+          prev = o.last;
+          o.last = [gx, gy, h];
+        }
         const x = isoX(gx, gy);
         const y = isoY(gx, gy, h);
         const dx = isoX(p.tx, p.ty) - x;
@@ -1081,8 +1139,8 @@ export class BoardRenderer {
         const d = Math.hypot(dx, dy) || 1;
         if (o.bee) {
           // A short trail behind the bee, and a glow round the bees that glow.
-          const tx = isoX(p.px, p.py);
-          const ty = isoY(p.px, p.py, h);
+          const tx = prev ? isoX(prev[0], prev[1]) : isoX(p.px, p.py);
+          const ty = prev ? isoY(prev[0], prev[1], prev[2]) : isoY(p.px, p.py, h);
           const tl = Math.hypot(x - tx, y - ty) || 1;
           const k = Math.min(1, 9 / tl);
           g.moveTo(x - (x - tx) * k * 1.6, y - (y - ty) * k * 1.6).lineTo(x, y).stroke({ width: 2, color: BEE_TRAIL[o.bee - 1] ?? 0xffffff, alpha: 0.45, cap: 'round' });
@@ -1091,7 +1149,9 @@ export class BoardRenderer {
         }
         if (o.round) {
           g.ellipse(isoX(gx, gy), isoY(gx, gy), 4, 2).fill({ color: 0x000000, alpha: 0.25 });
-          if (this.drawRound(p.id, o, gx, gy, h, Math.atan2(p.ty - gy, p.tx - gx))) continue;
+          // A bee faces the way it is flying right now (its figure included).
+          const heading = prev && Math.hypot(gx - prev[0], gy - prev[1]) > 1e-4 ? Math.atan2(gy - prev[1], gx - prev[0]) : Math.atan2(p.ty - gy, p.tx - gx);
+          if (this.drawRound(p.id, o, gx, gy, h, heading)) continue;
         }
         const ux = dx / d;
         const uy = dy / d;

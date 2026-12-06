@@ -343,7 +343,7 @@ const STUN_GUARD = 1.5;
 const DART_GAP = 0.07;
 /** Darts: a whole burst leaves within this many seconds, however many bees the phiale holds. */
 const DART_BURST = 1.5;
-const DART_LOOP = 0.35;
+const DART_LOOP = 0.6;   // long enough for the bees' figures in the air (render: beeFigure)
 const DART_IDLE = 2;
 /** Rockets: a rocket whose target is gone bursts where it is. */
 /** Harpoon: the hook (research) slows its target by this share, for this many seconds. */
