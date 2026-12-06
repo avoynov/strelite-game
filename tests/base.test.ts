@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, TOWERS, TICK, gunHp } from '../src/sim/content';
 import {
+  arsenalGuns,
+  buildingLevels,
   BASE_MAP,
   BASE_RULES,
   BUILDING_KINDS,
@@ -23,6 +25,7 @@ import {
   startJob,
   treasuryLoss,
   TREASURY_LEVELS,
+  type BaseState,
 } from '../src/sim/base';
 import { Game } from '../src/sim/game';
 import { buildArcMap } from '../src/sim/maps';
@@ -264,7 +267,8 @@ describe('the base', () => {
     const back = liberate(b);
     expect(back.occupied).toBeNull();
     expect(back.buildings.hq).toEqual({ level: 1, hp: buildingHp('hq', 1) });
-    expect(back.buildings.muster.level).toBe(1);
+    // The other buildings keep their own levels.
+    expect(back.buildings.muster.level).toBe(0);
   });
 
   it('repairs cost less than new, and mend fully', () => {
@@ -307,9 +311,18 @@ describe('the base', () => {
     expect(jobError(b, 'hq', 1e9)).toBe('noBuilder');
     b = { ...b, jobs: [] };
     expect(b.buildings.hq.hp).toBe(HQ_LEVELS[1]!.hp);
-    // The muster and the arsenal grow with it.
-    expect(b.buildings.muster.level).toBe(1);
-    expect(b.buildings.arsenal.level).toBe(1);
+    // The muster and the arsenal do not follow it: each is raised by hand, up to the headquarters' level.
+    expect(b.buildings.muster.level).toBe(0);
+    expect(b.buildings.arsenal.level).toBe(0);
+    for (const k of ['muster', 'arsenal'] as const) {
+      expect(jobPrice(b, k)).toEqual({ kind: 'upgrade', cost: buildingLevels(k)[1]!.cost, seconds: buildingLevels(k)[1]!.seconds });
+      expect(buildingLevels(k)[1]!.cost).toBeGreaterThan(0);
+      expect(buildingLevels(k)[1]!.cost).toBeLessThan(HQ_LEVELS[1]!.cost);
+      let c = startJob(b, k, 0);
+      c = settleJobs(c, buildingLevels(k)[1]!.seconds * 1000);
+      expect(c.buildings[k]).toEqual({ level: 1, hp: buildingHp(k, 1) });
+      expect(jobError(c, k, 1e9)).toBe('hqLevel');
+    }
     // The headquarters caps gun levels on top of research: the third brings the crossbow's level IV.
     const g3 = baseGame(1e6, undefined, { ...b, buildings: { ...b.buildings, hq: { level: 2, hp: HQ_LEVELS[2]!.hp } } }).g;
     expect(g3.maxGunLevel('crossbow')).toBe(4);
@@ -459,5 +472,27 @@ describe('gun levels by headquarters', () => {
     const state = { ...b, buildings: { ...b.buildings, hq: { level: 10, hp: HQ_LEVELS[10]!.hp } } };
     const bare = new Game(buildArcMap(BASE_MAP, 'siege'), { level: 1, upgrades: upgrades([], TOWER_IDS), base: { state, wallet: { gold: 0 }, now: () => 0 } });
     expect(bare.maxGunLevel('bees')).toBe(3);
+  });
+});
+
+describe('the arsenal holds the guns', () => {
+  it('caps the guns in the base by its level (wrecks count), and a higher arsenal holds more', () => {
+    expect(arsenalGuns(0)).toBe(8);
+    expect(arsenalGuns(1)).toBe(10);
+    let b: BaseState = { ...newBase(), guns: [] };
+    // Eight free 2×2 spots in the build area (the first one a wreck).
+    const probe = baseGame(1e6, undefined, b).g;
+    const spots: [number, number][] = [];
+    for (let cy = 14; cy < 36 && spots.length < 9; cy += 2) for (let cx = 14; cx < 36 && spots.length < 9; cx += 2) if (probe.canBuildAt('crossbow', cx, cy)) spots.push([cx, cy]);
+    const [spare, ...eight] = spots;
+    b = { ...b, guns: eight.map(([cx, cy], i) => ({ def: 'crossbow' as const, level: 0, cx, cy, hp: i === 0 ? 0 : 100, invested: 100 })) };
+    const full = baseGame(1e6, undefined, b).g;
+    expect(full.gunLimit).toBe(8);
+    expect(full.towers.length).toBe(8);
+    expect(full.build('crossbow', spare![0], spare![1])).toEqual({ ok: false, reason: 'gunCap' });
+    b = { ...b, buildings: { ...b.buildings, hq: { level: 1, hp: buildingHp('hq', 1) }, arsenal: { level: 1, hp: buildingHp('arsenal', 1) } } };
+    const more = baseGame(1e6, undefined, b).g;
+    expect(more.gunLimit).toBe(10);
+    expect(more.build('crossbow', spare![0], spare![1]).ok).toBe(true);
   });
 });

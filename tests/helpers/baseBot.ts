@@ -1,5 +1,5 @@
 import { TICK } from '../../src/sim/content';
-import { BASE_MAP, jobPrice, liberate, newBase, occupy, settleJobs, startJob, type BaseState } from '../../src/sim/base';
+import { arsenalGuns, BASE_MAP, jobPrice, liberate, newBase, occupy, settleJobs, startJob, type BaseState } from '../../src/sim/base';
 import { Game, type Wallet } from '../../src/sim/game';
 import { buildArcMap } from '../../src/sim/maps';
 import type { Upgrades } from '../../src/sim/research';
@@ -91,11 +91,13 @@ export class Campaign {
   prepare(): void {
     this.save();
     let raised = this.rebuildRuins();
-    for (const [what, share] of [['hq', 0.5], ['lab', 0.25]] as const) {
+    for (const [what, share] of [['hq', 0.5], ['lab', 0.25], ['arsenal', 0.3]] as const) {
       if (this.base.occupied) break;
       const price = jobPrice(this.base, what);
       if (!price || price.kind !== 'upgrade' || price.cost > this.wallet.gold * share) continue;
       if (what === 'lab' && this.base.buildings.lab.level >= this.base.buildings.hq.level) continue;
+      // The arsenal only once the base holds as many guns as it allows.
+      if (what === 'arsenal' && (this.base.buildings.arsenal.level >= this.base.buildings.hq.level || this.base.guns.length < arsenalGuns(this.base.buildings.arsenal.level))) continue;
       // A stronger headquarters draws stronger attacks: only once the guns match what it would draw.
       if (what === 'hq' && defenceStrength(this.game) < HQ_MARGIN * attackStrength(this.base.attack, undefined, undefined, this.base.buildings.hq.level + 1)) continue;
       this.wallet.gold -= price.cost;

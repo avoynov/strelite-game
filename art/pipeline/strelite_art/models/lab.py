@@ -75,6 +75,30 @@ def _shell(k, root, rnd, x0, x1, y0, y1, h, mat, door_x, wins_f, wins_s, course=
     k.box("core", (x1 - x0 - 0.4, y1 - y0 - 0.4, h), (0, 0, h / 2), "slate", parent=root, bevel=False)
 
 
+def still(k, root, base, pot="copper", flask="glass_green", scale=1.0):
+    """The lab's mark at the low levels (user 2026-12-05: tell the buildings apart): a copper
+    alembic on a brick firebox with a glowing mouth, its swan neck running to a green glass
+    receiving flask on a stool. Copper and green glass read from afar; no other building has them."""
+    b = Vector(base)
+    sc = scale
+    bd.masonry(k, root, (b.x - 0.45 * sc, b.y - 0.45 * sc), (b.x + 0.45 * sc, b.y - 0.45 * sc), 0, 0.55 * sc, 0.9 * sc,
+               bd.rnd_for(77), mat="stone_dk_brick", course=0.18, unit=(0.18, 0.32), rough=0.02)
+    k.box("firebox_mouth", (0.36 * sc, 0.02, 0.2 * sc), b + Vector((0, -0.47 * sc, 0.2 * sc)), "ember", parent=root,
+          bevel=False)
+    k.lathe("still_pot", [(0, 0.05), (0.05, 0.42), (0.35, 0.5), (0.62, 0.44), (0.82, 0.24), (0.95, 0.12), (1.05, 0.1)],
+            pot, segs=28, loc=b + Vector((0, 0, 0.55 * sc)), rot=(-math.pi / 2, 0, 0), parent=root)
+    top = b + Vector((0, 0, (0.55 + 1.05) * sc))
+    k.lathe("still_head", [(0, 0.1), (0.15, 0.2), (0.32, 0.17), (0.42, 0.05)], pot, segs=20, loc=top,
+            rot=(-math.pi / 2, 0, 0), parent=root)
+    f = b + Vector((-1.25 * sc, -0.35 * sc, 0))
+    k.box("flask_stool", (0.45 * sc, 0.45 * sc, 0.5 * sc), f + Vector((0, 0, 0.25 * sc)), "timber_raw", parent=root,
+          bevel=0.01)
+    k.lathe("flask", [(0, 0.0), (0.02, 0.2), (0.18, 0.28), (0.38, 0.2), (0.5, 0.07), (0.72, 0.06)], flask, segs=24,
+            loc=f + Vector((0, 0, 0.5 * sc)), rot=(-math.pi / 2, 0, 0), parent=root)
+    k.hose("swan_neck", [top + Vector((0, 0, 0.38 * sc)), top + Vector((-0.4 * sc, -0.1 * sc, 0.45 * sc)),
+                         f + Vector((0.1 * sc, 0, 1.25 * sc))], 0.035 * sc, pot, parent=root)
+
+
 def _l1(k, root, rnd):
     x0, x1, y0, y1 = -2.6, 1.4, -1.8, 2.0
     wall_h = 2.4
@@ -86,7 +110,7 @@ def _l1(k, root, rnd):
         k.box("post", (0.16, 0.16, wall_h + 0.1), (xa, ya, wall_h / 2), "timber_raw", parent=root, bevel=0.015)
     bd.door(k, root, (x0 + 2.25, y0 - 0.05, 0.0), bd.FRONT, 0.8, 1.9, mat="timber_raw", strap="iron_forged")
     k.box("hatch", (0.04, 1.0, 0.7), (x1 + 0.04, y0 + 1.7, 1.4), "iron_black", parent=root, bevel=False)
-    rz = bd.gable_roof(k, root, x0, x1, y0, y1, wall_h, 1.0, rnd, "timber_raw", unit=(0.28, 0.3), over=0.3,
+    rz = bd.gable_roof(k, root, x0, x1, y0, y1, wall_h, 1.0, rnd, "timber_red", unit=(0.28, 0.3), over=0.3,
                        along="x")
     bd.gable_ends(k, root, x0 - 0.04, x1 + 0.04, y0, y1, wall_h, rz - 0.05, "timber_raw", along="x")
     # open lean-to on the +X side: forge, bellows, anvil (L1 machine)
@@ -99,7 +123,8 @@ def _l1(k, root, rnd):
     bd.masonry(k, root, (f.x - 0.6, f.y - 0.5), (f.x + 0.6, f.y - 0.5), 0, 0.85, 1.0, rnd, mat="stone", course=0.28,
                unit=(0.25, 0.45), rough=0.04)
     k.box("forge_coals", (0.8, 0.6, 0.08), f + Vector((0, -0.05, 0.88)), "ember", parent=root, bevel=0.02)
-    _chimney(k, root, rnd, f.x, f.y + 0.35, 0.85, 3.2, w=0.6)
+    _chimney(k, root, rnd, f.x, f.y + 0.35, 0.85, 4.8, mat="stone_dk_brick", w=0.7)
+    k.box("forge_hood_glow", (0.5, 0.02, 0.25), f + Vector((0, -0.52, 0.95)), "ember", parent=root, bevel=False)
     b = f + Vector((0.0, -1.1, 0.75))                         # hand bellows: leather between two boards
     k.box("bellows_top", (0.5, 0.8, 0.04), b + Vector((0, 0, 0.12)), "timber_raw", rot=(0.12, 0, 0), parent=root)
     k.box("bellows_bot", (0.5, 0.8, 0.04), b, "timber_raw", parent=root)
@@ -113,8 +138,8 @@ def _l1(k, root, rnd):
     k.box("anvil", (0.18, 0.5, 0.16), a + Vector((0, 0, 0.63)), "iron_black", parent=root, bevel=0.02)
     k.cylinder("anvil_horn", 0.08, 0.25, a + Vector((0, 0.25, 0.65)), "iron_black", segs=12, radius_top=0.01,
                rot=(-math.pi / 2, 0, 0), parent=root)
-    bd.barrel(k, root, (-2.2, -2.5, 0), mat="timber_raw")
-    bd.crate(k, root, (-1.4, -2.5, 0.22), (0.6, 0.45, 0.44), 0.2, mat="timber_raw")
+    still(k, root, (-0.6, -2.75, 0))
+    bd.barrel(k, root, (-2.6, -2.6, 0), mat="timber_raw")
 
 
 def _l2(k, root, rnd):
@@ -166,7 +191,8 @@ def _l2(k, root, rnd):
     k.cylinder("gauge_face", 0.07, 0.01, dome + Vector((0.29, -0.3, 0.1)), "enamel_white", segs=16,
                rot=(0, math.pi / 2, 0), parent=root, bevel=False)
     k.box("coal_heap", (0.9, 0.7, 0.35), Vector((2.6, -2.7, 0.15)), "iron_black", rot=(0, 0, 0.3), parent=root, bevel=0.15)
-    bd.barrel(k, root, (-2.2, -2.8, 0), mat="timber_tarred")
+    k.box("firebox_glow_big", (0.36, 0.02, 0.22), b + Vector((0, -1.25, 0.6)), "ember", parent=root, bevel=False)
+    still(k, root, (-0.9, -3.0, 0), scale=1.1)
 
 
 def _l3(k, root, rnd):

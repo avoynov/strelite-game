@@ -3,7 +3,7 @@ import { ENEMIES, METRES_PER_TILE, TOWERS, type TowerDef, type TowerId } from '.
 import { isWreck, type Building, type Fence, type Game, type Tower } from '../sim/game';
 import { BUILDING_SIZE, gunJobSeconds, HQ_LEVELS, HQ_SPOT, type BuildingKind } from '../sim/base';
 import { isTrapId, TRAPS, type TrapId } from '../sim/traps';
-import { BuildingView, type BuildingState } from './buildingView';
+import { BUILDING_LOOK_SCALE, BuildingView, type BuildingState } from './buildingView';
 import { Camera, type Rect } from './camera';
 import { Effects } from './effects';
 import { FENCE_HEIGHT, FenceView, NX, NY, PX, PY } from './fenceView';
@@ -199,8 +199,7 @@ export class BoardRenderer {
   private strikes: { x1: number; y1: number; x2: number; y2: number; age: number }[] = [];
   private readonly fenceViews = new Map<number, FenceView>();
   private readonly buildingViews = new Map<BuildingKind, BuildingView>();
-  /** The selected building's name, under it (like Clash of Clans: only while it is selected). */
-  /** The raid that provokes an attack: friendly riders. */
+    /** The raid that provokes an attack: friendly riders. */
   private readonly raiderViews: PixiEnemyView[] = [];
   /** Base mode: marks over the base: the sealed daily order over the muster, star medals by the headquarters. */
   marks = { envelope: false, medals: 0 };
@@ -720,7 +719,7 @@ export class BoardRenderer {
     let f: { cx: number; cy: number; size: number; tall: number } | null = null;
     if (selection?.kind === 'building') {
       const b = this.game.building(selection.what);
-      if (b) f = { cx: b.cx, cy: b.cy, size: b.size, tall: 1.5 };
+      if (b) f = { cx: b.cx, cy: b.cy, size: b.size, tall: 1.5 * BUILDING_LOOK_SCALE[b.kind] };
     } else if (selection?.kind === 'tower') {
       const t = this.game.towerById(selection.id);
       if (t) f = { cx: t.cx, cy: t.cy, size: t.size, tall: 1.1 };
@@ -776,7 +775,7 @@ export class BoardRenderer {
     for (const t of this.game.towers) if (!isWreck(t)) bar(t, t.size, 0.35 * t.size + 0.4);
     if (this.game.base) this.drawMarks(g);
     for (const f of this.game.fences) bar(f, 1, FENCE_HEIGHT[Math.min(f.level, 2)]! * 1.2 + 0.1);
-    for (const b of this.game.buildings) if (b.hp > 0) bar(b, 3, b.kind === 'hq' ? 1.4 + 0.18 * b.level : 1.1);
+    for (const b of this.game.buildings) if (b.hp > 0) bar(b, 3, (b.kind === 'hq' ? 1.4 + 0.18 * b.level : 1.1) * BUILDING_LOOK_SCALE[b.kind]);
     this.strikes = this.strikes.filter((s) => {
       s.age += dt;
       const k = s.age / STRIKE_LIFE;
@@ -951,7 +950,11 @@ export class BoardRenderer {
 
     if (selection?.kind === 'building') {
       const b = game.building(selection.what);
-      if (b) o.poly(diamond(b.cx, b.cy, b.cx + b.size, b.cy + b.size)).stroke({ width: 2.5, color: PALETTE.range, alpha: 0.9 });
+      if (b) {
+        // Round the building as it shows (smaller than its plot, but for the headquarters).
+        const h = (b.size * Math.min(1, BUILDING_LOOK_SCALE[b.kind])) / 2;
+        o.poly(diamond(b.x - h, b.y - h, b.x + h, b.y + h)).stroke({ width: 2.5, color: PALETTE.range, alpha: 0.9 });
+      }
     }
 
     if (selection?.kind === 'place') {
