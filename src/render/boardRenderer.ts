@@ -167,7 +167,7 @@ const RAIL_CHARGE = 0.9;
 /** Height in tiles at which rounds arrive (roughly the middle of a vehicle). */
 const HIT_HEIGHT = 0.2;
 /** Closest zoom: one tile this many CSS pixels wide. */
-const MAX_TILE_PX = 150;
+const MAX_TILE_PX = 320;
 /** Room above the top tile for tall objects, in tiles of width. */
 const HEADROOM = 0.8;
 

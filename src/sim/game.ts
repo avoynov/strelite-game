@@ -303,7 +303,7 @@ export type GameEvent =
   | { type: 'won' }
   | { type: 'lost' };
 
-export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' | 'noArsenal' | 'wreck' | 'trapCap' | 'trapHq' | 'armed' };
+export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' | 'noArsenal' | 'wreck' | 'trapCap' | 'trapHq' | 'armed' | 'inBattle' };
 
 export interface GameOptions {
   /** Map level, 1-based: decides which guns can be built and which enemies attack. */
@@ -493,7 +493,7 @@ export class Game {
   private shields: Enemy[] = [];
   /** Re-arm spent traps between waves by themselves while there is gold. */
   trapAuto = true;
-  private readonly hqOutside: number;
+  private hqOutside: number;
 
   private nextId = 1;
   private currentWave: WaveSpec | null = null;
@@ -503,7 +503,7 @@ export class Game {
   /** Units dropped during this step (by destroyed APCs); join after it. */
   private dropped: Enemy[] = [];
   private readonly waves: (n: number, level: number, hq?: number, total?: number) => WaveSpec;
-  private readonly upgrades: Upgrades | null;
+  private upgrades: Upgrades | null;
   /** Targeting mode the player last set per gun kind; new guns of that kind take it. */
   aimPrefs: Partial<Record<TowerId, Targeting>> = {};
   /** Kill gold not yet paid out as a whole coin (stronger attackers pay fractions more). */
@@ -992,9 +992,30 @@ export class Game {
     return d;
   }
 
-  /** Cost of the next level, or null at max level. */
+  /** Cost of the next level, or null at max level. During an attack in the base it costs more (BASE_RULES.battleUpgrade). */
   upgradeCost(tower: Tower): number | null {
-    return TOWERS[tower.def].levels[tower.level + 1]?.cost ?? null;
+    const cost = TOWERS[tower.def].levels[tower.level + 1]?.cost;
+    if (cost === undefined) return null;
+    return this.inBattle ? Math.round((cost * BASE_RULES.battleUpgrade) / 5) * 5 : cost;
+  }
+
+  /**
+   * Base mode: an attack is on, from the raid that provokes it until it is won
+   * or lost. Then nothing is raised but guns (at a higher price, at once).
+   */
+  get inBattle(): boolean {
+    return !!this.base && (this.raidTime !== null || this.wave > 0) && this.phase !== 'won' && this.phase !== 'lost';
+  }
+
+  /** Research finished while the game runs: it counts at once (gun levels, effects, aims). */
+  setUpgrades(u: Upgrades): void {
+    this.upgrades = u;
+    this.defCache.clear();
+  }
+
+  /** Outside the base: the headquarters rose while the battle ran; new levels open at once. */
+  setHqOutside(hq: number): void {
+    this.hqOutside = hq;
   }
 
   /**
@@ -1165,11 +1186,13 @@ export class Game {
     if (!this.canRaise(t)) return { ok: false, reason: 'levelLocked' };
     if (t.job) return { ok: false, reason: 'busy' };
     if (this.money < cost) return { ok: false, reason: 'noMoney' };
-    if (this.freeBuilders() <= 0) return { ok: false, reason: 'noBuilder' };
+    const battle = this.inBattle;
+    if (this.base && !battle && this.freeBuilders() <= 0) return { ok: false, reason: 'noBuilder' };
     this.money -= cost;
     t.stats.invested += cost;
-    // In the base a builder raises it in real time; it keeps firing at its old level meanwhile.
-    if (this.base) t.job = { kind: 'upgrade', endsAt: this.now() + (gunJobSeconds(t.def, t.level + 1) * 1000) / (this.base.speed ?? 1) };
+    // In the base at peace a builder raises it in real time; it keeps firing at its old level meanwhile.
+    // During an attack it is raised at once, at the higher price.
+    if (this.base && !battle) t.job = { kind: 'upgrade', endsAt: this.now() + (gunJobSeconds(t.def, t.level + 1) * 1000) / (this.base.speed ?? 1) };
     else this.raise(t);
     return { ok: true };
   }
@@ -1213,6 +1236,7 @@ export class Game {
     if (!f) return { ok: false, reason: 'notFound' };
     const cost = this.fenceUpgradeCost(f);
     if (cost === null) return { ok: false, reason: 'maxLevel' };
+    if (this.inBattle) return { ok: false, reason: 'inBattle' };
     if (this.money < cost) return { ok: false, reason: 'noMoney' };
     this.money -= cost;
     f.level++;
@@ -1567,7 +1591,14 @@ export class Game {
   /** A walker stands on the square, or is about to step into it. */
   private walkerOn(cx: number, cy: number, size: number): boolean {
     const onIt = (x: number, y: number) => x >= cx && x < cx + size && y >= cy && y < cy + size;
-    return this.enemies.some((e) => !e.air && (onIt(Math.floor(e.x), Math.floor(e.y)) || onIt(e.target.x, e.target.y)));
+    // The target may be some cells off (walkers aim down a straight line): check the cell just ahead.
+    const ahead = (e: Enemy) => {
+      const dx = e.target.x + 0.5 - e.x;
+      const dy = e.target.y + 0.5 - e.y;
+      const d = Math.hypot(dx, dy);
+      return d <= 1 ? onIt(e.target.x, e.target.y) : onIt(Math.floor(e.x + dx / d), Math.floor(e.y + dy / d));
+    };
+    return this.enemies.some((e) => !e.air && (onIt(Math.floor(e.x), Math.floor(e.y)) || ahead(e)));
   }
 
   /** Arc mode: after the guns changed, walk around them; a walker whose next cell is now built on steps back to its own. */
@@ -1575,13 +1606,14 @@ export class Game {
     if (this.mode === 'siege') {
       this.fields.clear();
       this.flow = this.makeFlow(this.occupied);
-      return;
-    }
-    if (this.mode !== 'arc') return;
-    this.flow = this.makeFlow(this.occupied);
+    } else if (this.mode === 'arc') {
+      this.flow = this.makeFlow(this.occupied);
+    } else return;
+    // Walkers aim for a cell some way off in a straight line; something new may stand on that line now.
     for (const e of this.enemies) {
-      if (e.air || this.flow.distanceAt(e.target.x, e.target.y) >= 0) continue;
-      e.target = { x: Math.floor(e.x), y: Math.floor(e.y) };
+      if (e.air) continue;
+      const here = { x: Math.floor(e.x), y: Math.floor(e.y) };
+      if (!this.fieldOf(e.def).clearLine(e.x, e.y, e.target.x + 0.5, e.target.y + 0.5)) e.target = here;
     }
   }
 
@@ -1792,7 +1824,8 @@ export class Game {
         if (pos.wall !== undefined) pos.wall = this.map.grid.index(next.x, next.y);
         break;
       }
-      pos.target = next;
+      // Open field: aim for the farthest cell down the field in a straight line, not the next cell.
+      pos.target = this.openField && flow.plain(next.x, next.y) ? flow.ahead(next, pos.x, pos.y) : next;
     }
     return true;
   }

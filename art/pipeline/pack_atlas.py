@@ -251,7 +251,7 @@ def write_sheet(dst, stem, tag, frames, anchor_px, animations):
     return AW, AH, kb
 
 
-def pack_fire(src, dst, model, level, meta):
+def pack_fire(src, dst, model, level, meta, only=None):
     """Firing animation: one sheet per fire direction, <model>_L<n>_fire_DD@1x|@2x, frames
     <model>_L<n>_fire_DD_FF (FF from 1). Each frame is the complete machine (draw it
     instead of the aim layer, over the base)."""
@@ -259,6 +259,8 @@ def pack_fire(src, dst, model, level, meta):
     fire = meta["fire"]
     prefix = f"{model}_L{level}_fire"
     for i in range(fire["dirs"]):
+        if only is not None and i not in only:
+            continue
         for tag, scale in (("@2x", 1.0), ("@1x", 0.5)):
             base = load_premultiplied(os.path.join(d, "base.png"), scale)
             frames = []
@@ -376,9 +378,20 @@ def main():
     ap.add_argument("--levels", type=int, nargs="+", default=[1, 2, 3])
     ap.add_argument("--no-check", action="store_true")
     ap.add_argument("--bare", action="store_true", help="pack only base_bare.png (render_sprites --ground bare)")
+    ap.add_argument("--fire-only", type=int, nargs="+", metavar="DIR",
+                    help="pack only the fire sheets of these directions (a render job that did a share "
+                         "of a gun's shot); the manifest is left alone")
     a = ap.parse_args()
     if a.bare:
         return main_bare(a)
+    if a.fire_only:
+        for model in a.models:
+            for level in a.levels:
+                d = os.path.join(a.src, model, "photoreal", f"L{level}")
+                with open(os.path.join(d, "meta.json")) as f:
+                    meta = json.load(f)
+                pack_fire(a.src, a.dst, model, level, meta, only=set(a.fire_only))
+        return
     towers, ppm1, dirs = {}, None, None
     for model in a.models:
         levels = []
