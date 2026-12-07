@@ -98,8 +98,8 @@ def _hull(k, body):
                 pts.append(Vector((sx * (w * (0.45 + 0.55 * g) + 0.015), y, zk + (zs - zk) * g)))
             k.hose("strake", pts, 0.022, "timber_oak", parent=body)
         # slate armour plates along the upper hull, oxblood band, rivets
-        for j in range(5):
-            y = -4.2 + j * 1.9
+        for j in range(6):
+            y = -4.6 + j * 1.75
             w = _half_beam(y)
             k.box("armour_plate", (0.03, 1.8, 0.45), (sx * (w + 0.0), y, _sheer(y) - 0.3), G if j % 2 else WORN,
                   parent=body, bevel=0.006)
@@ -141,7 +141,12 @@ def _deck(k, body):
     k.box("wheel_house", (0.5, 0.5, 0.9), (0, -4.6, 0.62), "timber_oak", parent=body, bevel=0.01)
     k.cylinder("helm", 0.3, 0.05, (0, -4.3, 1.0), "brass", segs=20, rot=(math.pi / 2, 0, 0), parent=body,
                bevel=False)
-    fx.lamp(k, body, (0, HULL_Y - 0.1, 0.65), (0, 1, 0.2), r=0.1)
+    fx.lamp(k, body, (0.35, HULL_Y - 0.4, 0.95), (0, 1, 0.2), r=0.1)
+    # brass bow gun on a pivot, pointing over the stem
+    zb = _sheer(HULL_Y - 0.6) + 0.15
+    k.cylinder("bow_pivot", 0.22, 0.25, (0, HULL_Y - 0.9, zb), "iron_black", segs=16, parent=body, bevel=0.01)
+    k.lathe("bow_gun", [(-0.4, 0.0), (-0.4, 0.14), (0.0, 0.15), (0.2, 0.11), (1.6, 0.08), (1.65, 0.11), (1.8, 0.11),
+                        (1.8, 0.0)], "brass", segs=18, loc=(0, HULL_Y - 0.9, zb + 0.2), parent=body)
     fx.pennant(k, body, (0, -5.4, 0.2), h=1.4, w=0.6)
 
 
@@ -153,25 +158,26 @@ def _bag_r(y):
 def _bag(k, body):
     ys = [-8.0 + 16.0 * i / 40 for i in range(41)]
     bag = k.lathe("gas_bag", [(y, _bag_r(y)) for y in ys], "canvas", segs=24, loc=(0, 0, BAG_Z), parent=body)
-    bag.data.materials.append(k.material("burlap"))
-    ring = (len(ys) - 1) * 24
-    for poly in bag.data.polygons:
-        poly.material_index = (poly.index % 24) % 2 if poly.index < ring else 0
-    for y in (-6.4, -5.9, 5.9, 6.4):
-        r = _bag_r(y)
-        vehicle.ring_lathe(k, "bag_band", [(y - 0.15, r - 0.02), (y - 0.15, r + 0.02), (y + 0.15, r + 0.02),
-                                           (y + 0.15, r - 0.02)], fx.RED, segs=24, loc=(0, 0, BAG_Z), parent=body)
-    # rope net: lines along the bag and round it
-    for i in range(12):
-        a = 2 * math.pi * i / 12
-        if math.sin(a) < -0.5:
-            continue
-        k.hose("net_line", [Vector((( _bag_r(y) + 0.02) * math.cos(a), y, BAG_Z + (_bag_r(y) + 0.02) * math.sin(a)))
-                            for y in [-7.2 + 14.4 * j / 16 for j in range(17)]], 0.016, "rope", parent=body)
-    for y in (-4.0, -1.5, 1.0, 3.5):
-        r = _bag_r(y) + 0.02
-        vehicle.ring_lathe(k, "net_ring", [(y - 0.02, r - 0.01), (y - 0.02, r + 0.01), (y + 0.02, r + 0.01),
-                                           (y + 0.02, r - 0.01)], "rope", segs=24, loc=(0, 0, BAG_Z), parent=body)
+    # wide oxblood bands round both ends (user's Gemini ref)
+    for y in (-6.3, 5.9):
+        ring = [(y + 0.7 * i / 6, _bag_r(y + 0.7 * i / 6) + 0.015) for i in range(7)]
+        vehicle.ring_lathe(k, "bag_band", [(ring[0][0], ring[0][1] - 0.03)] + ring + [(ring[-1][0], ring[-1][1] - 0.03)],
+                           fx.RED, segs=24, loc=(0, 0, BAG_Z), parent=body)
+    # rope net in diamonds: two families of helical lines over the bag
+    ys = [-7.3 + 14.6 * j / 36 for j in range(37)]
+    for i in range(14):
+        a0 = 2 * math.pi * i / 14
+        for sgn in (-1, 1):
+            pts = []
+            for y in ys:
+                a = a0 + sgn * y * 0.42
+                r = _bag_r(y) + 0.03
+                pts.append(Vector((r * math.cos(a), y, BAG_Z + r * math.sin(a))))
+            k.hose("net_line", pts, 0.014, "rope", parent=body)
+    for y in (-3.5, 0.0, 3.5):
+        r = _bag_r(y) + 0.03
+        vehicle.ring_lathe(k, "net_ring", [(y - 0.03, r - 0.01), (y - 0.03, r + 0.02), (y + 0.03, r + 0.02),
+                                           (y + 0.03, r - 0.01)], "rope", segs=24, loc=(0, 0, BAG_Z), parent=body)
     for sx in (-1, 1):
         fx.emblem(k, body, (sx * (BAG_R + 0.03), -0.5, BAG_Z), (sx, 0, 0), r=0.8)
     fx.emblem(k, body, (0, 0.5, BAG_Z + BAG_R + 0.03), (0, 0, 1), r=0.7)
