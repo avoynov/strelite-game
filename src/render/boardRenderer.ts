@@ -3,6 +3,7 @@ import { ENEMIES, METRES_PER_TILE, TOWERS, type TowerDef, type TowerId } from '.
 import { isWreck, type Building, type Fence, type Game, type Tower } from '../sim/game';
 import { BUILDING_SIZE, gunJobSeconds, HQ_LEVELS, HQ_SPOT, type BuildingKind } from '../sim/base';
 import { isTrapId, TRAPS, type TrapId } from '../sim/traps';
+import { VOLLEY_ROUNDS } from '../sim/abilities';
 import { BUILDING_LOOK_SCALE, BuildingView, type BuildingState } from './buildingView';
 import { Camera, type Rect } from './camera';
 import { Effects } from './effects';
@@ -615,6 +616,75 @@ export class BoardRenderer {
       return;
     }
     this.rails.push({ x1, y1, x2, y2, age: 0 });
+  }
+
+  /**
+   * The headquarters' strike fired. Up to headquarters 7 a signal fire flares
+   * on the headquarters and the battery behind it fires; from 8 the round
+   * leaves the headquarters itself (its hidden gun's art is to come).
+   */
+  onVolley(ox: number, oy: number, homeX: number, homeY: number, hidden: boolean): void {
+    const fx = this.effects;
+    if (!fx) return;
+    const top = 2.2 * RISE;
+    if (!hidden) {
+      fx.play('fire_burn', homeX, homeY, { height: top, size: 1.3, zBias: 0.6 });
+      fx.play('muzzle_flash', homeX, homeY, { height: top, size: 1.2, zBias: 0.62 });
+    }
+    fx.play('muzzle_flash', ox, oy, { height: hidden ? top : 0.6 * RISE, size: 1.4, zBias: 0.6, rotation: -Math.PI / 2 });
+    fx.play('muzzle_smoke', ox, oy, { height: hidden ? top : 0.6 * RISE, size: 1.4, zBias: 0.61, lift: 14 });
+  }
+
+  /** A round of the strike landed: a stone's dust, a shell's burst, Greek fire, a railgun's trace. */
+  onVolleyHit(kind: string, ox: number, oy: number, x: number, y: number, radius: number): void {
+    if (kind === 'rail') {
+      this.rails.push({ x1: ox, y1: oy, x2: x, y2: y, age: 0 });
+      this.onBurst(x, y, radius);
+      return;
+    }
+    if (kind === 'stone' && this.effects?.has('stone_impact')) this.effects.play('stone_impact', x, y, { size: radius / 0.8, zBias: 0.2 });
+    else this.onBurst(x, y, radius);
+    if (kind === 'fire') this.effects?.play('fire_burn', x, y, { size: radius, zBias: 0.25 });
+  }
+
+  /** The strike's rounds in flight (with a ring where they will land), and its fire on the ground. */
+  private drawVolleys(g: Graphics, live: Set<number>): void {
+    for (const f of this.game.fires) {
+      const flick = 0.8 + 0.2 * Math.sin(this.game.time * 17 + f.x * 3);
+      const k = Math.min(1, f.left);
+      g.ellipse(isoX(f.x, f.y), isoY(f.x, f.y), f.radius * TILE_W * 0.5 * flick, f.radius * TILE_W * 0.25 * flick).fill({ color: 0xff7a1a, alpha: 0.28 * k });
+      g.ellipse(isoX(f.x, f.y), isoY(f.x, f.y), f.radius * TILE_W * 0.3, f.radius * TILE_W * 0.15).fill({ color: 0xffd36a, alpha: 0.3 * k * flick });
+    }
+    for (const v of this.game.volleys) {
+      // Where it lands: a ring that tightens as it comes in.
+      const left = Math.max(0, Math.min(1, 1 - v.t / v.flight));
+      const r = VOLLEY_ROUNDS[v.kind].radius * (1 + 0.5 * left);
+      g.ellipse(isoX(v.x, v.y), isoY(v.x, v.y), r * TILE_W * 0.5, r * TILE_W * 0.25).stroke({ width: 2, color: 0xffc04a, alpha: 0.85 });
+      if (v.t < 0 || v.kind === 'rail') continue;
+      const t = Math.min(1, v.t / v.flight);
+      const gx = v.ox + (v.x - v.ox) * t;
+      const gy = v.oy + (v.y - v.oy) * t;
+      const lob = Math.hypot(v.x - v.ox, v.y - v.oy) * 0.35;
+      const h = 0.6 * (1 - t) + 4 * lob * t * (1 - t);
+      g.ellipse(isoX(gx, gy), isoY(gx, gy), 4, 2).fill({ color: 0x000000, alpha: 0.25 });
+      const id = -v.id;
+      live.add(id);
+      if (v.kind === 'stone') {
+        const round = this.roundArt('trebuchet', 7);
+        if (round) {
+          const o = this.shotOrigins.get(id) ?? { dx: 0, dy: 0, h: 0, delay: 0, age: 0, t0: 0, round };
+          o.age = v.t;
+          this.shotOrigins.set(id, o);
+          if (this.drawRound(id, o, gx, gy, h, Math.atan2(v.y - v.oy, v.x - v.ox))) continue;
+        }
+        g.circle(isoX(gx, gy), isoY(gx, gy, h), 6).fill(0x8a8378).stroke({ width: 1.5, color: 0x4a443c });
+      } else if (v.kind === 'fire') {
+        g.circle(isoX(gx, gy), isoY(gx, gy, h), 11).fill({ color: 0xff8a2a, alpha: 0.35 });
+        g.circle(isoX(gx, gy), isoY(gx, gy, h), 5.5).fill(0x6b4a2a).stroke({ width: 2, color: 0xffb347 });
+      } else {
+        g.circle(isoX(gx, gy), isoY(gx, gy, h), 5.5).fill(PALETTE.shell).stroke({ width: 1.5, color: 0x22261e });
+      }
+    }
   }
 
   /** Dazzle lamp: a flash over its cone (stand-in drawing until it has art). */
@@ -1321,6 +1391,7 @@ export class BoardRenderer {
         }
       }
     }
+    this.drawVolleys(g, live);
     for (const [id, sprite] of this.roundSprites) {
       if (live.has(id)) continue;
       sprite.destroy();
