@@ -45,10 +45,15 @@ materials_photoreal.stamp(scene)
 if hasattr(model, "set_move_frame"):
     model.set_move_frame(a.frame)
 cam = scene.camera
-az, el = math.radians(a.az), math.radians(a.el)
-# model front is +Y; az counter-clockwise from +Y
-d = Vector((-math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
-target = Vector((0, a.target_y, a.target_z))
+# keep the game's light: the camera stays on the game's side of the sun (its azimuth),
+# the MODEL turns so that the requested side faces it; only the elevation changes.
+gd = (cam.location - Vector((0, 0, a.target_z)))
+gaz = math.atan2(gd.y, gd.x)                       # world angle of the camera, seen from above
+el = math.radians(a.el)
+d = Vector((math.cos(gaz) * math.cos(el), math.sin(gaz) * math.cos(el), math.sin(el)))
+# model front (+Y local) must point at world angle gaz - az(ccw): yaw = gaz - az - 90 deg
+root.rotation_euler = (0, 0, gaz - math.radians(a.az) - math.pi / 2)
+target = Vector((0, 0, a.target_z))
 cam.location = target + d * 60.0
 cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
 cam.data.type = "ORTHO"
