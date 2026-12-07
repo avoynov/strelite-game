@@ -1,11 +1,12 @@
 """Land dreadnought of the Iron Concord (bg: „Дредноут“, game id `dreadnought`), the last
-boss: a battleship on six tracks, 17.6 m long and 7.4 m wide, 11 m to the top of the mast.
+boss: a battleship on four track bogies, 17.6 m long and 7.4 m wide, 11 m to the top of the mast.
 
 Built after the all-big-gun battleships: a long hull with a sharp ship's bow and a ram
 foot, two twin turrets forward (the second superfiring over the first), one twin turret
 aft, a tall tripod mast with a fighting top and a searchlight platform over the bridge,
 and three slim raked funnels in a row. Casemates with secondary guns along both sides.
-Six tracks (three a side), nine road wheels each.
+Four track bogies (two a side, fore and aft, user's Gemini ref 2026-12-07), four road
+wheels each; the hull is narrow below the knuckle so the bogies show under it.
 
 Concord touches: oxblood turret, funnel and gun bands, a stripe along the hull, emblems
 on the bow, the turret roofs and the sides, brass rims, gauges, lamps and the rangefinder
@@ -31,16 +32,25 @@ SPRITE_FRAME_M = 30.0
 LENGTH_M = 17.6
 RADIUS_M = 8.0
 G, WORN, TRACK = "paint_enemy", "paint_enemy_worn", "track_steel"
-TRACK_W = 0.8
-TRACKS_X = (-3.2, -2.25, -1.3, 1.3, 2.25, 3.2)
-PLAN = vehicle.TrackPlan(road_y=tuple(5.6 - 1.4 * i for i in range(9)), idler_yz=(6.7, 0.72),
-                         sprocket_yz=(-6.7, 0.8), n_road=15, n_idler=13, n_sprocket=12, pitch=0.22, thick=0.08,
-                         grouser=0.03)
+TRACK_W = 1.0
+TRACKS_X = (-3.05, 3.05)
+
+
+def _plan(dy):
+    """One track bogie; the ship rides on four of them (two a side, fore and aft), as
+    the reference draws it."""
+    return vehicle.TrackPlan(road_y=tuple(5.2 - 1.3 * i + dy for i in range(4)), idler_yz=(6.3 + dy, 0.72),
+                             sprocket_yz=(0.2 + dy, 0.8), n_road=15, n_idler=13, n_sprocket=12, pitch=0.22,
+                             thick=0.08, grouser=0.03)
+
+
+PLANS = (_plan(0.0), _plan(-7.1))
+PLAN = PLANS[0]
 MOVE_FRAMES = 3
 MOVE_KIND = "tracks"
 MOVE_CYCLE_M = PLAN.step
 _MOTION = vehicle.Motion(MOVE_FRAMES, MOVE_CYCLE_M)
-DECK = 2.9
+DECK = 3.3
 
 
 def set_move_frame(f, scene=None):
@@ -54,7 +64,8 @@ def build(style, level=1):
     root = k.empty("dreadnought")
     mp.set_reference(root)
     for x in TRACKS_X:
-        PLAN.build(k, root, _MOTION, x, TRACK_W, G, WORN, TRACK, horn=False, arms=abs(x) < 3)
+        for pl in PLANS:
+            pl.build(k, root, _MOTION, x, TRACK_W, G, WORN, TRACK, horn=False, arms=False)
     _hull(k, root)
     _superstructure(k, root)
     _turret(k, root, "turret_a", (0, 4.6, DECK), 0.0, 1.0)
@@ -70,7 +81,7 @@ def _hw(y):
     """Half width of the hull at y: a ship's bow forward, a rounded stern."""
     if y > 4.5:
         t = (y - 4.5) / 4.3
-        return 3.7 * math.sqrt(max(0.0, 1 - t ** 1.6)) + 0.08
+        return 3.7 * max(0.0, 1 - min(t, 1.0) ** 2.2) ** 0.9 + 0.08
     if y < -6.8:
         t = (-6.8 - y) / 1.0
         return 3.7 * math.sqrt(max(0.0, 1 - t ** 2)) + 0.3
@@ -79,30 +90,34 @@ def _hw(y):
 
 def _hull(k, root):
     secs = []
-    for y in [-7.8, -7.5, -7.1, -6.8, 4.5, 5.6, 6.6, 7.4, 8.1, 8.75]:
+    for y in [-7.8, -7.5, -7.1, -6.8, 4.5, 5.6, 6.6, 7.4, 8.0, 8.45, 8.8]:
         w = _hw(y)
-        zb = 1.2 if y > 6.6 else (1.0 if y < -7.2 else 0.6)
-        zs = DECK + (0.6 * max(0.0, (y - 4.5) / 4.3) ** 2)      # sheer rises to the bow
-        secs.append((y, [(0.0, zb), (min(w, 0.8), zb), (min(w, 0.85), zb + 0.1), (w, 1.45), (w, zs - 0.3),
-                         (w * 0.95, zs), (0.0, zs + 0.04)]))
+        zb = 1.0 + 0.9 * max(0.0, (y - 5.0) / 3.75) ** 1.5 + (0.5 if y < -7.2 else 0.0)
+        zs = DECK + (1.0 * max(0.0, (y - 4.5) / 4.3) ** 2)      # sheer rises to the bow
+        lo = min(w, 2.45)               # narrow bilge between the track bogies
+        secs.append((y, [(0.0, zb), (min(w, 1.6), zb), (lo, max(zb + 0.2, 1.45)), (lo, max(zb + 0.4, 1.8)),
+                         (w, max(zb + 0.6, 2.4)), (w, zs - 0.3), (w * 0.95, zs), (0.0, zs + 0.04)]))
     vehicle.hull(k, "hull", secs, G, root, bevel=0.02)
     # ram foot at the bow waterline
-    k.lathe("ram_foot", [(0.0, 0.42), (0.5, 0.3), (0.9, 0.0)], "iron_black", segs=16, loc=(0, 8.55, 1.35),
-            parent=root)
+    k.lathe("ram_foot", [(0.0, 0.45), (0.5, 0.32), (1.0, 0.0)], "brass", segs=16, loc=(0, 8.45, 2.05),
+            rot=(-0.35, 0, 0), parent=root)
     for sx in (-1, 1):
-        k.box("hull_stripe", (0.012, 12.0, 0.2), (sx * 3.705, -1.2, DECK - 0.5), fx.RED, parent=root, bevel=False)
-        fx.rivets(k, root, (sx * 3.71, -6.6, 1.6), (sx * 3.71, 4.4, 1.6), 30, (sx, 0, 0), r=0.028)
+        k.box("hull_stripe", (0.012, 11.4, 0.24), (sx * 3.705, -1.15, DECK - 0.18), fx.RED, parent=root, bevel=False)
+        k.box("hull_stripe", (0.012, 11.4, 0.2), (sx * 3.705, -1.15, 2.5), fx.RED, parent=root, bevel=False)
+        fx.rivets(k, root, (sx * 3.71, -6.6, 2.7), (sx * 3.71, 4.4, 2.7), 30, (sx, 0, 0), r=0.028)
         fx.rivets(k, root, (sx * 3.71, -6.6, DECK - 0.2), (sx * 3.71, 4.4, DECK - 0.2), 30, (sx, 0, 0), r=0.028)
         for i in range(6):
             y = -6.0 + i * 1.95
-            k.box("side_plate", (0.04, 1.9, 1.2), (sx * 3.71, y, 2.05), WORN if i % 2 else G, parent=root,
+            k.box("side_plate", (0.04, 1.9, 0.6), (sx * 3.71, y, DECK - 0.62), WORN if i % 2 else G, parent=root,
                   bevel=0.006)
-        fx.emblem(k, root, (sx * 3.74, -0.8, 2.05), (sx, 0, 0), r=0.45)
+        fx.emblem(k, root, (sx * 3.74, -0.8, DECK - 0.55), (sx, 0, 0), r=0.42)
         # anchor hawse and anchor on the bow
         k.cylinder("hawse", 0.2, 0.06, (sx * 1.9, 7.4, DECK + 0.1), "iron_black", segs=16,
                    rot=(0, sx * math.pi / 2, 0.5 * sx), parent=root, bevel=False)
         _lamp(k, root, (sx * 1.2, 8.15, DECK + 0.55), (0, 1, 0.3), 0.18)
-    fx.emblem(k, root, (0, 8.0, DECK + 0.62), (0, 0.4, 1), r=0.55)
+    fx.emblem(k, root, (0, 8.0, DECK + 0.7), (0, 0.4, 1), r=0.5)
+    for sx in (-1, 1):
+        fx.emblem(k, root, (sx * (_hw(7.0) + 0.04), 7.0, DECK - 0.2), (sx, 0.55, 0), r=0.45)
     # deck planking strips
     for i in range(7):
         k.box("deck_plate", (0.95, 12.0, 0.02), (-2.85 + i * 0.95, -1.2, DECK + 0.03), G if i % 2 else WORN,
@@ -125,10 +140,10 @@ def _turret(k, root, name, loc, yaw, scale, barbette=0.0):
     k.box("mantlet", (1.9, 0.36, 0.8), (0, 1.5, 0.58), G, parent=t, bevel=0.1)
     for sx in (-1, 1):
         x = sx * 0.52
-        k.lathe("gun", [(1.5, 0.0), (1.5, 0.24), (1.75, 0.19), (2.0, 0.16), (5.7, 0.13), (5.75, 0.17),
-                        (5.95, 0.17), (6.0, 0.0)], G, segs=24, loc=(x, 0, 0.62), parent=t)
-        k.tube("gun_band", (x, 5.0, 0.62), (x, 5.25, 0.62), 0.14, fx.RED, parent=t, segs=24, bevel=False)
-        k.cylinder("bore", 0.085, 0.012, (x, 6.0, 0.62), "bore", segs=16, rot=(-math.pi / 2, 0, 0), parent=t,
+        k.lathe("gun", [(1.5, 0.0), (1.5, 0.24), (1.75, 0.19), (2.0, 0.16), (4.0, 0.13), (4.05, 0.17),
+                        (4.25, 0.17), (4.3, 0.0)], G, segs=24, loc=(x, 0, 0.62), parent=t)
+        k.tube("gun_band", (x, 3.4, 0.62), (x, 3.62, 0.62), 0.14, fx.RED, parent=t, segs=24, bevel=False)
+        k.cylinder("bore", 0.085, 0.012, (x, 4.3, 0.62), "bore", segs=16, rot=(-math.pi / 2, 0, 0), parent=t,
                    bevel=False)
     k.tube("rangefinder", (-1.6, -0.9, 1.45), (1.6, -0.9, 1.45), 0.1, G, parent=t, segs=16)
     for sx in (-1, 1):
@@ -199,7 +214,7 @@ def _casemates(k, root):
     """Secondary guns in casemates along both sides, a lifeboat each side aft."""
     for sx in (-1, 1):
         for y in (3.2, 0.6, -2.0, -4.0):
-            c = Vector((sx * 3.72, y, 2.15))
+            c = Vector((sx * 3.72, y, DECK - 0.75))
             k.lathe("casemate", [(0.0, 0.5), (0.18, 0.45), (0.32, 0.28), (0.38, 0.0)], G, segs=24, loc=c,
                     rot=(0, 0, -sx * math.pi / 2), parent=root)
             k.tube("secondary_gun", c + Vector((sx * 0.3, 0, 0.02)), c + Vector((sx * 0.4, 1.4, 0.06)), 0.05,
