@@ -255,6 +255,80 @@ def burn_frames(rng, n=8, size=2.2):
     return frames
 
 
+def flare_frames(rng, n=12, width=1.8, height=3.6):
+    """HQ signal fire („Залп на щаба“): the fire basket roars up into a tall beacon flame with sparks
+    flying up (loop; anchor at the base of the flame, in the basket). Normal blending; pair with
+    signal_glow (additive) at the same point."""
+    W, H = int(width * PPM), int(height * PPM)
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    X, Y = (x - W / 2) / PPM, (H * 0.92 - y) / PPM            # metres, Y up from the base
+    big = tile_noise(H, W, rng, 1.5, 2)
+    fine = tile_noise(H, W, rng, 1.1, 5)
+    sparks = [(rng.uniform(-0.35, 0.35), rng.uniform(0, 1), rng.uniform(0.5, 1.0), rng.uniform(0.6, 1.4))
+              for _ in range(26)]
+    frames = []
+    for i in range(n):
+        nb = np.roll(big, int(round(H * i / n)), axis=0)        # flows upward, loops
+        nf = np.roll(fine, int(round(2 * H * i / n)) % H, axis=0)
+        hgt = 2.6 + 0.35 * nb
+        w = 0.62 * np.clip(1 - Y / 3.0, 0, 1) ** 0.7 + 0.04
+        lean = 0.12 * nb * Y
+        tongues = 0.5 + 0.5 * np.cos(X * 7 + nb * 3.5 + Y * 1.5)
+        d = np.abs(X + lean) / w + nf * 0.3 + (1 - tongues) * np.clip(Y / 0.9, 0, 1) * 0.55
+        dens = np.clip((1 - d) * 1.9, 0, 1) * np.clip(1 - Y / hgt, 0, 1) ** 0.8 * np.clip((Y + 0.08) * 8, 0, 1)
+        heat = np.clip(1.15 - d - Y * 0.32 + nf * 0.1, 0, 1)
+        rgb = np.stack([0.95 + 0.05 * heat, 0.32 + 0.62 * heat, 0.06 + 0.6 * heat ** 2.2], -1)
+        img = premul(rgb, dens)
+        sp = np.zeros((H, W), np.float32)
+        for (sx, ph, br, sz) in sparks:                          # embers rise, drift and fade
+            t = (ph + i / n) % 1.0
+            px = W / 2 + (sx + 0.25 * math.sin(6.3 * t + sx * 9)) * PPM * (0.6 + t)
+            py = H * 0.92 - (0.4 + 3.0 * t) * PPM
+            r = 0.035 * sz * PPM
+            g = np.exp(-((x - px) ** 2 + (y - py) ** 2) / (2 * r * r))
+            sp = np.maximum(sp, g * br * (1 - t) ** 1.5)
+        sp_img = premul(np.stack([np.ones_like(sp), 0.55 + 0.35 * sp, 0.15 + 0.2 * sp], -1), sp)
+        frames.append(over(img, sp_img))
+    return frames
+
+
+def glow_frames(rng, n=12, size=4.0, color=(1.0, 0.62, 0.25)):
+    """A soft pulsing halo of light round a fire or lamp (loop; additive; anchor at the centre)."""
+    S = int(size * PPM)
+    X, Y = grid(S, S / 2, S / 2)
+    rr = np.hypot(X, Y * 1.15)
+    frames = []
+    for i in range(n):
+        k = 1.0 + 0.12 * math.sin(2 * math.pi * i / n) + 0.05 * math.sin(6 * math.pi * i / n + 1)
+        a = np.clip(np.exp(-(rr / (0.7 * k)) ** 2) * 0.75 + np.exp(-(rr / (1.6 * k)) ** 2) * 0.25, 0, 1)
+        frames.append(premul(np.stack([np.full_like(a, color[0]), np.full_like(a, color[1]),
+                                       np.full_like(a, color[2])], -1), a))
+    return frames
+
+
+def lighthouse_frames(rng, n=8, length=10.0, height=3.0):
+    """HQ 7 lighthouse: the lamp's beam, a cone of warm light along +x from the lantern (anchor at the
+    left middle), brightest at the lens, soft edges, faint dust shimmer (loop; additive). Rotate it
+    round the lantern to sweep, then point it at the target."""
+    W, H = int(length * PPM), int(height * PPM)
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    X, Y = x / PPM, (y - H / 2) / PPM
+    u = X / length
+    dust = tile_noise(H, W, rng, 1.3, 3)
+    frames = []
+    for i in range(n):
+        nd = np.roll(dust, int(round(W * i / n)), axis=1)
+        half = 0.2 + 1.35 * u
+        edge = np.clip(1 - np.abs(Y) / half, 0, 1) ** 1.2
+        core = np.exp(-(Y / (0.08 + 0.25 * u)) ** 2)
+        fall = np.clip(1 - u, 0, 1) ** 1.3 * np.clip(X * 4, 0, 1)
+        a = (0.62 * edge + 0.45 * core) * fall * (0.85 + 0.15 * nd)
+        a = np.clip(a, 0, 1)
+        rgb = np.stack([np.ones_like(a), 0.88 + 0.08 * core, 0.62 + 0.3 * core], -1)
+        frames.append(premul(rgb, a))
+    return frames
+
+
 def plume_frames(rng, n=16, width=3.2, height=7.0):
     """A column of dark smoke rising from a burning building or wreck (loop; anchor at the
     base). It starts narrow and dense, widens, leans with the wind and thins out; lit from
@@ -488,7 +562,31 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dst", default=os.path.join(here, "..", "..", "public", "art"))
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--only", nargs="*", help="write only these effects and merge them into the manifest")
     a = ap.parse_args()
+    extra = {   # the HQ strike's signal fire (2026-12-07); own rng so the older effects stay as they are
+        "signal_flare": lambda r: (flare_frames(r), (0.5, 0.92), "normal", dict(
+            loop=True, note="HQ signal fire (HQ strike, levels 2-7): the fire basket's beacon flame with rising "
+                            "sparks; loop while the strike is called; anchor = buildings.hq.signal.firePx[level]. "
+                            "Pair with signal_glow at the same point")),
+        "signal_glow": lambda r: (glow_frames(r), (0.5, 0.5), "add", dict(
+            loop=True, note="soft pulsing warm light round the signal fire or the lighthouse lamp; loop")),
+        "lighthouse_beam": lambda r: (lighthouse_frames(r), (0.0, 0.5), "add", dict(
+            loop=True, fps=12, lengthM=10.0, note="HQ 7 lighthouse beam along +x from the lamp "
+                 "(buildings.hq.signal.firePx[7]); rotate round the lamp to sweep, then hold on the target; loop")),
+    }
+    if a.only:
+        path = os.path.join(a.dst, "towers.json")
+        with open(path) as f:
+            manifest = json.load(f)
+        for name in a.only:
+            frames, anchor, blend, more = extra[name](np.random.default_rng(a.seed + 100 + sorted(extra).index(name)))
+            manifest["effects"][name] = write(a.dst, name, frames, anchor, blend)
+            manifest["effects"][name].update(more)
+        with open(path, "w") as f:
+            json.dump(manifest, f, indent=1, ensure_ascii=False)
+        print(f"[fx] manifest: {path}")
+        return
     rng = np.random.default_rng(a.seed)
     fx = {
         "muzzle_flash": write(a.dst, "muzzle_flash", flash_frames(rng), (0.25, 0.5), "add"),

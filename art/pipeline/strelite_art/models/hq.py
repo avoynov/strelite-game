@@ -17,6 +17,15 @@ one new kind of signalling mechanism that explains the wider command reach
       wireless mast with brass coils and glowing discharge globes     (pale stone, gold)
 
 A supply pile by the door grows with the level (crates and barrels).
+
+Signal fire for the HQ strike („Залп на щаба“, 2026-12-07): from level 2 the HQ carries an unlit fire
+basket that the game lights (effect signal_flare at buildings.hq.signal) when the strike is called:
+  L2  forged iron basket on a tarred beacon pole with climbing pegs at the back-right corner
+  L3  iron basket crowning the semaphore mast
+  L4  black iron basket with spikes on a post inside the right-hand corner merlons
+  L5  gilded brazier on a pale stone pedestal at the front-right corner of the roof (instead of the urn)
+  L6 and L7 already have their beacon and lighthouse (hq_hi.py); levels 8-11 open a hidden gun
+  (hq_strike.py).
 Front faces: -Y (screen lower left, the door) and +X (screen lower right).
 Static object: one frame per level (render_buildings.py).
 """
@@ -39,6 +48,8 @@ DAMAGE_HIT = {11: (2.0, -1.4, 3.0)}  # L11: the breach is in the throne hall; th
 
 
 def build(style, level=1):
+    from . import hq_strike
+    hq_strike.ANCHORS.clear()
     k = Kit(style)
     root = k.empty("hq")
     mp.set_reference(root)
@@ -50,12 +61,43 @@ def build(style, level=1):
         hq_hi.build_level(k, root, rnd, level, _supplies)
     else:
         {1: _l1, 2: _l2, 3: _l3, 4: _l4, 5: _l5}[level](k, root, rnd)
+    if hq_strike.FRAME is not None:      # a frame of the HQ strike clip (render_strike.py)
+        hq_strike.rig(k, root, level)
     return root, root
 
 
 def ground(level):
     from ..terrain import Patch
     return Patch(r_solid=4.3, r_out=5.2, r_bare=4.0, seed=31 + level, ragged=0.5)
+
+
+def fire_basket(k, root, b, r, H, mat, spikes=False, bowl=None):
+    """An unlit signal fire basket (cresset) standing on point b: a bowl, flaring forged bars held by two
+    rings, filled with split logs and tarred kindling. Records the fire's base for the game's flare."""
+    from . import hq_strike
+    b = Vector(b)
+    k.cylinder("basket_bowl", r * 0.42, 0.08, b, bowl or mat, segs=20, radius_top=r * 0.5, parent=root)
+    n = 12
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        d = Vector((math.cos(a), math.sin(a), 0))
+        pts = [b + d * (r * 0.45) + Vector((0, 0, 0.06)), b + d * (r * 0.8) + Vector((0, 0, H * 0.45)),
+               b + d * r + Vector((0, 0, H))]
+        k.hose("basket_bar", pts, 0.018, mat, parent=root)
+        if spikes:
+            k.tube("basket_spike", b + d * r + Vector((0, 0, H)), b + d * (r * 1.12) + Vector((0, 0, H + 0.2)), 0.016,
+                   mat, radius_end=0.002, parent=root, segs=6, bevel=False)
+    for zz, rr in ((H * 0.45, r * 0.8), (H, r)):
+        k.torus("basket_ring", rr, 0.025, b + Vector((0, 0, zz)), mat, parent=root, segs=32, tube_segs=6)
+    for i in range(7):                                             # split logs crossing in the basket
+        a = 2 * math.pi * i / 7 + 0.4
+        p = b + Vector((0.08 * math.cos(a), 0.08 * math.sin(a), 0.12 + 0.05 * (i % 3)))
+        q = p + Vector((r * 1.15 * math.cos(a + 2.2), r * 1.15 * math.sin(a + 2.2), H * 0.55))
+        k.beam("basket_log", p, q, (0.07, 0.06), "timber_charred" if i % 2 else "timber_raw", parent=root)
+    k.cylinder("basket_kindling", r * 0.55, H * 0.35, b + Vector((0, 0, 0.08)), "timber_tarred", segs=12,
+               radius_top=r * 0.75, parent=root, bevel=False)
+    hq_strike.ANCHORS["signal"] = tuple(b + Vector((0, 0, H * 0.55)))
+    return b + Vector((0, 0, H * 0.55))
 
 
 def _supplies(k, root, level, rnd):
@@ -163,6 +205,19 @@ def _l2(k, root, rnd):
                "timber_tarred", parent=root)
     bd.flag_mast(k, root, (x0 - 0.5, y0 - 0.5, 0), 6.2, mat="timber_tarred", finial="iron_forged")
     _supplies(k, root, 2, rnd)
+    # beacon pole with a fire basket at the back-right corner (signal fire)
+    bp = Vector((x1 + 0.55, y1 + 0.35, 0))
+    k.tube("beacon_pole", bp, bp + Vector((0, 0, 4.7)), 0.11, "timber_tarred", radius_end=0.08, parent=root, segs=12)
+    k.cylinder("beacon_foot", 0.2, 0.35, bp, "stone", segs=10, parent=root, bevel=0.02)
+    for i in range(7):                                             # climbing pegs
+        z = 0.8 + 0.5 * i
+        a = 0.6 + (math.pi if i % 2 else 0)
+        k.tube("beacon_peg", bp + Vector((0, 0, z)), bp + Vector((0.32 * math.cos(a), 0.32 * math.sin(a), z + 0.04)),
+               0.022, "iron_forged", parent=root, segs=6, bevel=False)
+    for a in (2.4, -0.9):                                          # struts to the house and the ground
+        k.beam("beacon_strut", bp + Vector((0, 0, 2.2)), bp + Vector((1.3 * math.cos(a), 1.3 * math.sin(a), 0)),
+               (0.07, 0.07), "timber_tarred", parent=root)
+    fire_basket(k, root, bp + Vector((0, 0, 4.7)), 0.38, 0.55, "iron_forged", spikes=False)
 
 
 def _keep(k, root, rnd, x0, x1, y0, y1, h, mat, course, unit, rough, door_x, wins_front, wins_side):
@@ -224,6 +279,9 @@ def _l3(k, root, rnd):
                              m + Vector((0.1 - 0.2 * i, -0.1, 0.4))], 0.008, "rope", parent=root)
     bd.flag_mast(k, root, (x0 - 0.55, y0 - 0.55, 0), 7.0, mat="timber_oak", finial="brass")
     _supplies(k, root, 3, rnd)
+    # fire basket crowning the semaphore mast (signal fire)
+    k.cylinder("sema_socket", 0.09, 0.25, m + Vector((0, 0, 3.3)), "iron_forged", segs=12, parent=root)
+    fire_basket(k, root, m + Vector((0, 0, 3.55)), 0.36, 0.5, "iron_forged", spikes=False)
 
 
 def _l4(k, root, rnd):
@@ -289,6 +347,15 @@ def _l4(k, root, rnd):
     k.cylinder("rf_post", 0.08, 0.15, c + Vector((0, 0, 1.4)), "brass", segs=12, parent=root, bevel=False)
     bd.flag_mast(k, root, (x0 - 0.55, y0 - 0.55, 0), 7.6, mat="iron_black", finial="brass")
     _supplies(k, root, 4, rnd)
+    # black iron fire basket on a post inside the right-hand merlons (signal fire)
+    bp = Vector((x1 - 0.6, y1 - 0.6, h + 0.27))
+    k.box("beacon_plate", (0.5, 0.5, 0.06), bp + Vector((0, 0, 0.03)), "iron_black", parent=root, bevel=0.01)
+    k.tube("beacon_post", bp, bp + Vector((0, 0, 1.7)), 0.09, "iron_black", parent=root, segs=12)
+    for i in range(4):
+        a = math.pi / 4 + math.pi / 2 * i
+        k.beam("beacon_brace", bp + Vector((0.22 * math.cos(a), 0.22 * math.sin(a), 0.05)), bp + Vector((0, 0, 0.6)),
+               (0.035, 0.035), "iron_black", parent=root)
+    fire_basket(k, root, bp + Vector((0, 0, 1.7)), 0.5, 0.6, "iron_black", spikes=True)
 
 
 def _l5(k, root, rnd):
@@ -307,7 +374,7 @@ def _l5(k, root, rnd):
     k.box("cornice_gold", (x1 - x0 + 0.44, y1 - y0 + 0.44, 0.06), (0, 0, h + 0.05), "gold_trim", parent=root,
           bevel=0.005)
     k.box("roof", (x1 - x0, y1 - y0, 0.2), (0, 0, h + 0.4), "slate", parent=root, bevel=0.01)
-    for (xa, ya) in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):     # corner urns
+    for (xa, ya) in ((x0, y0), (x1, y1), (x0, y1)):               # corner urns (front-right: the brazier)
         k.lathe("urn", [(0, 0), (0, 0.18), (0.15, 0.12), (0.35, 0.22), (0.5, 0.15), (0.55, 0.0)], "gold_trim",
                 segs=16, loc=(xa, ya, h + 0.3), rot=(math.pi / 2, 0, 0), parent=root)
     # copper dome on a drum
@@ -349,3 +416,17 @@ def _l5(k, root, rnd):
                 loc=(sx * 2.6 + 0.3, 0.3, h + 0.5), rot=(math.pi / 2, 0, 0), parent=root)
     bd.flag_mast(k, root, (x0 - 0.55, y0 - 0.55, 0), 8.2, mat="iron_black", finial="gold_trim")
     _supplies(k, root, 5, rnd)
+    # gilded brazier on a pale stone pedestal at the front-right corner (signal fire)
+    bp = Vector((x1 - 0.05, y0 + 0.05, h + 0.3))
+    k.box("brazier_ped", (0.62, 0.62, 0.5), bp + Vector((0, 0, 0.25)), "stone_pale", parent=root, bevel=0.03)
+    k.box("brazier_ped_cap", (0.7, 0.7, 0.08), bp + Vector((0, 0, 0.54)), "gold_trim", parent=root, bevel=0.01)
+    t = bp + Vector((0, 0, 0.58))
+    for i in range(3):                                             # gilded tripod
+        a = 2 * math.pi * i / 3 + 0.3
+        k.hose("brazier_leg", [t + Vector((0.26 * math.cos(a), 0.26 * math.sin(a), 0)),
+                               t + Vector((0.3 * math.cos(a), 0.3 * math.sin(a), 0.3)),
+                               t + Vector((0.16 * math.cos(a), 0.16 * math.sin(a), 0.62))], 0.03, "gold_trim",
+               parent=root)
+        k.cylinder("brazier_foot", 0.05, 0.04, t + Vector((0.26 * math.cos(a), 0.26 * math.sin(a), 0)), "gold_trim",
+                   segs=10, parent=root, bevel=False)
+    fire_basket(k, root, t + Vector((0, 0, 0.62)), 0.44, 0.45, "gold_trim", spikes=True, bowl="iron_black")

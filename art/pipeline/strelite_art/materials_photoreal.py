@@ -14,6 +14,7 @@ the world normal), so no UVs and no texture files are needed. Photo textures can
 later be mixed in per material through `PHOTO_TEXTURES`.
 """
 import os
+import zlib
 
 import bpy
 
@@ -167,6 +168,9 @@ SPEC = {
     "hemp":          ("plain", dict(color=(0.60, 0.50, 0.34), rough=0.95, dust=0.6)),
     "ember":         ("ember", {}),
     "arc_glow":      ("arc", {}),
+    "strike_arc":    ("arc", {}),                                                     # HQ strike coils (pose() sets the strength)
+    "strike_violet": ("glow", dict(color=(0.7, 0.4, 1.0), strength=22.0)),
+    "strike_gold":   ("glow", dict(color=(1.0, 0.72, 0.30), strength=22.0)),
     "enamel_white":  ("painted", dict(color=(0.82, 0.81, 0.77), rough=0.3, wear=0.5, dust=0.3)),
     "porcelain":     ("plain", dict(color=(0.86, 0.84, 0.78), rough=0.15, dust=0.3)),
     "clay":          ("plain", dict(color=(0.60, 0.34, 0.20), rough=0.8, dust=0.9)),
@@ -311,6 +315,8 @@ def stamp(scene):
         new.parent = obj.parent
         new.matrix_parent_inverse = obj.matrix_parent_inverse.copy()
         new.matrix_basis = obj.matrix_basis.copy()
+        for key in obj.keys():            # keep tags (glow_group, strike) on the converted mesh
+            new[key] = obj[key]
         for poly in me.polygons:
             poly.use_smooth = True
         bpy.data.objects.remove(obj)
@@ -343,7 +349,10 @@ def stamp(scene):
             a.data.foreach_set(key, values)
         put("pcoord", "FLOAT_VECTOR", "vector", pc.ravel())
         put("ocoord", "FLOAT_VECTOR", "vector", co.ravel())
-        put("rnd", "FLOAT", "value", np.full(n, rng.random(), np.float32))
+        # parts of the HQ strike rig (hq_strike.py) take their tone from their name, so adding them
+        # leaves every other object's tone exactly as in the static sprite
+        r = random.Random(zlib.crc32(obj.name.encode())).random() if obj.get("strike") else rng.random()
+        put("rnd", "FLOAT", "value", np.full(n, r, np.float32))
 
 
 def register_decal(name, image_path):
