@@ -76,12 +76,19 @@ def _demolition_pack(k, p, role, back, zc, s):
     faction.rivets(k, pk, (-0.14 * s, -0.081, -0.15 * s), (0.14 * s, -0.081, -0.15 * s), 5, (0, -1, 0), r=0.006)
     k.box("demo_band", (0.322 * s, 0.162, 0.04 * s), (0, 0, 0.06 * s), "paint_faction_red", parent=pk, bevel=False)
     # bundle of charges on top: six sticks in two oxblood paper bands
-    for j in range(6):
-        x = (-0.125 + j * 0.05) * s
-        k.cylinder("charge", 0.022 * s, 0.13, (x, 0.0, 0.2 * s), "paper_cream", segs=12, rot=(math.pi / 2, 0, 0),
-                   parent=pk, bevel=0.004)
-    for y in (-0.035, 0.035):
-        k.box("charge_band", (0.31 * s, 0.022, 0.05 * s), (0, y, 0.2 * s), "paper_red", parent=pk, bevel=0.004)
+    # bundle of red dynamite sticks lying across the top of the box (user's Gemini ref)
+    for row, (nz, z0) in enumerate(((4, 0.2), (3, 0.245))):
+        for j in range(nz):
+            y = (-0.06 + j * 0.04 + (0.02 if row else 0.0))
+            k.cylinder("charge", 0.021 * s, 0.34 * s, (0, y, z0 * s), "paper_red", segs=12, rot=(0, math.pi / 2, 0),
+                       parent=pk, bevel=0.004)
+    for x in (-0.1, 0.1):
+        k.box("charge_band", (0.03 * s, 0.17, 0.09 * s), (x * s, 0.0, 0.22 * s), "leather", parent=pk, bevel=0.004)
+    # short shovel strapped on the back of the box
+    k.tube("shovel_haft", (0.05 * s, -0.09, 0.3 * s), (0.05 * s, -0.09, -0.12 * s), 0.012, "wood", parent=pk,
+           segs=8, bevel=False)
+    k.box("shovel_blade", (0.15 * s, 0.015, 0.2 * s), (0.05 * s, -0.095, -0.24 * s), "steel_worn", parent=pk,
+          bevel=0.006)
     # coil of fuse cord on the side
     k.torus("fuse_coil", 0.06 * s, 0.009, (-0.175 * s, 0.0, -0.05 * s), "hemp", rot=(0, math.pi / 2, 0),
             parent=pk, segs=18, tube_segs=5)
@@ -91,9 +98,9 @@ def _demolition_pack(k, p, role, back, zc, s):
     cx = 0.2 * s
     k.box("cutter_jaw", (0.02, 0.05, 0.12 * s), (cx, 0.0, -0.22 * s), "steel_worn", parent=pk, bevel=0.004)
     for dx in (-0.016, 0.016):
-        k.tube("cutter_handle", (cx + dx, 0.0, -0.17 * s), (cx + dx * 2.2, 0.0, 0.38 * s), 0.009, "steel_worn",
+        k.tube("cutter_handle", (cx + dx, 0.0, -0.17 * s), (cx + dx * 2.2, 0.0, 0.5 * s), 0.011, "steel_worn",
                parent=pk, segs=8, bevel=False)
-        k.tube("cutter_grip", (cx + dx * 2.0, 0.0, 0.26 * s), (cx + dx * 2.2, 0.0, 0.4 * s), 0.014,
+        k.tube("cutter_grip", (cx + dx * 2.0, 0.0, 0.22 * s), (cx + dx * 2.2, 0.0, 0.62 * s), 0.018,
                "paint_faction_red", parent=pk, segs=10, bevel=False)
     k.box("cutter_strap", (0.06, 0.18, 0.02), (cx - 0.01, 0.0, 0.05 * s), "leather", parent=pk, bevel=False)
     p.attach(pk, "DEF-spine.003")
@@ -138,7 +145,7 @@ def _cuirass(k, p):
             o = nr * nc
             faces.append((o + d, o + c, o + b, o + a))
     plate = k.mesh("cuirass", allv, faces)
-    k._finish(plate, "steel_worn", bevel=False, parent=p.g)
+    k._finish(plate, "steel_polished", bevel=False, parent=p.g)
     p.skin_near(plate)
     for row in (pts[0], pts[-1]):
         inf._ribbon(k, p, "cuirass_rim", [v + Vector((0, 0.006, 0)) for v in row], [Vector((0, 1, 0))] * nc,
