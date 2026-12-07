@@ -305,6 +305,8 @@ def golden_church(k, root, c, R, H, rnd, dome="gold_trim", rib="lapis"):
     hd = dr * 0.95
     prof = [(hd * math.sin(PI / 2 * t), dr * math.cos(PI / 2 * t)) for t in [i / 14 for i in range(15)]]
     k.lathe("rot_dome", prof, dome, segs=48, loc=z, rot=(PI / 2, 0, 0), parent=root)
+    from .hq_strike import ANCHORS
+    ANCHORS.setdefault("church", []).append(dict(base=tuple(z), dr=dr, hd=hd))
     for i in range(12):
         a = 2 * PI * i / 12
         k.hose("rot_rib", [z + Vector(((rr + 0.012) * math.cos(a), (rr + 0.012) * math.sin(a), y)) for y, rr in prof],
@@ -600,4 +602,7 @@ def l11(k, root, rnd):
             tag(_ball(k, root, tp, 0.18, "magic_violet"), f"ob{i}")
             ribbon(k, root, tp, anchor + Vector((0, 0, -0.4)) + (Vector((xa, ya, 0)) - Vector((fc.x, fc.y, 0))).normalized() * -0.6,
                    seed=120 + i, turns=1.3, w=2.6, group=f"ob{i}")
+    from .hq_strike import ANCHORS
+    ANCHORS[11] = dict(fc=tuple(fc), keel=tuple(keel), cz=tuple(cz), tips=[tuple(t) for t in tips], corners=corners,
+                       P1=P1, ez=ez, halo=tuple(cc - Vector((0, 0, 0.25))), halo2=tuple(cc - Vector((0, 0, 0.55))))
     _supplies_rich(k, root, (x0 + 1.25, y0 - 0.1, 0))
