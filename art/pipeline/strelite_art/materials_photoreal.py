@@ -139,6 +139,7 @@ SPEC = {
     "tyre":          ("plain", dict(color=(0.05, 0.05, 0.05), rough=0.8, dust=0.55)),
     "boot_leather":  ("plain", dict(color=(0.05, 0.04, 0.034), rough=0.45, dust=0.15)),
     "glove":         ("plain", dict(color=(0.16, 0.11, 0.07), rough=0.66, dust=0.6)),
+    "tunic_red":     ("cloth", dict(color=(0.42, 0.075, 0.055), alt=(0.36, 0.065, 0.05), dust=0.4, wrinkle=9.0)),  # sappers (user's Gemini ref)
     "cloth_oxblood": ("cloth", dict(color=(0.38, 0.07, 0.05), alt=(0.32, 0.06, 0.045), dust=0.3, wrinkle=7.0)),
     # --- siege engines: one material set per upgrade level
     "timber_raw":    ("timber", dict(light=(0.54, 0.45, 0.34), dark=(0.31, 0.24, 0.17), rough=0.85,

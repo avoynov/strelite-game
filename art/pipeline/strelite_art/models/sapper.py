@@ -49,6 +49,8 @@ def build(style, level=1):
     _MEN.clear()
     saved = inf._pack
     inf._pack = _demolition_pack          # the engineer's kit replaces the rifleman's pack
+    saved_uniform = mh.field_uniform
+    mh.field_uniform = lambda p, **kw: saved_uniform(p, **dict(dict(cloth="tunic_red", hem=0.3), **kw))
     try:
         for i, (x, y, yaw, h, ph, skin, shape) in enumerate(TEAM):
             man = k.empty(f"sapper{i}", (x, y, 0), parent=root)
@@ -59,6 +61,12 @@ def build(style, level=1):
             _MEN.append((mh.Runner(p, cycle_m=MOVE_CYCLE_M), ph, grips))
     finally:
         inf._pack = saved
+        mh.field_uniform = saved_uniform
+    steel = k.material("steel_worn")
+    for o in root.children_recursive:
+        if o.name.startswith(("helmet_bowl", "helmet_brim")) and o.type == "MESH":
+            o.data.materials.clear()
+            o.data.materials.append(steel)
     set_move_frame(0)
     return root, root
 
@@ -69,50 +77,81 @@ def set_move_frame(f, scene=None):
 
 
 def _demolition_pack(k, p, role, back, zc, s):
+    """The engineer's kit as the user's Gemini reference draws it: a tall riveted iron box
+    on the back, a bundle of red dynamite strapped across its top, two spades and a pick
+    on its back face, a big rope coil on the left, long bolt cutters with red handles on
+    the right standing above the helmet, a brass detonator box on the left hip."""
     hb, _ = back(0.0, zc - 0.25 * s)
-    pk = k.empty("demo_pack", (0, hb.y - 0.085, zc - 0.26 * s), parent=p.g)
-    k.box("demo_box", (0.32 * s, 0.16, 0.34 * s), (0, 0, 0), "paint_enemy_worn", parent=pk, bevel=0.012)
-    faction.rivets(k, pk, (-0.14 * s, -0.081, 0.15 * s), (0.14 * s, -0.081, 0.15 * s), 5, (0, -1, 0), r=0.006)
-    faction.rivets(k, pk, (-0.14 * s, -0.081, -0.15 * s), (0.14 * s, -0.081, -0.15 * s), 5, (0, -1, 0), r=0.006)
-    k.box("demo_band", (0.322 * s, 0.162, 0.04 * s), (0, 0, 0.06 * s), "paint_faction_red", parent=pk, bevel=False)
-    # bundle of charges on top: six sticks in two oxblood paper bands
-    # bundle of red dynamite sticks lying across the top of the box (user's Gemini ref)
-    for row, (nz, z0) in enumerate(((4, 0.2), (3, 0.245))):
-        for j in range(nz):
-            y = (-0.06 + j * 0.04 + (0.02 if row else 0.0))
-            k.cylinder("charge", 0.021 * s, 0.34 * s, (0, y, z0 * s), "paper_red", segs=12, rot=(0, math.pi / 2, 0),
-                       parent=pk, bevel=0.004)
-    for x in (-0.1, 0.1):
-        k.box("charge_band", (0.03 * s, 0.17, 0.09 * s), (x * s, 0.0, 0.22 * s), "leather", parent=pk, bevel=0.004)
-    # short shovel strapped on the back of the box
-    k.tube("shovel_haft", (0.05 * s, -0.09, 0.3 * s), (0.05 * s, -0.09, -0.12 * s), 0.012, "wood", parent=pk,
-           segs=8, bevel=False)
-    k.box("shovel_blade", (0.15 * s, 0.015, 0.2 * s), (0.05 * s, -0.095, -0.24 * s), "steel_worn", parent=pk,
-          bevel=0.006)
-    # coil of fuse cord on the side
-    k.torus("fuse_coil", 0.06 * s, 0.009, (-0.175 * s, 0.0, -0.05 * s), "hemp", rot=(0, math.pi / 2, 0),
-            parent=pk, segs=18, tube_segs=5)
-    k.torus("fuse_coil", 0.05 * s, 0.009, (-0.18 * s, 0.0, -0.05 * s), "hemp", rot=(0, math.pi / 2, 0),
-            parent=pk, segs=18, tube_segs=5)
-    # long-handled wire cutters strapped upright on the right of the pack
-    cx = 0.2 * s
-    k.box("cutter_jaw", (0.02, 0.05, 0.12 * s), (cx, 0.0, -0.22 * s), "steel_worn", parent=pk, bevel=0.004)
-    for dx in (-0.016, 0.016):
-        k.tube("cutter_handle", (cx + dx, 0.0, -0.17 * s), (cx + dx * 2.2, 0.0, 0.5 * s), 0.011, "steel_worn",
+    W, D, H = 0.36 * s, 0.2, 0.46 * s
+    pk = k.empty("demo_pack", (0, hb.y - D / 2 - 0.01, zc - 0.22 * s), parent=p.g)
+    k.box("demo_box", (W, D, H), (0, 0, 0), "iron_worn", parent=pk, bevel=0.012)
+    for z in (-H / 2 + 0.03, H / 2 - 0.03):
+        faction.rivets(k, pk, (-W / 2 + 0.03, -D / 2 - 0.002, z), (W / 2 - 0.03, -D / 2 - 0.002, z), 7, (0, -1, 0),
+                       r=0.006)
+    for x in (-W / 2 + 0.02, W / 2 - 0.02):
+        faction.rivets(k, pk, (x, -D / 2 - 0.002, -H / 2 + 0.06), (x, -D / 2 - 0.002, H / 2 - 0.06), 6, (0, -1, 0),
+                       r=0.006)
+    k.box("box_lid", (W + 0.01, D + 0.01, 0.025), (0, 0, H / 2), "iron_black", parent=pk, bevel=0.004)
+    # red dynamite across the top: 4 + 3 sticks, two leather straps, fuse tails
+    zt = H / 2 + 0.012
+    for row, n in enumerate((4, 3)):
+        for j in range(n):
+            y = -0.075 + j * 0.05 + (0.025 if row else 0.0)
+            k.cylinder("charge", 0.025 * s, 0.32 * s, (-0.16 * s, y, zt + 0.025 * s + row * 0.042 * s), "paper_red",
+                       segs=14, rot=(0, math.pi / 2, 0), parent=pk, bevel=0.004)
+    for x in (-0.09 * s, 0.09 * s):
+        k.box("charge_strap", (0.035 * s, 0.215, 0.11 * s), (x, 0.0, zt + 0.05 * s), "leather", parent=pk,
+              bevel=0.006)
+    k.hose("fuse_tail", [(0.16 * s, 0.0, zt + 0.07 * s), (0.2 * s, -0.03, zt + 0.1 * s), (0.17 * s, -0.08,
+                                                                                         zt + 0.02 * s)],
+           0.004, "hemp", parent=pk)
+    # back face: two spades (blades up) and a pick
+    yb = -D / 2 - 0.02
+    for x in (-0.09 * s, 0.07 * s):
+        k.tube("spade_haft", (x, yb, -0.3 * s), (x, yb, 0.04 * s), 0.013, "timber_oak", parent=pk, segs=8, bevel=False)
+        k.box("spade_grip", (0.09 * s, 0.025, 0.025), (x, yb, -0.31 * s), "timber_oak", parent=pk, bevel=0.004)
+        k.prism("spade_blade", [(x - 0.09 * s, 0.0), (x + 0.09 * s, 0.0), (x + 0.09 * s, 0.18 * s),
+                                (x, 0.27 * s), (x - 0.09 * s, 0.18 * s)], 0.008, "steel_worn", y=yb - 0.005,
+                parent=pk, bevel=False)
+    k.tube("pick_haft", (0.0, yb - 0.03, -0.18 * s), (0.0, yb - 0.03, 0.2 * s), 0.014, "timber_oak", parent=pk, segs=8,
+           bevel=False)
+    k.hose("pick_head", [(-0.17 * s, yb - 0.03, 0.17 * s), (0.0, yb - 0.03, 0.22 * s), (0.17 * s, yb - 0.03,
+                                                                                      0.17 * s)],
+           0.014, "iron_black", parent=pk)
+    for z in (-0.12 * s, 0.1 * s):
+        k.box("tool_strap", (W + 0.02, 0.03, 0.03 * s), (0, yb + 0.005, z), "leather", parent=pk, bevel=False)
+    # left side: big rope coil
+    for i in range(4):
+        k.torus("rope_coil", (0.1 - 0.008 * i) * s, 0.011, (-W / 2 - 0.02 - 0.01 * i, 0.0, -0.04 * s), "hemp",
+                rot=(0, math.pi / 2, 0), parent=pk, segs=24, tube_segs=6)
+    # right side: bolt cutters, red handles from the hip up past the helmet, jaws on top
+    cx = W / 2 + 0.03
+    for dx in (-0.014, 0.014):
+        k.tube("cutter_grip", (cx + dx * 1.6, 0.0, -0.36 * s), (cx + dx, 0.0, 0.42 * s), 0.016, "paint_red",
+               parent=pk, segs=10, bevel=False)
+        k.tube("cutter_arm", (cx + dx, 0.0, 0.42 * s), (cx + dx * 0.6, 0.0, 0.56 * s), 0.012, "steel_worn",
                parent=pk, segs=8, bevel=False)
-        k.tube("cutter_grip", (cx + dx * 2.0, 0.0, 0.22 * s), (cx + dx * 2.2, 0.0, 0.62 * s), 0.018,
-               "paint_faction_red", parent=pk, segs=10, bevel=False)
-    k.box("cutter_strap", (0.06, 0.18, 0.02), (cx - 0.01, 0.0, 0.05 * s), "leather", parent=pk, bevel=False)
+    k.box("cutter_pivot", (0.05, 0.035, 0.05), (cx, 0.0, 0.57 * s), "iron_black", parent=pk, bevel=0.006)
+    for dx in (-0.012, 0.012):
+        k.prism("cutter_jaw", [(cx + dx - 0.012, 0.58 * s), (cx + dx + 0.012, 0.58 * s), (cx + dx * 0.2, 0.7 * s)],
+                0.03, "steel_worn", y=0.0, parent=pk, bevel=False)
+    k.box("cutter_strap", (0.05, D + 0.02, 0.025), (cx - 0.01, 0.0, 0.05 * s), "leather", parent=pk, bevel=False)
     p.attach(pk, "DEF-spine.003")
-    # brass detonator box on the right hip
+    # brass detonator box on the left hip, plunger on top
     J = p.J
     waist = J("spine-3").z
     bvh = p.surface()
-    hd, nd = p.hit(bvh, (1.0, -0.03, waist - 0.1 * s), (-1, 0, 0))
-    db = k.box("detonator", (0.05, 0.09 * s, 0.07 * s), hd + Vector((0.03, 0, 0)), "brass", parent=p.g, bevel=0.006)
-    k.cylinder("detonator_key", 0.008, 0.04, hd + Vector((0.03, 0.0, 0.055 * s)), "iron_black", segs=8, parent=p.g,
+    hd, nd = p.hit(bvh, (-1.0, 0.04, waist - 0.12 * s), (1, 0, 0))
+    c = hd + Vector((-0.06, 0.03, 0))
+    db = k.box("detonator", (0.11 * s, 0.13 * s, 0.11 * s), c, "brass", parent=p.g, bevel=0.008)
+    k.box("detonator_band", (0.112 * s, 0.132 * s, 0.015 * s), c + Vector((0, 0, 0.03 * s)), "iron_black",
+          parent=p.g, bevel=False)
+    k.cylinder("plunger", 0.008, 0.07 * s, c + Vector((0, 0, 0.055 * s)), "steel_worn", segs=8, parent=p.g,
                bevel=False)
-    p.attach(db, "DEF-spine")
+    k.box("plunger_t", (0.08 * s, 0.015, 0.015), c + Vector((0, 0, 0.125 * s)), "wood", parent=p.g, bevel=False)
+    for o in list(p.g.children):
+        if o.name.startswith(("detonator", "plunger")):
+            p.attach(o, "DEF-spine")
 
 
 def _cuirass(k, p):
@@ -123,11 +162,18 @@ def _cuirass(k, p):
     zc = J("neck").z
     waist = J("spine-3").z
     pts = []
-    for z in [waist + 0.06 * s + i * 0.055 * s for i in range(6)]:
+    # full front plate as the reference draws it: from just below the belt to the collar
+    # bone, the whole width of the chest, narrowing to the neck
+    z0, z1 = waist - 0.03 * s, zc - 0.07 * s
+    for i in range(10):
+        t = i / 9
+        z = z0 + (z1 - z0) * t
+        half = 0.165 - 0.05 * t ** 2
         row = []
-        for x in (-0.13, -0.065, 0.0, 0.065, 0.13):
+        for j in range(9):
+            x = -half + 2 * half * j / 8
             h, n = p.hit(tunic, (x * s, 1.0, z), (0, -1, 0))
-            row.append(h + n * 0.012)
+            row.append(h + n * 0.016 + Vector((0, 0.01 * math.cos(math.pi * (j / 8 - 0.5)), 0)))
         pts.append(row)
     verts, faces = [], []
     for row in pts:
@@ -145,9 +191,12 @@ def _cuirass(k, p):
             o = nr * nc
             faces.append((o + d, o + c, o + b, o + a))
     plate = k.mesh("cuirass", allv, faces)
-    k._finish(plate, "steel_polished", bevel=False, parent=p.g)
+    k._finish(plate, "steel_worn", bevel=False, parent=p.g)
     p.skin_near(plate)
     for row in (pts[0], pts[-1]):
         inf._ribbon(k, p, "cuirass_rim", [v + Vector((0, 0.006, 0)) for v in row], [Vector((0, 1, 0))] * nc,
                     0.022 * s, 0.006, "brass")
+    for j in (0, nc - 1):
+        col = [r[j] + Vector((0, 0.006, 0)) for r in pts]
+        inf._ribbon(k, p, "cuirass_rim", col, [Vector((0, 1, 0))] * nr, 0.02 * s, 0.006, "brass")
     del zc
