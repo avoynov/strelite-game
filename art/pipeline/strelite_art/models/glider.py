@@ -30,7 +30,7 @@ from . import infantry as inf
 from . import vehicle
 
 SPRITE_FRAME_M = 8.0
-LENGTH_M = 3.2
+LENGTH_M = 4.3
 RADIUS_M = 2.76
 FLYING = True
 FLIGHT_HEIGHT_M = 6.0
@@ -39,7 +39,9 @@ MOVE_KIND = "props"
 MOVE_CYCLE_M = None
 MOVE_FPS = 8
 KEEL_Z = 2.35            # keel height over the man's soles
-NOSE, TIP, TAIL = Vector((0, 1.7, KEEL_Z + 0.15)), Vector((3.0, -0.75, KEEL_Z + 0.35)), Vector((0, -1.0, KEEL_Z))
+NOSE, TIP, TAIL = Vector((0, 1.2, KEEL_Z + 0.15)), Vector((3.0, 0.1, KEEL_Z + 0.35)), Vector((0, -0.5, KEEL_Z))
+TE_TIP = -0.7            # trailing edge at the tip: the wing keeps a 0.8 m chord out there (user's Gemini ref)
+BOOM = 2.0               # tail boom behind the sail's root
 _SAIL = {"obj": None, "base": None}
 
 
@@ -74,7 +76,7 @@ def _edge(t, sx):
 
 def _sail_pt(t, s, sx):
     le = _edge(t, sx)
-    te = Vector((sx * TIP.x * t, TAIL.y + (TIP.y - TAIL.y) * t ** 1.4 + 0.2 * math.sin(math.pi * t),
+    te = Vector((sx * TIP.x * t, TAIL.y + (TE_TIP - TAIL.y) * t + 0.12 * math.sin(math.pi * t),
                  KEEL_Z + 0.35 * t))
     bill = 0.18 * math.sin(math.pi * s) * math.sin(math.pi * min(1.0, t * 1.15))
     return le.lerp(te, s) + Vector((0, 0, bill))
@@ -100,19 +102,19 @@ def _sail(k, b):
                 q = (a, a + 1, a + nv + 2, a + nv + 1)
                 faces.append(q if sx > 0 else q[::-1])
     sail = k.mesh("sail", verts, faces)
-    k._finish(sail, "canvas", bevel=False, parent=b)
+    k._finish(sail, "linen_white", bevel=False, parent=b)
     sm = sail.modifiers.new("solid", "SOLIDIFY")
     sm.thickness = 0.01
     _SAIL["obj"], _SAIL["base"] = sail, base
     # oxblood stripes near the tips and a band along the keel, battens, emblem on top
     for sx in (-1, 1):
-        for t in (0.64, 0.7):
-            k.hose("sail_stripe", [_sail_pt(t, q / 6, sx) + Vector((0, 0, 0.012)) for q in range(7)], 0.035, fx.RED,
+        for t in (0.76, 0.785, 0.81):
+            k.hose("sail_stripe", [_sail_pt(t, q / 6, sx) + Vector((0, 0, 0.012)) for q in range(7)], 0.04, fx.RED,
                    parent=b)
         for t in (2 / 14, 4 / 14, 8 / 14, 12 / 14):
             k.hose("batten", [_sail_pt(t, q / 6, sx) + Vector((0, 0, 0.014)) for q in range(6)], 0.01, "bamboo",
                    parent=b)
-    fx.emblem(k, b, (0, 0.35, KEEL_Z + 0.28), (0, 0, 1), r=0.3)
+    fx.emblem(k, b, (0, 0.3, KEEL_Z + 0.27), (0, 0, 1), r=0.55)
 
 
 def _frame(k, b):
@@ -122,16 +124,25 @@ def _frame(k, b):
         for t in (0.3, 0.6, 0.9):
             k.cylinder("ferrule", 0.036, 0.06, NOSE.lerp(tip, t), "brass", segs=10,
                        rot=(tip - NOSE).to_track_quat("Z", "Y").to_euler(), parent=b, bevel=False)
-    k.tube("keel", NOSE, TAIL + Vector((0, -0.6, 0)), 0.03, "bamboo", parent=b, segs=10, bevel=False)
+    k.tube("keel", NOSE, TAIL + Vector((0, -BOOM, 0)), 0.03, "bamboo", parent=b, segs=10, bevel=False)
+    # kingpost over the keel, wires to the nose, the tips and the tail
+    kp = Vector((0, 0.3, KEEL_Z + 0.9))
+    k.tube("kingpost", Vector((0, 0.3, KEEL_Z + 0.2)), kp, 0.022, "bamboo", parent=b, segs=8, bevel=False)
+    for end in (NOSE, Vector((TIP.x, TIP.y, TIP.z)), Vector((-TIP.x, TIP.y, TIP.z)), _edge(0.5, 1), _edge(0.5, -1),
+                TAIL + Vector((0, -BOOM, 0))):
+        k.tube("top_wire", kp, end, 0.004, "steel_cable", parent=b, segs=4, bevel=False)
     cb0, cb1 = _edge(0.5, -1), _edge(0.5, 1)
     k.tube("crossbar", cb0, cb1, 0.025, "bamboo", parent=b, segs=8, bevel=False)
     k.cylinder("nose_cap", 0.05, 0.1, NOSE, "brass", segs=12, rot=(math.pi / 2, 0, 0), parent=b, bevel=False)
     # tail: small cross of canvas on the boom
-    tb = TAIL + Vector((0, -0.6, 0))
-    k.plate("tail_fin", [(tb.y + 0.5, tb.z), (tb.y - 0.05, tb.z + 0.45), (tb.y - 0.15, tb.z + 0.45),
-                         (tb.y - 0.05, tb.z)], 0.012, 0.0, "canvas", parent=b, bevel=False)
-    k.box("tail_plane", (1.0, 0.45, 0.012), (0, tb.y + 0.1, tb.z), "canvas", parent=b, bevel=False)
-    k.box("tail_stripe", (1.0, 0.08, 0.014), (0, tb.y + 0.15, tb.z), fx.RED, parent=b, bevel=False)
+    tb = TAIL + Vector((0, -BOOM, 0))
+    k.plate("tail_fin", [(tb.y + 0.55, tb.z), (tb.y + 0.05, tb.z + 0.6), (tb.y - 0.1, tb.z + 0.6),
+                         (tb.y - 0.05, tb.z - 0.35), (tb.y + 0.3, tb.z - 0.3)], 0.012, 0.0, "linen_white", parent=b,
+            bevel=False)
+    k.box("tail_plane", (1.3, 0.5, 0.012), (0, tb.y + 0.15, tb.z), "linen_white", parent=b, bevel=False)
+    for sx in (-1, 1):
+        k.box("tail_stripe", (0.1, 0.5, 0.014), (sx * 0.5, tb.y + 0.15, tb.z), fx.RED, parent=b, bevel=False)
+    k.box("fin_stripe", (0.014, 0.15, 0.5), (0, tb.y - 0.02, tb.z + 0.2), fx.RED, parent=b, bevel=False)
     # control frame: two uprights down from the keel to a bar in front of the man
     top = Vector((0, 0.2, KEEL_Z - 0.02))
     for sx in (-1, 1):
