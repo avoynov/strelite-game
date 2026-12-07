@@ -105,6 +105,8 @@ export function itemEffect(item: ResearchItem): string {
       return t('lab.fx.trap', { trap: t(`trap.${e.trap}` as MessageKey), n: pct(e.add) });
     case 'burningTar':
       return t('lab.fx.burningTar');
+    case 'cooldown':
+      return t(e.ability === 'volley' ? 'lab.fx.volleyCd' : 'lab.fx.bugleCd', { n: e.cut });
     case 'gunMod': {
       const m = e.mods;
       const parts: string[] = [];
@@ -197,6 +199,8 @@ function glyphOf(item: ResearchItem): string {
       return ROMAN[e.level] ?? String(e.level);
     case 'burningTar':
       return ICON.spark;
+    case 'cooldown':
+      return ICON.clock;
   }
 }
 
