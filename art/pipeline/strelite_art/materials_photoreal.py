@@ -107,6 +107,9 @@ SPEC = {
     "paint_steel":   ("painted", dict(color=(0.30, 0.33, 0.35), rough=0.42, wear=0.8, dust=0.5)),
     "paint_blue":    ("painted", dict(color=(0.08, 0.16, 0.42), rough=0.45, wear=0.6, dust=0.3)),
     "paint_enemy_worn": ("painted", dict(color=ENEMY_GREY, rough=0.58, wear=1.6, dust=0.8)),
+    # repair units (user 2026-12-07: everything that mends others is weathered red / rust / orange)
+    "paint_repair":     ("painted", dict(color=(0.40, 0.11, 0.06), rough=0.62, wear=1.7, dust=0.8)),
+    "paint_repair_worn": ("painted", dict(color=(0.31, 0.10, 0.06), rough=0.68, wear=2.4, dust=1.0)),
     "track_steel":   ("metal", dict(color=(0.20, 0.19, 0.18), rough=0.55, dust=0.9, rust=0.7)),
     "canvas":        ("cloth", dict(color=(0.27, 0.27, 0.22), alt=(0.23, 0.24, 0.20), dust=0.5, wrinkle=5.0)),
     # doped envelope fabric of the airship (slate dope over linen), two batches for the gores
