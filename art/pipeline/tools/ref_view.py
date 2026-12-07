@@ -1,0 +1,60 @@
+"""Render a model from any camera angle, to compare it one to one with a reference
+picture (Gemini concept sheets): orthographic, transparent background, game lighting.
+
+  python3 tools/ref_view.py --model armorcar --az 90 --el 5 --frame-m 7 --target-z 1.2 \
+      --ppm 120 --out /tmp/ref/armorcar_left.png
+
+--az: where the camera stands, degrees round the model from its front (+Y), counter-
+clockwise seen from above: 0 front, 90 the model's left side, 180 rear, 270 right side.
+--el: camera elevation in degrees (90 = straight down)."""
+import argparse
+import importlib
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
+
+from strelite_art import materials, materials_photoreal, scene as stage  # noqa: E402
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--model", required=True)
+ap.add_argument("--az", type=float, default=135)
+ap.add_argument("--el", type=float, default=30)
+ap.add_argument("--frame", type=int, default=0)
+ap.add_argument("--frame-m", type=float, default=None)
+ap.add_argument("--target-z", type=float, default=1.0)
+ap.add_argument("--target-y", type=float, default=0.0)
+ap.add_argument("--ppm", type=float, default=100)
+ap.add_argument("--samples", type=int, default=16)
+ap.add_argument("--out", required=True)
+a = ap.parse_args()
+
+model = importlib.import_module(f"strelite_art.models.{a.model}")
+materials.clear_cache()
+frame_m = a.frame_m or model.SPRITE_FRAME_M
+size = int(round(frame_m * a.ppm / 2)) * 2
+scene = stage.build_stage("photoreal", size, a.samples, frame_m=frame_m, ground="none",
+                          target_z=a.target_z, projection="ortho", catcher_hole=0.0)
+scene.render.film_transparent = True
+scene.cycles.seed = 1
+root, _ = model.build("photoreal", 1)
+materials_photoreal.stamp(scene)
+if hasattr(model, "set_move_frame"):
+    model.set_move_frame(a.frame)
+cam = scene.camera
+az, el = math.radians(a.az), math.radians(a.el)
+# model front is +Y; az counter-clockwise from +Y
+d = Vector((-math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
+target = Vector((0, a.target_y, a.target_z))
+cam.location = target + d * 60.0
+cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+cam.data.type = "ORTHO"
+cam.data.ortho_scale = frame_m
+cam.data.clip_end = 200
+os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+scene.render.filepath = a.out
+bpy.ops.render.render(write_still=True)
+print("wrote", a.out)
