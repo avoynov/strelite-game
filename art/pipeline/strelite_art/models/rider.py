@@ -114,10 +114,10 @@ def _leg(k, horse, kind, sx, chain, radii):
     # each segment starts a little above its joint so the joints stay closed when they bend
     _sweep(k, j1, [Vector((0, 0, 0.07)), Vector((0, 0, 0.0)), (pts[2] - pts[1]) * 0.5, pts[2] - pts[1]],
            [radii[1][0] * 0.9] + radii[1], COAT, None, None, n=14, name=f"{kind}_middle")
-    _sweep(k, j2, [Vector((0, 0, 0.05)), Vector((0, 0, 0.0)), pts[3] - pts[2]], [radii[2][0]] + radii[2], COAT,
+    _sweep(k, j2, [Vector((0, 0, 0.05)), Vector((0, 0, 0.0)), pts[3] - pts[2]], [radii[2][0]] + radii[2], MANE,
            None, None, n=12, name=f"{kind}_cannon")
     _sweep(k, j3, [Vector((0, 0, 0.04)), Vector((0, 0, 0.0)), pts[4] - pts[3], pts[4] - pts[3] + Vector((0, 0.01, -0.03))],
-           [radii[3][0] * 1.1] + radii[3], COAT, None, None, n=12, name=f"{kind}_pastern")
+           [radii[3][0] * 1.1] + radii[3], MANE, None, None, n=12, name=f"{kind}_pastern")
     toe = pts[5] - pts[3]
     k.cylinder("hoof", 0.065, 0.085, toe + Vector((0, 0, 0.0425)), HOOF, segs=16, radius_top=0.052, parent=j3)
     _RIG["legs"].append((kind, sx, joints))
@@ -158,9 +158,11 @@ SADDLE_Y, SADDLE_Z = 0.12, 1.36        # horse space: top of the saddle seat
 def _tack(k, p):
     # oxblood saddle cloth with the emblem on both sides, saddle, girth, rolled cloak, sabre
     for sx in (-1, 1):
-        k.box("saddle_cloth", (0.02, 0.62, 0.42), (sx * 0.3, SADDLE_Y - 0.02, 1.1), "cloth_oxblood",
-              rot=(0, sx * 0.22, 0), parent=p, bevel=0.01)
-        fx.emblem(k, p, (sx * 0.322, SADDLE_Y - 0.1, 1.08), (sx, 0, 0.2), r=0.07)
+        k.box("saddle_cloth", (0.02, 0.8, 0.5), (sx * 0.3, SADDLE_Y - 0.08, 1.07), "cloth_oxblood",
+              rot=(0, -sx * 0.15, 0), parent=p, bevel=0.01)
+        k.box("cloth_trim", (0.022, 0.82, 0.04), (sx * 0.34, SADDLE_Y - 0.08, 0.83), "brass", rot=(0, -sx * 0.15, 0),
+              parent=p, bevel=False)
+        fx.emblem(k, p, (sx * 0.325, SADDLE_Y - 0.22, 1.03), (sx, 0, -0.15), r=0.11)
         k.box("girth", (0.03, 0.07, 0.42), (sx * 0.27, 0.32, 0.92), "leather", rot=(0, sx * 0.3, 0), parent=p,
               bevel=False)
         k.tube("stirrup_leather", (sx * 0.27, SADDLE_Y + 0.08, 1.28), (sx * 0.34, SADDLE_Y + 0.12, 0.82), 0.012,
@@ -170,8 +172,13 @@ def _tack(k, p):
     k.lathe("saddle", [(-0.25, 0.0), (-0.24, 0.09), (-0.1, 0.13), (0.12, 0.13), (0.22, 0.1), (0.25, 0.0)],
             "leather", segs=20, loc=(0, SADDLE_Y, SADDLE_Z - 0.1), parent=p).scale = (1.25, 1, 0.8)
     k.cylinder("pommel", 0.04, 0.08, (0, SADDLE_Y + 0.24, SADDLE_Z + 0.0), "brass", segs=12, parent=p, bevel=False)
-    k.tube("cloak_roll", (-0.25, SADDLE_Y - 0.33, SADDLE_Z - 0.02), (0.25, SADDLE_Y - 0.33, SADDLE_Z - 0.02), 0.06,
+    k.tube("cloak_roll", (-0.25, SADDLE_Y - 0.33, SADDLE_Z - 0.02), (0.25, SADDLE_Y - 0.33, SADDLE_Z - 0.02), 0.08,
            "tunic_slate", parent=p, segs=16)
+    k.tube("cloak_roll_front", (-0.22, SADDLE_Y + 0.32, SADDLE_Z + 0.02), (0.22, SADDLE_Y + 0.32, SADDLE_Z + 0.02),
+           0.065, "tunic_slate", parent=p, segs=16)
+    for x in (-0.15, 0.15):
+        k.torus("roll_strap", 0.085, 0.01, (x, SADDLE_Y - 0.33, SADDLE_Z - 0.02), "leather", rot=(0, math.pi / 2, 0),
+                parent=p, segs=14, tube_segs=4)
     k.tube("scabbard", (-0.3, SADDLE_Y + 0.1, 1.2), (-0.33, SADDLE_Y - 0.6, 0.98), 0.02, "leather", parent=p,
            segs=8, radius_end=0.015)
     k.tube("sabre_hilt", (-0.3, SADDLE_Y + 0.1, 1.2), (-0.29, SADDLE_Y + 0.22, 1.24), 0.014, "brass", parent=p,
