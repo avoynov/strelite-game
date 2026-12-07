@@ -1,3 +1,4 @@
+import { commanderFor, recordCommander } from './commanderStore';
 import { Application } from 'pixi.js';
 import './style.css';
 import { getLang, onLangChange, t } from './i18n';
@@ -194,6 +195,8 @@ async function start(): Promise<void> {
         upgrades: research.upgrades(),
         aimPrefs: readAimPrefs(),
         trapAuto: readTrapAuto(),
+        // The Войвода comes out of the Военен съвет while it stands.
+        commander: baseStore.state.buildings.muster.hp > 0 ? commanderFor(baseStore.state.buildings.muster.level) : undefined,
         base: {
           get state() {
             return baseStore.state;
@@ -210,6 +213,7 @@ async function start(): Promise<void> {
       // Traps follow the base's headquarters, whatever the battle.
       hqLevel: baseStore.state.buildings.hq.level,
       trapAuto: readTrapAuto(),
+      commander: commanderFor(baseStore.state.buildings.muster.level),
     });
   };
   // A battle left running last time picks up where it stopped (unless a level was asked for in the address).
@@ -729,7 +733,15 @@ async function start(): Promise<void> {
     const fence = cell ? game.fenceAt(cell.x, cell.y) : undefined;
     const building = cell ? game.buildingAt(cell.x, cell.y) : undefined;
     const trap = cell ? game.trapAt(cell.x, cell.y) : undefined;
-    if (building) {
+    const cmd = game.commander && !game.commander.down ? game.commander : null;
+    const at = board.gridAt(sx, sy);
+    if (cmd && !armed && Math.hypot(at.x - cmd.x, at.y - cmd.y) < 0.9) {
+      // The Войвода: a tap picks him (or lets him go).
+      selection = selection?.kind === 'commander' ? null : { kind: 'commander' };
+    } else if (cmd && selection?.kind === 'commander' && !building && !tower) {
+      // Picked, he walks to where the next tap points.
+      hud.showResult(game.moveCommander(at.x, at.y));
+    } else if (building) {
       // Tapping the muster opens the day's sealed order.
       if (building.kind === 'muster' && building.hp > 0) progress.markRead();
       selection = selection?.kind === 'building' && selection.what === building.kind ? null : { kind: 'building', what: building.kind };
@@ -885,6 +897,19 @@ async function start(): Promise<void> {
         if (ev.wave < game.totalWaves) audio.play('waveClear');
         saveBattle();
       }
+      else if (ev.type === 'commanderShot') {
+        board.onStrike('shoot', ev.x1, ev.y1, ev.x2, ev.y2);
+        playAt('rifle', ev.x1, ev.y1, 0.8);
+      }
+      else if (ev.type === 'commanderSkill') {
+        if (ev.skill === 'strike') board.onStrike('ram', ev.x, ev.y, ev.x, ev.y);
+        audio.play('waveStart');
+        hud.showToast(t(`commander.skill.${ev.skill}`));
+      }
+      else if (ev.type === 'commanderDown') {
+        hud.showToast(t('commander.down'));
+        if (selection?.kind === 'commander') selection = null;
+      }
       else if (ev.type === 'won') audio.play('won');
       else if (ev.type === 'lost') audio.play('lost');
     }
@@ -902,6 +927,11 @@ async function start(): Promise<void> {
     }
     if (banked === null && (game.phase === 'won' || game.phase === 'lost')) {
       clearBattle();
+      // The Войвода grows with every battle he stood in; felled, he heals in real time.
+      if (game.commander) {
+        const c = recordCommander(game.commander.kills, game.phase === 'won', game.commander.down);
+        if (c.up) hud.showToast(t('commander.levelUp', { n: c.level }));
+      }
       if (game.base) {
         // The base: kills already went to the treasury; the defence reward comes on top. Nothing is wiped.
         const won = game.phase === 'won';

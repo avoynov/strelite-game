@@ -8,6 +8,8 @@ import { arsenalGuns, BASE_RULES, buildingHp, builders, gunJobSeconds, HQ_LEVELS
 import { formatDuration } from './lab';
 import { writeAimPrefs } from '../aimPrefs';
 import { hqBrings, roman } from '../sim/research';
+import { commanderLevel, isDown, skillsAt, SKILLS, toNextLevel } from '../sim/commander';
+import { readCommander } from '../commanderStore';
 import { BRANCH_LEVEL, BRANCHES, type BranchMod } from '../sim/branches';
 import { MAX_RANK, medalsFor, STARS, toNextRank, type Order, type OrderState } from '../sim/progress';
 
@@ -562,6 +564,21 @@ export class Hud {
             <button class="btn" data-action="trapSell">${t('action.sell')}<span class="cost">+${g.trapSellValue(tr)}</span></button>
           </div>
         </div>`;
+    } else if (sel?.kind === 'commander' && g.commander && !g.commander.down) {
+      const c = g.commander;
+      const skills = c.skills.map((sk) => {
+        const wait = c.ready[sk];
+        return `<button class="btn${wait > 0 ? '' : ' primary'}" data-action="skill" data-def="${sk}" ${wait > 0 || g.phase !== 'wave' ? 'disabled' : ''}>${escapeHtml(t(`commander.skill.${sk}`))}${wait > 0 ? `<span class="cost">${Math.ceil(wait)} s</span>` : ''}</button>`;
+      }).join('');
+      body = `
+        <div class="row">
+          <div class="info">
+            <div class="title">${t('commander.name')} · ${t('tower.level', { n: c.level })}</div>
+            <div class="stats muted"><span>${t('stat.hp')} <b>${Math.ceil(c.hp)}/${c.maxHp}</b></span>${c.forwardLeft > 0 ? `<span>${t('commander.skill.forward')} ${Math.ceil(c.forwardLeft)} s</span>` : ''}</div>
+            <div class="stats muted"><span>${escapeHtml(t('commander.moveHint'))}</span></div>
+          </div>
+          <div class="actions">${skills}</div>
+        </div>`;
     } else if (sel?.kind === 'tower' && g.towerById(sel.id) && isWreck(g.towerById(sel.id)!)) {
       const tower = g.towerById(sel.id)!;
       const cost = g.rebuildCost(tower);
@@ -770,8 +787,10 @@ export class Hud {
           const now = this.effectLines(what, level);
           const was = new Set(now);
           lines = [t('info.hp', { a: buildingHp(what, level), b: buildingHp(what, level + 1) })];
-          if (what === 'muster') lines.push(t('info.musterNext'));
-          else for (const l of this.effectLines(what, level + 1)) if (!was.has(l)) lines.push(l);
+          if (what === 'muster') {
+            lines.push(t('info.musterNext'));
+            for (const sk of skillsAt(level + 1)) if (!skillsAt(level).includes(sk)) lines.push(t('commander.opens', { name: t(`commander.skill.${sk}`) }));
+          } else for (const l of this.effectLines(what, level + 1)) if (!was.has(l)) lines.push(l);
           if (what === 'hq') {
             const opens = hqBrings(level + 2);
             if (opens.length) lines.push(t('building.hqOpens', { n: level + 2, list: opens.map((o) => `${t(`tower.${o.gun}` as MessageKey)} ${roman(o.levels)}`).join(', ') }));
@@ -1023,10 +1042,22 @@ export class Hud {
       case 'treasury':
         return [t('info.treasury', { n: TREASURY_LEVELS[level]!.protect })];
       case 'muster':
-        return [t('building.musterFx')];
+        return [t('building.musterFx'), ...this.commanderLines(level)];
       case 'arsenal':
         return [t('building.arsenalFx'), t('info.arsenalGuns', { n: arsenalGuns(level) })];
     }
+  }
+
+  /** The Военен съвет: the Войвода's level, wounds, and the skills this level gives him. */
+  private commanderLines(musterLevel: number): string[] {
+    const c = readCommander();
+    const lvl = commanderLevel(c.xp);
+    const next = toNextLevel(c.xp);
+    const out = [next === null ? t('commander.infoMax', { n: lvl }) : t('commander.info', { n: lvl, xp: next })];
+    if (isDown(c, Date.now())) out.push(t('commander.healing', { time: formatDuration(((c.downUntil ?? 0) - Date.now()) / 1000) }));
+    const sk = skillsAt(musterLevel);
+    out.push(sk.length ? t('commander.skills', { list: sk.map((x) => t(`commander.skill.${x}`)).join(', ') }) : t('commander.noSkill', { n: SKILLS.forward.muster + 1 }));
+    return out;
   }
 
   /** The sheet over the base: a building's full description, or one of its longer lists. Closes when the building is let go. */
@@ -1058,8 +1089,10 @@ export class Hud {
         const nl = level + 1;
         const lines = [t('info.hp', { a: buildingHp(what, level), b: buildingHp(what, nl) })];
         const was = new Set(now);
-        if (what === 'muster') lines.push(t('info.musterNext'));
-        else for (const l of this.effectLines(what, nl)) if (!was.has(l)) lines.push(l);
+        if (what === 'muster') {
+          lines.push(t('info.musterNext'));
+          for (const sk of skillsAt(nl)) if (!skillsAt(level).includes(sk)) lines.push(t('commander.opens', { name: t(`commander.skill.${sk}`) }));
+        } else for (const l of this.effectLines(what, nl)) if (!was.has(l)) lines.push(l);
         if (what === 'hq') {
           const opens = hqBrings(nl + 1);
           if (opens.length) lines.push(t('building.hqOpens', { n: nl + 1, list: opens.map((o) => `${t(`tower.${o.gun}` as MessageKey)} ${roman(o.levels)}`).join(', ') }));
@@ -1204,6 +1237,10 @@ export class Hud {
         const r = g.setAim(tower.id, def as Targeting);
         if (r.ok) writeAimPrefs(g.aimPrefs);
         else this.showResult(r);
+        break;
+      }
+      case 'skill': {
+        if (def === 'forward' || def === 'strike') this.showResult(g.useSkill(def));
         break;
       }
       case 'branchSwitch': {

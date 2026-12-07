@@ -291,7 +291,7 @@ export const bg = {
   'lab.state.ready': "Още не може да се проучи",
   'lab.state.lab': "Нужна е по-висока лаборатория",
   'lab.state.locked': "Заключено",
-  'building.muster': "Военно свикване",
+  'building.muster': "Военен съвет",
   'building.arsenal': "Арсенал",
   'building.treasury': "Хазна",
   'building.musterFx': "Оттук тръгват мисиите.",
@@ -560,6 +560,18 @@ export const bg = {
   'branch.chip.noLoss': "Без загуба при отскок",
   'branch.chip.cone': "Конус {x}°",
   'branch.chip.flash': "Зашеметяване ×{x}",
+  'commander.name': "Войвода",
+  'commander.levelUp': "Войводата стана ниво {n}.",
+  'commander.down': "Войводата падна. Ще се лекува.",
+  'commander.skill.forward': "Напред!",
+  'commander.skill.strike': "Удар",
+  'commander.moveHint': "Докосни земята: отива там.",
+  'commander.info': "Войвода: ниво {n}, още {xp} опит до следващото",
+  'commander.infoMax': "Войвода: ниво {n}, най-високото",
+  'commander.healing': "Войводата се лекува: {time}",
+  'commander.skills': "Умения: {list}",
+  'commander.noSkill': "Без умение. Първото идва на ниво {n}.",
+  'commander.opens': "Войводата получава: {name}",
 } as const;
 
 export type MessageKey = keyof typeof bg;

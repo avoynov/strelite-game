@@ -29,6 +29,7 @@ import {
 } from './base';
 import { goldBefore, waveSpec, type WaveSpec } from './waves';
 import { demoted, rankOf, RANKS } from './progress';
+import { COMMANDER, commanderDamage, commanderHp, SKILL_IDS, SKILLS, type CommanderSkill } from './commander';
 import { BRANCH_LEVEL, BRANCH_SWITCH_SHARE, branchMod, FRAGMENT, withBranch, type BranchMod } from './branches';
 import { isTrapId, TAR_BURN, trapCap, trapOpen, TRAPS, type TrapId } from './traps';
 
@@ -55,6 +56,7 @@ export interface BattleSave {
   enemies: Enemy[];
   projectiles: Projectile[];
   traps?: Trap[];
+  commander?: Commander | null;
 }
 
 export interface Enemy {
@@ -307,6 +309,10 @@ export type GameEvent =
   | { type: 'disarmed'; trapId: number; x: number; y: number }
   /** A trap went off. */
   | { type: 'trap'; trapId: number; kind: TrapId; x: number; y: number }
+  /** The Войвода fired, used a skill, or fell. */
+  | { type: 'commanderShot'; x1: number; y1: number; x2: number; y2: number }
+  | { type: 'commanderSkill'; skill: CommanderSkill; x: number; y: number }
+  | { type: 'commanderDown'; x: number; y: number }
   | { type: 'waveStart'; wave: number }
   | { type: 'waveClear'; wave: number; bonus: number }
   | { type: 'won' }
@@ -331,6 +337,34 @@ export interface GameOptions {
   hqLevel?: number;
   /** Re-arm spent traps between waves by themselves while there is gold (default on). */
   trapAuto?: boolean;
+  /** The Войвода steps onto the field: his level (1-based) and the skills he has. None when absent (or wounded). */
+  commander?: { level: number; skills: readonly CommanderSkill[] };
+}
+
+/** The Войвода on the field. */
+export interface Commander {
+  level: number;
+  skills: readonly CommanderSkill[];
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  /** Where he was sent. */
+  tx: number;
+  ty: number;
+  heading: number;
+  hp: number;
+  maxHp: number;
+  /** Seconds to his next shot. */
+  cooldown: number;
+  /** Seconds before each skill is ready again. */
+  ready: Record<CommanderSkill, number>;
+  /** Напред!: seconds it still runs. */
+  forwardLeft: number;
+  /** Kills of his own this battle. */
+  kills: number;
+  /** Felled this battle: off the field until his wounds heal. */
+  down: boolean;
 }
 
 const ARRIVE_EPS = 1e-6;
@@ -565,6 +599,109 @@ export class Game {
       this.loadBase(this.base.state);
     }
     this.flow = this.makeFlow(this.occupied);
+    if (opts.commander) this.commander = this.newCommander(opts.commander.level, opts.commander.skills);
+  }
+
+  /** The Войвода on the field; null when he is not in this battle. */
+  commander: Commander | null = null;
+
+  /** He comes out by the Военен съвет in the base, elsewhere in the middle of where guns go. */
+  private newCommander(level: number, skills: readonly CommanderSkill[]): Commander {
+    const m = this.building('muster');
+    const at = m ? { x: m.x, y: m.y + m.size / 2 + 0.6 } : this.buildCentre();
+    const hp = commanderHp(level);
+    return { level, skills: [...skills], x: at.x, y: at.y, px: at.x, py: at.y, tx: at.x, ty: at.y, heading: Math.PI / 2, hp, maxHp: hp, cooldown: 0, ready: { forward: 0, strike: 0 }, forwardLeft: 0, kills: 0, down: false };
+  }
+
+  /** Send the Войвода to a point on the map. */
+  moveCommander(x: number, y: number): ActionResult {
+    const c = this.commander;
+    if (!c || c.down) return { ok: false, reason: 'notFound' };
+    const { cols, rows } = this.map.grid;
+    c.tx = Math.max(0.5, Math.min(cols - 0.5, x));
+    c.ty = Math.max(0.5, Math.min(rows - 0.5, y));
+    return { ok: true };
+  }
+
+  /** The Войвода uses a skill he has, when it is ready (only while a wave runs). */
+  useSkill(skill: CommanderSkill): ActionResult {
+    const c = this.commander;
+    if (!c || c.down) return { ok: false, reason: 'notFound' };
+    if (!c.skills.includes(skill)) return { ok: false, reason: 'locked' };
+    if (c.ready[skill] > 0 || this.phase !== 'wave') return { ok: false, reason: 'busy' };
+    if (skill === 'strike') {
+      const reach = COMMANDER.range * 2;
+      let pick: Enemy | undefined;
+      for (const e of this.enemies) if (e.alive && Math.hypot(e.x - c.x, e.y - c.y) <= reach && (!pick || e.hp > pick.hp)) pick = e;
+      if (!pick) return { ok: false, reason: 'notFound' };
+      this.events.push({ type: 'commanderSkill', skill, x: pick.x, y: pick.y });
+      this.commanderHit(pick, commanderDamage(c.level) * SKILLS.strike.shots, SKILLS.strike.pierce);
+    } else {
+      c.forwardLeft = SKILLS.forward.seconds;
+      this.events.push({ type: 'commanderSkill', skill, x: c.x, y: c.y });
+    }
+    c.ready[skill] = SKILLS[skill].cooldown;
+    return { ok: true };
+  }
+
+  /** Guns within reach of the Войвода while Напред! runs fire this many times as fast. */
+  private rateNear(t: Tower): number {
+    const c = this.commander;
+    if (!c || c.down || c.forwardLeft <= 0) return 1;
+    return Math.hypot(t.x - c.x, t.y - c.y) <= SKILLS.forward.reach + t.size / 2 ? SKILLS.forward.rate : 1;
+  }
+
+  private commanderHit(e: Enemy, damage: number, pierce: number): void {
+    const c = this.commander!;
+    this.damageEnemy(e, damage, undefined, this.armorOf(e), pierce);
+    if (!e.alive) c.kills++;
+  }
+
+  /** The Войвода walks to where he was sent, shoots the nearest enemy in reach, and takes blows from those near him. */
+  private stepCommander(dt: number): void {
+    const c = this.commander;
+    if (!c) return;
+    c.px = c.x;
+    c.py = c.y;
+    if (c.down) return;
+    for (const s of SKILL_IDS) c.ready[s] = Math.max(0, c.ready[s] - dt);
+    c.forwardLeft = Math.max(0, c.forwardLeft - dt);
+    const dx = c.tx - c.x;
+    const dy = c.ty - c.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 1e-3) {
+      const m = Math.min(d, COMMANDER.speed * dt);
+      c.x += (dx / d) * m;
+      c.y += (dy / d) * m;
+      c.heading = Math.atan2(dy, dx);
+    }
+    c.cooldown = Math.max(0, c.cooldown - dt);
+    let near: Enemy | undefined;
+    let nd = Infinity;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const ed = Math.hypot(e.x - c.x, e.y - c.y);
+      if (ed <= COMMANDER.range && ed < nd) {
+        near = e;
+        nd = ed;
+      }
+      // Those close enough strike at him (a stunned one does not).
+      const a = this.base ? BASE_ROLES[e.def].assault : edef(e.def).assault;
+      if (a && e.stun <= 0 && ed <= a.range + COMMANDER.threat + ENEMIES[e.def].radius) c.hp -= (a.damage / a.interval) * COMMANDER.threat * dt;
+    }
+    if (c.hp <= 0) {
+      c.hp = 0;
+      c.down = true;
+      c.forwardLeft = 0;
+      this.events.push({ type: 'commanderDown', x: c.x, y: c.y });
+      return;
+    }
+    if (near && c.cooldown <= 0) {
+      if (d <= 1e-3) c.heading = Math.atan2(near.y - c.y, near.x - c.x);
+      c.cooldown = COMMANDER.interval;
+      this.events.push({ type: 'commanderShot', x1: c.x, y1: c.y, x2: near.x, y2: near.y });
+      this.commanderHit(near, commanderDamage(c.level), 0);
+    }
   }
 
   /** Base mode: a building by kind (ruins included). */
@@ -696,6 +833,7 @@ export class Game {
       enemies: copy(this.enemies),
       projectiles: copy(this.projectiles),
       traps: copy(this.traps),
+      commander: copy(this.commander),
     };
   }
 
@@ -730,6 +868,10 @@ export class Game {
     this.enemies = b.enemies;
     this.projectiles = b.projectiles;
     this.traps = Array.isArray(b.traps) ? b.traps.filter((tr) => isTrapId(tr.kind) && grid.inBounds(tr.cx, tr.cy)) : [];
+    // The Войвода as he stood, when he was in that battle and is in this one.
+    if (this.commander && b.commander && typeof b.commander === 'object' && Number.isFinite(b.commander.x) && Number.isFinite(b.commander.hp)) {
+      this.commander = { ...this.commander, ...b.commander, level: this.commander.level, skills: this.commander.skills };
+    }
     this.phase = b.phase;
     this.currentWave = b.phase === 'wave' ? this.waves(this.wave, this.level, this.base ? (this.hq?.level ?? 0) : 0, this.totalWaves) : null;
     this.spawnState = b.phase === 'wave' ? b.spawnState : [];
@@ -1649,6 +1791,7 @@ export class Game {
     if (this.base) this.assaultInBase(dt);
     else if (this.mode === 'siege') this.assault(dt);
     this.stepTraps(dt);
+    this.stepCommander(dt);
     this.fireTowers(dt);
     this.moveProjectiles(dt);
     this.enemies = this.enemies.filter((e) => e.alive);
@@ -2285,7 +2428,7 @@ export class Game {
     this.dartReach.clear();
     const darts: Tower[] = [];
     for (const t of this.towers) {
-      t.cooldown = Math.max(0, t.cooldown - dt);
+      t.cooldown = Math.max(0, t.cooldown - dt * this.rateNear(t));
       t.firing = false;
       // A gun still being built (or rebuilt from a wreck) does not fire.
       if (t.job?.kind === 'build' || isWreck(t)) continue;
