@@ -29,6 +29,7 @@ import {
 } from './base';
 import { goldBefore, waveSpec, type WaveSpec } from './waves';
 import { demoted, rankOf, RANKS } from './progress';
+import { BRANCH_LEVEL, BRANCH_SWITCH_SHARE, branchMod, FRAGMENT, withBranch, type BranchMod } from './branches';
 import { isTrapId, TAR_BURN, trapCap, trapOpen, TRAPS, type TrapId } from './traps';
 
 export type Phase = 'build' | 'wave' | 'won' | 'lost';
@@ -177,6 +178,8 @@ export interface Tower {
   job?: GunJob;
   /** Base mode: kills in the base's battles, all time; they give the gun its veteran rank. */
   vet?: number;
+  /** Branch picked on the way to level V (0 or 1, see branches.ts); counts from level V. */
+  branch?: number;
 }
 
 /** Base mode: one of the base's buildings; at 0 health it lies in ruins. */
@@ -266,6 +269,11 @@ export interface Projectile {
   recheck?: number;
   /** Harpoon: the hook slows what it strikes. */
   hook?: boolean;
+  /** Branch: seconds a ground unit it strikes is held, or stunned. */
+  hold?: number;
+  hitStun?: number;
+  /** Branch: a shell that bursts into this many smaller blasts around. */
+  fragments?: number;
 }
 
 export type GameEvent =
@@ -512,6 +520,7 @@ export class Game {
   /** Gun stats with research applied, per gun and level. */
   private readonly levelCache = new Map<string, TowerLevel>();
   private readonly defCache = new Map<TowerId, TowerDef>();
+  private readonly branchDefCache = new Map<string, TowerDef>();
   /** Tower id per cell, 0 where free. */
   private readonly occupied: Int32Array;
   /** Siege mode: fence id per cell, 0 where none. */
@@ -607,6 +616,7 @@ export class Game {
     for (const g of b.guns) {
       if (this.placementError(g.def, g.cx, g.cy, true)) continue;
       const t = this.newTower(g.def, g.cx, g.cy, g.level, g.invested);
+      if (g.branch !== undefined) t.branch = g.branch;
       if (g.kills) this.setVet(t, g.kills);
       t.hp = Math.min(g.hp, t.maxHp);
       if (g.job) t.job = { ...g.job };
@@ -733,7 +743,7 @@ export class Game {
     for (const b of this.buildings) buildings[b.kind] = { level: b.level, hp: Math.max(0, b.hp) };
     return {
       buildings,
-      guns: this.towers.map((t) => ({ def: t.def, level: t.level, cx: t.cx, cy: t.cy, hp: Math.max(0, t.hp), invested: t.stats.invested, ...(t.job ? { job: { ...t.job } } : {}), ...(t.vet ? { kills: t.vet } : {}) })),
+      guns: this.towers.map((t) => ({ def: t.def, level: t.level, cx: t.cx, cy: t.cy, hp: Math.max(0, t.hp), invested: t.stats.invested, ...(t.job ? { job: { ...t.job } } : {}), ...(t.vet ? { kills: t.vet } : {}), ...(t.branch !== undefined ? { branch: t.branch } : {}) })),
       fences: this.fences.map((f) => ({ cx: f.cx, cy: f.cy, level: f.level, hp: f.hp, invested: f.invested })),
       traps: this.traps.map((tr) => ({ kind: tr.kind, cx: tr.cx, cy: tr.cy, armed: tr.armed })),
     };
@@ -991,14 +1001,40 @@ export class Game {
   levelOf(tower: Tower): TowerLevel {
     const base = this.levelStats(tower.def, tower.level);
     const rank = this.rank(tower);
-    if (!rank) return base;
-    const key = `${tower.def}:${tower.level}:r${rank}`;
+    const mod = branchMod(tower.def, tower.level, tower.branch);
+    if (!rank && !mod) return base;
+    const key = `${tower.def}:${tower.level}:r${rank}:b${mod ? tower.branch : '-'}`;
     let l = this.levelCache.get(key);
     if (!l) {
-      l = { ...base, damage: Math.round(base.damage * (1 + RANKS[rank]!.damage) * 10) / 10 };
+      l = { ...base, damage: Math.round(base.damage * (1 + (RANKS[rank]?.damage ?? 0)) * 10) / 10 };
+      if (mod) l = withBranch(l, mod);
       this.levelCache.set(key, l);
     }
     return l;
+  }
+
+  /** A gun's definition with research and its branch applied. */
+  towerDef(tower: Pick<Tower, 'def' | 'level' | 'branch'>): TowerDef {
+    const d = this.defOf(tower.def);
+    const mod = branchMod(tower.def, tower.level, tower.branch);
+    if (!mod || (mod.pierce === undefined && mod.passThrough === undefined && mod.bounceLoss === undefined)) return d;
+    const key = `${tower.def}:b${tower.branch}`;
+    let b = this.branchDefCache.get(key);
+    if (!b) {
+      b = {
+        ...d,
+        pierce: Math.min(1, d.pierce + (mod.pierce ?? 0)),
+        ...(mod.passThrough ? { passThrough: (d.passThrough ?? 0) + mod.passThrough } : {}),
+        ...(mod.bounceLoss !== undefined ? { bounceLoss: mod.bounceLoss } : {}),
+      };
+      this.branchDefCache.set(key, b);
+    }
+    return b;
+  }
+
+  /** The branch at work on a gun now, or null. */
+  branchOf(tower: Pick<Tower, 'def' | 'level' | 'branch'>): BranchMod | null {
+    return branchMod(tower.def, tower.level, tower.branch);
   }
 
   /** Base mode: a gun's veteran rank (0 for a fresh one, and always outside the base). */
@@ -1081,6 +1117,8 @@ export class Game {
   setUpgrades(u: Upgrades): void {
     this.upgrades = u;
     this.defCache.clear();
+    this.branchDefCache.clear();
+    this.levelCache.clear();
   }
 
   /** Outside the base: the headquarters rose while the battle ran; new levels open at once. */
@@ -1248,7 +1286,11 @@ export class Game {
     return f;
   }
 
-  upgrade(towerId: number): ActionResult {
+  /**
+   * Raise a gun one level. On the way to level V the player picks its branch
+   * (`branch`, 0 or 1; the first when not given).
+   */
+  upgrade(towerId: number, branch?: number): ActionResult {
     const t = this.towerById(towerId);
     if (!t) return { ok: false, reason: 'notFound' };
     const cost = this.upgradeCost(t);
@@ -1261,10 +1303,33 @@ export class Game {
     if (this.base && !battle && this.freeBuilders() <= 0) return { ok: false, reason: 'noBuilder' };
     this.money -= cost;
     t.stats.invested += cost;
+    if (t.level + 1 === BRANCH_LEVEL) t.branch = branch === 1 ? 1 : branch === 0 ? 0 : (t.branch ?? 0);
     // In the base at peace a builder raises it in real time; it keeps firing at its old level meanwhile.
     // During an attack it is raised at once, at the higher price.
     if (this.base && !battle) t.job = { kind: 'upgrade', endsAt: this.now() + (gunJobSeconds(t.def, t.level + 1) * 1000) / (this.base.speed ?? 1) };
     else this.raise(t);
+    return { ok: true };
+  }
+
+  /** Gold to switch a gun to its other branch; null when it has none to switch. */
+  branchSwitchCost(tower: Tower): number | null {
+    if (tower.level < BRANCH_LEVEL) return null;
+    return Math.round((TOWERS[tower.def].levels[BRANCH_LEVEL]!.cost * BRANCH_SWITCH_SHARE) / 5) * 5;
+  }
+
+  /** Switch a gun at level V or above to its other branch, at once, for gold; never during an attack. */
+  switchBranch(towerId: number): ActionResult {
+    const t = this.towerById(towerId);
+    if (!t) return { ok: false, reason: 'notFound' };
+    const cost = this.branchSwitchCost(t);
+    if (cost === null) return { ok: false, reason: 'locked' };
+    if (isWreck(t)) return { ok: false, reason: 'wreck' };
+    if (t.job) return { ok: false, reason: 'busy' };
+    if (this.inBattle) return { ok: false, reason: 'inBattle' };
+    if (this.money < cost) return { ok: false, reason: 'noMoney' };
+    this.money -= cost;
+    t.branch = (t.branch ?? 0) === 0 ? 1 : 0;
+    t.cooldown = Math.max(t.cooldown, this.levelOf(t).fireInterval);
     return { ok: true };
   }
 
@@ -2224,7 +2289,7 @@ export class Game {
       t.firing = false;
       // A gun still being built (or rebuilt from a wreck) does not fire.
       if (t.job?.kind === 'build' || isWreck(t)) continue;
-      const def: TowerDef = this.defOf(t.def);
+      const def: TowerDef = this.towerDef(t);
       const lvl = this.levelOf(t);
       // Darts go last, once every other gun has fired this tick (their forecast counts those rounds).
       if (def.projectile === 'darts') {
@@ -2281,17 +2346,54 @@ export class Game {
         this.flash(t, def, lvl);
         continue;
       }
-      // A harpoon's hit is a share of its target's full health (bosses take half).
-      const damage = lvl.pct !== undefined ? lvl.pct * target.maxHp * this.pctFactor(target) : lvl.damage;
-      const kind = def.projectile === 'rocket' || def.projectile === 'disc' ? def.projectile : def.projectile === 'shell' ? 'shell' : 'direct';
-      const p = this.launch(t, kind, kind === 'shell' ? 0 : target.id, damage, def, lvl, ax, ay);
-      if (kind === 'disc') {
-        p.bounces = (lvl.bounces ?? 0) + (this.upgrades?.gun[t.def].bounces ?? 0);
-        p.hit = [];
+      const mod = this.branchOf(t);
+      this.shoot(t, def, lvl, mod, target, ax, ay);
+      // A branch with more rounds a volley: each of the others at its own target, the next ones by the gun's priority.
+      if (mod?.shots && mod.shots > 1) {
+        const others = this.candidates(t).filter((e) => e !== target).sort((a, b) => a.remaining - b.remaining);
+        for (let i = 0; i < mod.shots - 1; i++) {
+          const e = others[i];
+          if (!e) break;
+          let ex = e.x;
+          let ey = e.y;
+          if (def.projectile === 'shell') ({ x: ex, y: ey } = this.predict(e, Math.hypot(ex - t.x, ey - t.y) / lvl.projectileSpeed));
+          this.shoot(t, def, lvl, mod, e, ex, ey);
+        }
       }
-      if (lvl.pct !== undefined && (this.upgrades?.gun[t.def].spool ?? 0) > 0) p.hook = true;
     }
-    for (const t of darts) this.fireDarts(t, this.defOf(t.def), this.levelOf(t), dt);
+    for (const t of darts) this.fireDarts(t, this.towerDef(t), this.levelOf(t), dt);
+  }
+
+  /** One round from a gun at a target (aim point ax, ay), with its branch's effects. */
+  private shoot(t: Tower, def: TowerDef, lvl: TowerLevel, mod: BranchMod | null, target: Enemy, ax: number, ay: number): void {
+    // A harpoon's hit is a share of its target's full health (bosses take half).
+    let damage = lvl.pct !== undefined ? lvl.pct * target.maxHp * this.pctFactor(target) : lvl.damage;
+    if (mod?.airDamage && target.air) damage *= mod.airDamage;
+    const kind = def.projectile === 'rocket' || def.projectile === 'disc' ? def.projectile : def.projectile === 'shell' ? 'shell' : 'direct';
+    const p = this.launch(t, kind, kind === 'shell' ? 0 : target.id, damage, def, lvl, ax, ay);
+    if (kind === 'disc') {
+      p.bounces = (lvl.bounces ?? 0) + (this.upgrades?.gun[t.def].bounces ?? 0);
+      p.hit = [];
+    }
+    if (lvl.pct !== undefined && (this.upgrades?.gun[t.def].spool ?? 0) > 0) p.hook = true;
+    if (mod?.hold) p.hold = mod.hold;
+    if (mod?.hitStun) p.hitStun = mod.hitStun;
+    if (mod?.fragments && kind === 'shell') p.fragments = mod.fragments;
+  }
+
+  /** A branch's effect on a unit a round struck: held in place, or stunned. */
+  private onHit(p: Projectile, e: Enemy): void {
+    if (!e.alive || e.air) return;
+    if (p.hold) e.held = Math.max(e.held ?? 0, p.hold);
+    if (p.hitStun) this.stunFor(e, p.hitStun);
+  }
+
+  /** Stun a unit for `secs` (bosses half); a stunned one cannot be stunned again until a moment after it wakes. */
+  private stunFor(e: Enemy, secs: number): void {
+    if (e.stunGuard > 0) return;
+    if (isBoss(e.def)) secs *= 0.5;
+    e.stunGuard = secs + (isBoss(e.def) ? BOSS_STUN_GUARD : STUN_GUARD);
+    e.stun = Math.max(e.stun, secs);
   }
 
   /** Put a round in flight from a gun. */
@@ -2345,7 +2447,7 @@ export class Game {
     for (const p of this.projectiles) this.addForecast(p);
     for (const t of this.towers) {
       if (!t.targetId || t.job?.kind === 'build' || isWreck(t)) continue;
-      const def: TowerDef = this.defOf(t.def);
+      const def: TowerDef = this.towerDef(t);
       const kind = def.projectile;
       if (kind === 'darts' || kind === 'flash') continue;
       const e = this.enemies.find((o) => o.id === t.targetId && o.alive);
@@ -2492,6 +2594,13 @@ export class Game {
       return;
     }
     t.stats.wasted += this.damageEnemy(target, dps * dt, t, 0, 1, false);
+    // A branch that splits the light: a second target burns too, at a share.
+    const spill = this.branchOf(t)?.spill;
+    if (spill) {
+      for (const e of this.spillTo(def, target, spill)) {
+        t.stats.wasted += this.damageEnemy(e, (lvl.pct ?? 0) * spill.share * e.hp * this.pctFactor(e) * dt, t, 0, 1, false);
+      }
+    }
   }
 
   /**
@@ -2543,7 +2652,7 @@ export class Game {
    * `p`: a bee already in flight.
    */
   private pickDart(t: Tower, from: { x: number; y: number } = t, salt = 0, p?: Projectile): Enemy | undefined {
-    const def: TowerDef = this.defOf(t.def);
+    const def: TowerDef = this.towerDef(t);
     const lvl = this.levelOf(t);
     const damage = p ? p.damage : lvl.damage;
     const speed = p ? p.speed : lvl.projectileSpeed;
@@ -2635,6 +2744,25 @@ export class Game {
     const through = afterArmor(per, this.armorOf(target), def.pierce) * BEAM_HITS_PER_SECOND;
     t.stats.wasted += (dps - through) * dt;
     t.stats.wasted += this.damageEnemy(target, through * dt, t, 0, 0, false);
+    // A branch's wall of fire: those beside the target burn too, at a share.
+    const spill = this.branchOf(t)?.spill;
+    if (spill) {
+      for (const e of this.spillTo(def, target, spill)) {
+        const d = afterArmor((per * spill.share), this.armorOf(e), def.pierce) * BEAM_HITS_PER_SECOND;
+        t.stats.wasted += this.damageEnemy(e, d * dt, t, 0, 0, false);
+      }
+    }
+  }
+
+  /** Up to `max` live enemies the gun can hit within `reach` tiles of its target, nearest first. */
+  private spillTo(def: TowerDef, target: Enemy, spill: { reach: number; max: number }): Enemy[] {
+    const out: Array<[number, Enemy]> = [];
+    for (const e of this.enemies) {
+      if (e === target || !e.alive || (e.air && !def.hitsAir)) continue;
+      const d = Math.hypot(e.x - target.x, e.y - target.y);
+      if (d <= spill.reach + ENEMIES[e.def].radius) out.push([d, e]);
+    }
+    return out.sort((a, b) => a[0] - b[0]).slice(0, spill.max).map(([, e]) => e);
   }
 
   /** Railgun: everything on the ground along the line, out to full range, takes the whole hit. */
@@ -2664,7 +2792,7 @@ export class Game {
 
   /** Enemies this gun could shoot at now. */
   private candidates(t: Tower): Enemy[] {
-    const def: TowerDef = this.defOf(t.def);
+    const def: TowerDef = this.towerDef(t);
     const range = this.levelOf(t).range;
     const min = def.minRange ?? 0;
     return this.enemies.filter((e) => {
@@ -2685,7 +2813,7 @@ export class Game {
     if (!list.length) return undefined;
     const mode = this.aimOf(t);
     const kept = t.targetId ? list.find((e) => e.id === t.targetId) : undefined;
-    const def: TowerDef = this.defOf(t.def);
+    const def: TowerDef = this.towerDef(t);
     const lvl = this.levelOf(t);
     if (kept && this.keeps(t, def, lvl, mode, kept, list)) return kept;
     const first = (es: Enemy[]) => es.reduce<Enemy | undefined>((b, e) => (!b || e.remaining < b.remaining ? e : b), undefined);
@@ -2933,17 +3061,15 @@ export class Game {
         continue;
       }
       if (p.kind === 'shell') {
-        this.events.push({ type: 'burst', x: p.tx, y: p.ty, radius: p.splash });
-        let hitAny = false;
-        let wasted = 0;
-        // Shells burst on the ground: flyers are out of reach.
-        for (const e of this.enemies) {
-          if (!e.alive || e.air || Math.hypot(e.x - p.tx, e.y - p.ty) > p.splash + ENEMIES[e.def].radius) continue;
-          hitAny = true;
-          wasted += this.damageEnemy(e, p.damage, tower, this.armorOf(e), p.pierce);
+        this.shellBurst(p, tower, p.tx, p.ty, p.splash, p.damage);
+        // A branch's stone bursts into smaller blasts around where it lands, evenly round, turned by its id.
+        const n = p.fragments ?? 0;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + hash01(p.id) * Math.PI;
+          const fx = p.tx + Math.cos(a) * FRAGMENT.spread;
+          const fy = p.ty + Math.sin(a) * FRAGMENT.spread;
+          this.shellBurst(p, tower, fx, fy, p.splash * FRAGMENT.splash, p.damage * FRAGMENT.damage);
         }
-        // Overkill and armour on a blast count per target; a shell that hits nothing is wasted whole.
-        if (tower) tower.stats.wasted += hitAny ? wasted : p.damage;
         continue;
       }
       const target = this.enemies.find((e) => e.id === p.targetId)!;
@@ -2954,13 +3080,14 @@ export class Game {
       this.events.push({ type: 'impact', x: target.x, y: target.y, ...(target.air ? { air: true } : {}) });
       let wasted = this.damageEnemy(target, p.damage, tower, this.armorOf(target), p.pierce);
       if (p.hook && target.alive) target.hooked = HOOK_SECONDS;
+      this.onHit(p, target);
       if (p.kind === 'disc') {
         if (tower) tower.stats.wasted += wasted;
         (p.hit ??= []).push(target.id);
         // On to the next, losing a share of its force each time.
         const next = (p.bounces ?? 0) > 0 ? this.nextBounce(p, target.x, target.y) : undefined;
         if (!next) continue;
-        const loss = Math.max(0, (this.defOf(tower?.def ?? 'ricochet').bounceLoss ?? 0) + (tower ? (this.upgrades?.gun[tower.def].bounceLoss ?? 0) : 0));
+        const loss = Math.max(0, ((tower ? this.towerDef(tower) : this.defOf('ricochet')).bounceLoss ?? 0) + (tower ? (this.upgrades?.gun[tower.def].bounceLoss ?? 0) : 0));
         this.events.push({ type: 'bounce', x1: target.x, y1: target.y, x2: next.x, y2: next.y });
         p.bounces!--;
         p.damage *= 1 - loss;
@@ -2984,6 +3111,20 @@ export class Game {
       if (tower) tower.stats.wasted += wasted;
     }
     this.projectiles = keep;
+  }
+
+  /** A shell bursts on the ground (flyers are out of reach); overkill and armour count per target, a blast that hits nothing is wasted whole. */
+  private shellBurst(p: Projectile, tower: Tower | undefined, x: number, y: number, splash: number, damage: number): void {
+    this.events.push({ type: 'burst', x, y, radius: splash });
+    let hitAny = false;
+    let wasted = 0;
+    for (const e of this.enemies) {
+      if (!e.alive || e.air || Math.hypot(e.x - x, e.y - y) > splash + ENEMIES[e.def].radius) continue;
+      hitAny = true;
+      wasted += this.damageEnemy(e, damage, tower, this.armorOf(e), p.pierce);
+      this.onHit(p, e);
+    }
+    if (tower) tower.stats.wasted += hitAny ? wasted : damage;
   }
 
   /** A rocket bursts: every flyer within its blast takes the hit. */

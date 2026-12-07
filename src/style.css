@@ -1220,3 +1220,10 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
 .sh-price .muted { color: var(--muted); font-size: 13px; }
 .st-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 16px; }
 .st-actions .btn { justify-content: center; }
+
+/* Branch pick on the way to level V: two buttons side by side, each with what it changes. */
+.branch-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn.branch-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 128px; text-align: left; }
+.branch-name { font-weight: 700; }
+.branch-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.chip-s { font-size: 11px; padding: 1px 5px; border-radius: 6px; background: rgba(0, 0, 0, 0.25); font-weight: 400; }
