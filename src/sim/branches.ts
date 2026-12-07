@@ -69,9 +69,9 @@ export const BRANCHES: Readonly<Record<TowerId, readonly [BranchMod, BranchMod]>
   crossbow: [{ fireInterval: 0.8, damage: 0.84 }, { pierce: 0.4, damage: 1.2, fireInterval: 1.15 }],
   // Небесен ловец: hits flyers harder / Прикован: the bolt pins a ground unit.
   scorpion: [{ airDamage: 1.35, damage: 0.9 }, { hold: 0.6, damage: 1.05 }],
-  // Бърз мерач: faster / Кумулатив: through armour.
+  // Внезапомерник: faster / Олово: through armour.
   zis3: [{ fireInterval: 0.85, damage: 0.95 }, { pierce: 0.35, damage: 1.05 }],
-  // Градушка: wide blast / Гръм: narrow, much heavier.
+  // Градушка: wide blast / Средопер: narrow, much heavier.
   howitzer: [{ splash: 1.4, damage: 0.9 }, { splash: 0.7, damage: 1.45 }],
   // Огнена стена: the flame reaches those beside the target / Струя: reaches further.
   greekfire: [{ spill: { share: 0.5, reach: 1.2, max: 4 } }, { range: 1.5, damage: 1.05 }],
@@ -81,7 +81,7 @@ export const BRANCHES: Readonly<Record<TowerId, readonly [BranchMod, BranchMod]>
   railgun: [{ range: 2.5, damage: 1.05 }, { damage: 1.8, fireInterval: 1.6 }],
   // Опашка: reaches further back / Двоен: two spears a throw.
   zadnoper: [{ range: 2, damage: 1.1 }, { shots: 2, damage: 0.55 }],
-  // Ветрило: a wider cone / Копие: a longer, narrower beam.
+  // Ветрило: a wider cone / Теснопес: a longer, narrower beam.
   flasher: [{ cone: deg(15) }, { range: 2, cone: -deg(5), stun: 1.1 }],
   // Рояк: two rockets a volley / Тежка глава: a bigger burst.
   rockets: [{ shots: 2, damage: 0.55 }, { splash: 1.5, damage: 1.2, fireInterval: 1.15 }],
