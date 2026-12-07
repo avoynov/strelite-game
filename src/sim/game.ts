@@ -27,7 +27,7 @@ import {
   type Occupier,
   arsenalGuns,
 } from './base';
-import { goldBefore, waveSpec, type WaveSpec } from './waves';
+import { goldBefore, RESERVE, reserveGroups, waveSpec, waveStrength, type WaveSpec } from './waves';
 import { demoted, rankOf, RANKS } from './progress';
 import { COMMANDER, commanderDamage, commanderHp, SKILL_IDS, SKILLS, type CommanderSkill } from './commander';
 import { BRANCH_LEVEL, BRANCH_SWITCH_SHARE, branchMod, FRAGMENT, withBranch, type BranchMod } from './branches';
@@ -57,6 +57,7 @@ export interface BattleSave {
   projectiles: Projectile[];
   traps?: Trap[];
   commander?: Commander | null;
+  reserve?: boolean;
 }
 
 export interface Enemy {
@@ -371,6 +372,8 @@ const ARRIVE_EPS = 1e-6;
 /** A gun fires once it points within this angle of its aim point. */
 const AIM_TOLERANCE = (4 * Math.PI) / 180;
 const TWO_PI = Math.PI * 2;
+/** No smoke hides anything from a gun this close (the shortest `seen` of any smoke). */
+const SMOKE_SEEN_MIN = Math.min(...Object.values(ENEMIES).map((d: EnemyDef) => d.smoke?.seen ?? Infinity));
 /** A flame counts as this many hits a second against armour. */
 const BEAM_HITS_PER_SECOND = 2;
 /** Half-width of a railgun slug's path, in tiles (added to each enemy's radius). */
@@ -534,6 +537,11 @@ export class Game {
   traps: Trap[] = [];
   /** Shield-bearers alive this step (their cover and their column). */
   private shields: Enemy[] = [];
+  /** Banner-bearers and smoke carts on the field this step. */
+  private banners: Enemy[] = [];
+  private smokes: Enemy[] = [];
+  /** The reserve was called on for this battle (more enemies, more gold; see RESERVE). */
+  reserve = false;
   /** Re-arm spent traps between waves by themselves while there is gold. */
   trapAuto = true;
   private hqOutside: number;
@@ -600,6 +608,27 @@ export class Game {
     }
     this.flow = this.makeFlow(this.occupied);
     if (opts.commander) this.commander = this.newCommander(opts.commander.level, opts.commander.skills);
+  }
+
+  /** Wave n's plan, with the reserve's units on top when it was called on. */
+  private waveWithReserve(n: number): WaveSpec {
+    const hq = this.base ? (this.hq?.level ?? 0) : 0;
+    const w = this.waves(n, this.level, hq, this.totalWaves);
+    if (!this.reserve) return w;
+    return { ...w, groups: [...w.groups, ...reserveGroups(waveStrength(n, this.level), this.level, hq)] };
+  }
+
+  /** Headquarters level (0-based) that decides whether the reserve can be called. */
+  get reserveOpen(): boolean {
+    return (this.base ? (this.hq?.level ?? 0) : this.hqOutside) >= RESERVE.hq;
+  }
+
+  /** Before the first wave (from headquarters III): call the reserve on, or off. */
+  setReserve(on: boolean): ActionResult {
+    if (this.wave > 0 || this.raidTime !== null || this.retake) return { ok: false, reason: 'busy' };
+    if (on && !this.reserveOpen) return { ok: false, reason: 'locked' };
+    this.reserve = on;
+    return { ok: true };
   }
 
   /** The Войвода on the field; null when he is not in this battle. */
@@ -834,6 +863,7 @@ export class Game {
       projectiles: copy(this.projectiles),
       traps: copy(this.traps),
       commander: copy(this.commander),
+      reserve: this.reserve,
     };
   }
 
@@ -873,7 +903,8 @@ export class Game {
       this.commander = { ...this.commander, ...b.commander, level: this.commander.level, skills: this.commander.skills };
     }
     this.phase = b.phase;
-    this.currentWave = b.phase === 'wave' ? this.waves(this.wave, this.level, this.base ? (this.hq?.level ?? 0) : 0, this.totalWaves) : null;
+    this.reserve = !!b.reserve;
+    this.currentWave = b.phase === 'wave' ? this.waveWithReserve(this.wave) : null;
     this.spawnState = b.phase === 'wave' ? b.spawnState : [];
     this.rebuildFlow();
     return true;
@@ -1703,7 +1734,7 @@ export class Game {
     if (this.phase !== 'build' || this.wave >= this.totalWaves) return { ok: false, reason: 'busy' };
     if (this.retake && !this.towers.some((t) => !isWreck(t) && t.job?.kind !== 'build')) return { ok: false, reason: 'busy' };
     this.wave++;
-    this.currentWave = this.retake ? { groups: [], clearBonus: 0 } : this.waves(this.wave, this.level, this.base ? (this.hq?.level ?? 0) : 0, this.totalWaves);
+    this.currentWave = this.retake ? { groups: [], clearBonus: 0 } : this.waveWithReserve(this.wave);
     this.spawnState = this.currentWave.groups.map((g) => ({ left: g.count, timer: g.delay }));
     this.phase = 'wave';
     if (this.base && this.wave === 1) {
@@ -1786,6 +1817,8 @@ export class Game {
     }
     this.spawn(dt);
     this.shields = this.enemies.filter((e) => e.alive && e.def === 'shield');
+    this.banners = this.enemies.filter((e) => e.alive && e.def === 'banner');
+    this.smokes = this.enemies.filter((e) => e.alive && e.def === 'smokecart');
     this.moveEnemies(dt);
     this.stepAbilities(dt);
     if (this.base) this.assaultInBase(dt);
@@ -2034,6 +2067,16 @@ export class Game {
         if (!sh.alive || sh.remaining >= e.remaining || e.remaining - sh.remaining > SHIELD.reach) continue;
         if (Math.hypot(sh.x - e.x, sh.y - e.y) > SHIELD.reach + ENEMIES.shield.radius) continue;
         v = Math.min(v, this.ownSpeed(sh));
+      }
+    }
+    // Near a banner-bearer: faster (once, however many).
+    if (e.def !== 'banner') {
+      for (const b of this.banners) {
+        const r = edef(b.def).rally!;
+        if (b.alive && Math.hypot(b.x - e.x, b.y - e.y) <= r.reach) {
+          v *= 1 + r.speed;
+          break;
+        }
       }
     }
     // A repair wagon never drives faster than the machine ahead of it.
@@ -2933,6 +2976,16 @@ export class Game {
     });
   }
 
+  /** Whether a unit is hidden in a smoke cart's cloud from a gun `d` tiles off. */
+  private inSmoke(e: Enemy, d: number): boolean {
+    if (e.air) return false;
+    for (const c of this.smokes) {
+      const sm = edef(c.def).smoke!;
+      if (c.alive && d > sm.seen && Math.hypot(c.x - e.x, c.y - e.y) <= sm.reach) return true;
+    }
+    return false;
+  }
+
   /** Enemies this gun could shoot at now. */
   private candidates(t: Tower): Enemy[] {
     const def: TowerDef = this.towerDef(t);
@@ -2942,7 +2995,7 @@ export class Game {
       if (!e.alive || (e.air && !def.hitsAir) || (!e.air && def.airOnly)) return false;
       if (t.dropped?.includes(e.id)) return false;
       const d = Math.hypot(e.x - t.x, e.y - t.y);
-      return d <= range && d >= min;
+      return d <= range && d >= min && !(d > SMOKE_SEEN_MIN && this.inSmoke(e, d));
     });
   }
 

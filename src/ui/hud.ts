@@ -10,6 +10,7 @@ import { writeAimPrefs } from '../aimPrefs';
 import { hqBrings, roman } from '../sim/research';
 import { commanderLevel, isDown, skillsAt, SKILLS, toNextLevel } from '../sim/commander';
 import { readCommander } from '../commanderStore';
+import { RESERVE } from '../sim/waves';
 import { BRANCH_LEVEL, BRANCHES, type BranchMod } from '../sim/branches';
 import { MAX_RANK, medalsFor, STARS, toNextRank, type Order, type OrderState } from '../sim/progress';
 
@@ -459,8 +460,10 @@ export class Hud {
       : g.phase === 'build' && g.raidTime === null
       ? `<button class="btn go" data-action="wave">${t('action.startWave', { n: g.wave + 1 })}</button>`
       : `<button class="btn go" disabled>${t('action.waveRunning')}</button>`;
+    // Missions: before the first wave the reserve can be called on, beside the start button.
+    const reserve = !base && g.wave === 0 && g.phase === 'build' ? this.reserveHtml() : '';
     if (!body && !waveBtn) return '';
-    return `<div class="panel-body">${body}</div>${waveBtn}`;
+    return `<div class="panel-body">${body}</div>${reserve}${waveBtn}`;
   }
 
   /**
@@ -641,6 +644,13 @@ export class Hud {
     return body;
   }
 
+  /** The reserve toggle before a battle (from headquarters III), or what it waits for. */
+  private reserveHtml(): string {
+    const g = this.game;
+    if (!g.reserveOpen) return `<p class="sh-note reserve-note">${escapeHtml(t('reserve.locked', { n: RESERVE.hq + 1 }))}</p>`;
+    return `<button class="chip reserve-chip${g.reserve ? ' on' : ''}" data-action="reserve" aria-pressed="${g.reserve}">${escapeHtml(g.reserve ? t('reserve.on', { n: Math.round(RESERVE.gold * 100) }) : t('reserve.off'))}</button>`;
+  }
+
   /** Raising a gun to level V: one button per branch, each with what it changes. */
   private branchPickHtml(tower: Tower, cost: number): string {
     const poor = this.game.money < cost;
@@ -818,6 +828,7 @@ export class Hud {
             <li>${escapeHtml(t('step.gold', { x: BASE_RULES.goldFactor }))}</li>
             <li>${escapeHtml(t('step.stop', { max: Math.round(BASE_RULES.lossShare * 100) }))}</li>
           </ul>
+          ${this.reserveHtml()}
           <p class="sh-warn">${escapeHtml(t('step.risk'))}</p>`;
         go = t('action.provoke');
         break;
@@ -1239,6 +1250,10 @@ export class Hud {
         else this.showResult(r);
         break;
       }
+      case 'reserve':
+        this.showResult(g.setReserve(!g.reserve));
+        this.invalidate();
+        break;
       case 'skill': {
         if (def === 'forward' || def === 'strike') this.showResult(g.useSkill(def));
         break;

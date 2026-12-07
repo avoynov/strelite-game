@@ -572,6 +572,14 @@ export const bg = {
   'commander.skills': "Умения: {list}",
   'commander.noSkill': "Без умение. Първото идва на ниво {n}.",
   'commander.opens': "Войводата получава: {name}",
+  'enemy.siegetower': "Обсадна кула",
+  'enemy.banner': "Знаменосец",
+  'enemy.smokecart': "Димна кола",
+  'reserve.name': "Резерв",
+  'reserve.on': "Резерв: вкл. (+{n}% злато)",
+  'reserve.off': "Резерв: изкл.",
+  'reserve.locked': "Резервът идва с Главно управление {n}.",
+  'toast.reserve': "Врагът вкарва резерва си.",
 } as const;
 
 export type MessageKey = keyof typeof bg;

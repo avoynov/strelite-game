@@ -573,4 +573,12 @@ export const en: Record<MessageKey, string> = {
   'commander.skills': "Skills: {list}",
   'commander.noSkill': "No skill yet. The first comes at level {n}.",
   'commander.opens': "The voivode gains: {name}",
+  'enemy.siegetower': "Siege tower",
+  'enemy.banner': "Banner-bearer",
+  'enemy.smokecart': "Smoke cart",
+  'reserve.name': "Reserve",
+  'reserve.on': "Reserve: on (+{n}% gold)",
+  'reserve.off': "Reserve: off",
+  'reserve.locked': "The reserve comes with headquarters {n}.",
+  'toast.reserve': "The enemy brings in its reserve.",
 };

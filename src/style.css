@@ -1227,3 +1227,8 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: 12px; c
 .branch-name { font-weight: 700; }
 .branch-chips { display: flex; flex-wrap: wrap; gap: 3px; }
 .chip-s { font-size: 11px; padding: 1px 5px; border-radius: 6px; background: rgba(0, 0, 0, 0.25); font-weight: 400; }
+
+/* The reserve toggle before a battle. */
+.reserve-chip { margin: 0 0 6px; }
+.reserve-chip.on { background: var(--brass-hi, #c9a227); color: #1a1408; }
+.reserve-note { margin: 0 0 6px; }

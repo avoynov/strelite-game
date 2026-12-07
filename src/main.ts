@@ -1,3 +1,4 @@
+import { RESERVE } from './sim/waves';
 import { commanderFor, recordCommander } from './commanderStore';
 import { Application } from 'pixi.js';
 import './style.css';
@@ -49,6 +50,7 @@ const SHOT_SOUND: Partial<Record<TowerId, SoundName>> = {
 const DEATH_SOUND: Record<EnemyId, SoundName> = {
   infantry: 'deathSoft', moto: 'deathVehicle', drone: 'deathAir', truck: 'deathVehicle', apc: 'deathVehicle', tank: 'deathVehicle', fortress: 'deathBig',
   wagon: 'deathVehicle', rider: 'deathSoft', glider: 'deathAir', armorcar: 'deathVehicle', sapper: 'deathSoft', shield: 'deathVehicle', boat: 'deathAir', dreadnought: 'deathBig',
+  siegetower: 'deathVehicle', banner: 'deathSoft', smokecart: 'deathVehicle',
 };
 
 const MODES: readonly Mode[] = ['path', 'arc', 'siege'];
@@ -180,6 +182,8 @@ async function start(): Promise<void> {
     audio.play('waveClear');
     return paid.gold;
   };
+  /** The reserve, when called on, pays its share more of the battle's takings. */
+  const reserveK = (g: Game) => (g.reserve ? 1 + RESERVE.gold : 1);
   /** A battle's takings with the full Fortress set's share on top. */
   const withBonus = (gold: number) => Math.round(gold * (1 + research.upgrades().goldBonus));
   /** Once a battle at the base is over: how it went. */
@@ -935,7 +939,7 @@ async function start(): Promise<void> {
       if (game.base) {
         // The base: kills already went to the treasury; the defence reward comes on top. Nothing is wiped.
         const won = game.phase === 'won';
-        banked = game.retake ? 0 : withBonus(baseTakings(game.goldEarned, won, game.level));
+        banked = game.retake ? 0 : Math.round(withBonus(baseTakings(game.goldEarned, won, game.level)) * reserveK(game));
         research.bank(banked);
         saveBase();
         const st = baseStore.state;
@@ -955,7 +959,7 @@ async function start(): Promise<void> {
         } else baseResult = { kind: 'broken', bonus: banked, n: 0 };
       } else {
         const won = game.phase === 'won';
-        banked = withBonus(battleTakings(game.money, game.goldEarned, won, game.level));
+        banked = Math.round(withBonus(battleTakings(game.money, game.goldEarned, won, game.level)) * reserveK(game));
         research.bank(banked);
         const m = game.mode === 'arc' ? 'arc' : 'path';
         const stars = progress.recordStars(m, game.level, starsFor(won, game.lives, game.startLives));
