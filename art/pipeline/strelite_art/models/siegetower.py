@@ -63,6 +63,10 @@ def build(style, level=1):
     _tower(k, root)
     _ramp(k, root)
     _boiler(k, root)
+    from . import crew
+    for i, (x, y, z, yaw) in enumerate(((0.45, TY + 0.4, FLOORS[0], 0.2), (-0.5, TY + 0.2, FLOORS[0], -0.3),
+                                         (0.35, TY + 0.35, FLOORS[1], -0.15), (-0.45, TY - 0.3, FLOORS[1], 0.5))):
+        crew.rifleman(k, root, (x, y, z + 0.04), yaw, i)
     return root, root
 
 

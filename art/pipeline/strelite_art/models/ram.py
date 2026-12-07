@@ -150,9 +150,9 @@ def _chassis(k, root):
 # front: the open timber frame and the gable the ram comes out of
 POST_Y = (MID_Y + 0.08, FRONT_Y - 0.1)
 EAVE_Z, APEX_Z, RAIL_Z = 2.28, 2.98, 1.74
-HOUSE_APEX_Z = 3.35
+HOUSE_APEX_Z = 3.45
 TIE_Y = (MID_Y + 0.42, MID_Y + 0.92)
-ROOF_EAVE_Z = 1.84
+ROOF_EAVE_Z = 1.78
 
 
 def _front_frame(k, root):
@@ -321,7 +321,7 @@ def _house(k, root):
         k.box("house_wall", (0.04, ln, ROOF_EAVE_Z + 0.2 - z0), (sx * 1.2, yc, (ROOF_EAVE_Z + 0.2 + z0) / 2), WORN, parent=root,
               bevel=False)
         # roof side: a frame lying on the slope, plate, cross bands, rivets, emblem
-        run, rise = 1.5, HOUSE_APEX_Z - ROOF_EAVE_Z + 0.06
+        run, rise = 1.42, HOUSE_APEX_Z - ROOF_EAVE_Z + 0.06
         slope = math.atan2(rise, run)
         w = math.hypot(run, rise)
         r = k.empty("roof_side", (sx * run / 2, yc, ROOF_EAVE_Z + rise / 2), parent=root)
@@ -334,7 +334,7 @@ def _house(k, root):
         for dy in (-ln / 2 - 0.08, 0.0, ln / 2 + 0.08):
             fx.rivets(k, r, (-w / 2 + 0.1, dy, 0.03), (w / 2 - 0.1, dy, 0.03), 8, (0, 0, 1), r=0.016)
         fx.emblem(k, r, (-sx * 0.05, -0.3, 0.04), (0, 0, 1), r=0.34)
-        k.box("eave_beam", (0.16, ln + 0.34, 0.14), (sx * 1.48, yc, ROOF_EAVE_Z - 0.04), WOOD, parent=root,
+        k.box("eave_beam", (0.16, ln + 0.34, 0.14), (sx * 1.4, yc, ROOF_EAVE_Z - 0.04), WOOD, parent=root,
               bevel=0.012)
     k.box("ridge_cap", (0.2, ln + 0.36, 0.1), (0, yc, HOUSE_APEX_Z + 0.07), WORN, parent=root, bevel=0.01)
     _gable(k, root, MID_Y, front=False, eave=ROOF_EAVE_Z, apex=HOUSE_APEX_Z)

@@ -39,7 +39,7 @@ MOVE_KIND = "tracks"
 PLAN = vehicle.TrackPlan(ROAD_Y, IDLER_YZ, SPROCKET_YZ, N_ROAD, N_IDLER, N_SPROCKET, PITCH, THICK, GROUSER)
 MOVE_CYCLE_M = PLAN.step
 _MOTION = vehicle.Motion(MOVE_FRAMES, MOVE_CYCLE_M)
-DRILL_SYM = 12            # the drill turns one tooth spacing (30 degrees) per cycle
+DRILL_SYM = 4             # tooth counts are multiples of 4: the drill turns a quarter per cycle
 
 
 def set_move_frame(f, scene=None):
@@ -128,22 +128,21 @@ def _drill(k, root):
     k.tube("collar_gap", (0, Y_FRONT + 0.14, Z_BODY), (0, Y_FRONT + 0.2, Z_BODY), R_BODY - 0.08, "iron_black",
            parent=root, segs=40, bevel=False)
     d = k.empty("drill", (0, Y_FRONT + 0.2, Z_BODY), parent=root)
-    rings = [(0.0, 0.4, 0.86, 0.8, 24), (0.4, 0.76, 0.72, 0.64, 24), (0.76, 1.08, 0.56, 0.48, 12),
-             (1.08, 1.36, 0.4, 0.32, 12)]
+    rings = [(0.0, 0.4, 0.86, 0.8, 20), (0.4, 0.76, 0.72, 0.64, 16), (0.76, 1.08, 0.56, 0.48, 12),
+             (1.08, 1.36, 0.4, 0.32, 8)]
     for y0, y1, r0, r1, n in rings:
         k.lathe("cutter_ring", [(y0, 0.0), (y0, r0), (y1 - 0.08, r1), (y1, r1 * 0.6), (y1, 0.0)], "iron_clean",
                 segs=40, parent=d)
         k.tube("ring_groove", (0, y0 + 0.02, 0), (0, y0 + 0.08, 0), r0 + 0.01, "iron_forged", parent=d, segs=40,
                bevel=False)
-        for row, (yy, rr) in enumerate(((y0 + 0.12, r0), (y1 - 0.12, (r0 + r1) / 2 * 0.98))):
-            for i in range(n):
-                a = 2 * math.pi * (i + 0.5 * row) / n
-                c = Vector((rr * math.cos(a), yy, rr * math.sin(a)))
-                rad = Vector((math.cos(a), 0, math.sin(a)))
-                t = k.box("cutter_tooth", (0.1, 0.12, 0.11), c + rad * 0.045, "iron_clean",
-                          rot=rad.to_track_quat("Z", "Y").to_euler(), parent=d, bevel=0.02)
-                k.box("tooth_tip", (0.07, 0.07, 0.05), c + rad * 0.12 + Vector((0, 0.02, 0)), "steel_cable",
-                      rot=rad.to_track_quat("Z", "Y").to_euler(), parent=d, bevel=0.015)
+        yy, rr = y0 + 0.16, r0 * 0.97
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            c = Vector((rr * math.cos(a), yy, rr * math.sin(a)))
+            rad = Vector((math.cos(a), 0, math.sin(a)))
+            rot = rad.to_track_quat("Z", "Y").to_euler()
+            k.box("cutter_tooth", (0.15, 0.2, 0.15), c + rad * 0.06, "iron_clean", rot=rot, parent=d, bevel=0.025)
+            k.box("tooth_tip", (0.1, 0.12, 0.07), c + rad * 0.16, "steel_cable", rot=rot, parent=d, bevel=0.02)
     # pilot point with a spiral of small teeth
     k.lathe("pilot", [(1.36, 0.0), (1.36, 0.24), (1.5, 0.2), (1.66, 0.08), (1.74, 0.0)], "iron_clean", segs=28,
             parent=d)

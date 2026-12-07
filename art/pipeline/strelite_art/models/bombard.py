@@ -66,7 +66,18 @@ def build(style, level=1):
     _front_deck(k, root)
     _mount(k, root)
     _steam_plant(k, root)
+    _crew(k, root)
     return root, root
+
+
+def _crew(k, root):
+    from . import crew
+    # one at the winch hand wheel, one carrying a shell up to the loading deck
+    crew.crewman(k, root, (0.62, 1.08, DECK_Z + 0.03), 0.0, 1,
+                 hands={"R": ((0.0, 0.6, 0.92), (0, 1, 0), (0, 0, 1)), "L": ((0.0, 0.7, 1.13), (0, 1, 0.3), (0, 0, 1))})
+    crew.crewman(k, root, (-0.55, 0.9, DECK_Z + 0.03), 0.25, 2,
+                 hands={"R": ((-0.15, 0.34, 1.0), (0.4, 1, 0), (0, 0, 1)), "L": ((0.15, 0.34, 1.0), (-0.4, 1, 0), (0, 0, 1))},
+                 prop=crew.shell_prop)
 
 
 # ---------------------------------------------------------------------------
@@ -119,8 +130,9 @@ def _hull(k, root):
           bevel=0.02)
     k.box("deck_plate", (1.95, y1 - y0 + 0.1, 0.06), (0, (y0 + y1) / 2, DECK_Z), WORN, parent=root, bevel=0.006)
     # nose: a riveted half drum across the full width
-    k.cylinder("nose_drum", 0.5, 2.7, (-1.35, y1, 0.72), G, segs=40, rot=(0, math.pi / 2, 0), parent=root,
-               bevel=0.01)
+    prof = [(-1.36, 0.0), (-1.34, 0.22), (-1.28, 0.36), (-1.16, 0.46), (-1.0, 0.5), (1.0, 0.5), (1.16, 0.46),
+            (1.28, 0.36), (1.34, 0.22), (1.36, 0.0)]
+    k.lathe("nose_drum", prof, G, segs=40, loc=(0, y1, 0.72), rot=vehicle.AXLE_X, parent=root)
     for a in range(-60, 91, 30):
         t = math.radians(a)
         p = (y1 + 0.51 * math.cos(t), 0.72 + 0.51 * math.sin(t))
@@ -152,28 +164,28 @@ def _hull(k, root):
 
 def _front_deck(k, root):
     """Raised loading deck: shell winch, hand wheel, ready shells, range-finder, spare rails."""
-    y0, y1, top = 1.1, 2.55, DECK_Z + 0.32
+    y0, y1, top = 1.45, 2.55, DECK_Z + 0.32
     k.box("loading_deck", (1.7, y1 - y0, top - DECK_Z), (0.15, (y0 + y1) / 2, (top + DECK_Z) / 2), G, parent=root,
           bevel=0.015)
     fx.rivets(k, root, (-0.78, y1 + 0.005, top - 0.05), (1.08, y1 + 0.005, top - 0.05), 12, (0, 1, 0), r=0.015)
     # winch: drum with cable, two cheeks, a big spoked hand wheel
     for x in (-0.15, 0.45):
-        k.box("winch_cheek", (0.06, 0.4, 0.42), (x, 1.85, top + 0.21), WORN, parent=root, bevel=0.01)
-    k.cylinder("winch_drum", 0.18, 0.54, (-0.12, 1.85, top + 0.3), "iron_black", segs=24, rot=(0, math.pi / 2, 0),
+        k.box("winch_cheek", (0.06, 0.4, 0.72), (x, 1.95, top + 0.626), WORN, parent=root, bevel=0.01)
+    k.cylinder("winch_drum", 0.18, 0.54, (-0.12, 1.95, top + 0.62), "iron_black", segs=24, rot=(0, math.pi / 2, 0),
                parent=root, bevel=0.01)
     for i in range(7):
-        k.torus("winch_cable", 0.185, 0.018, (-0.08 + i * 0.07, 1.85, top + 0.3), "steel_cable",
+        k.torus("winch_cable", 0.185, 0.018, (-0.08 + i * 0.07, 1.95, top + 0.62), "steel_cable",
                 rot=(0, math.pi / 2, 0), parent=root, segs=24, tube_segs=4)
-    hw = (0.62, 1.85, top + 0.3)
+    hw = (0.62, 1.95, top + 0.62)
     k.torus("hand_wheel", 0.26, 0.022, hw, "iron_black", rot=(0, math.pi / 2, 0), parent=root, segs=28, tube_segs=6)
     for i in range(5):
         a = 2 * math.pi * i / 5
         k.tube("hand_spoke", hw, (hw[0], hw[1] + 0.25 * math.cos(a), hw[2] + 0.25 * math.sin(a)), 0.014,
                "iron_black", parent=root, segs=6, bevel=False)
-    k.tube("winch_crank", (0.75, 1.85, top + 0.3), (0.75, 1.85 + 0.18, top + 0.3 + 0.18), 0.018, "brass",
+    k.tube("winch_crank", (0.75, 1.95, top + 0.62), (0.75, 1.95 + 0.18, top + 0.62 + 0.18), 0.018, "brass",
            parent=root, segs=6)
     # ready shells standing on the deck
-    for i, (x, y) in enumerate(((-0.5, 1.35), (-0.25, 1.35))):
+    for i, (x, y) in enumerate(((-0.5, 1.7), (-0.25, 1.7))):
         k.lathe("shell", [(0.0, 0.13), (0.34, 0.13), (0.4, 0.14), (0.42, 0.13), (0.6, 0.1), (0.72, 0.04),
                           (0.75, 0.0)], "gunmetal", segs=20, loc=(x, y, top), rot=(-math.pi / 2, 0, 0)
                 if False else (math.pi / 2, 0, 0), parent=root)
