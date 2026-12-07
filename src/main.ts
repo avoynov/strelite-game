@@ -1,3 +1,4 @@
+import { applyTextSize, readTextSize } from './textSize';
 import { RESERVE } from './sim/waves';
 import { commanderFor, recordCommander } from './commanderStore';
 import { Application } from 'pixi.js';
@@ -52,6 +53,8 @@ const DEATH_SOUND: Record<EnemyId, SoundName> = {
   wagon: 'deathVehicle', rider: 'deathSoft', glider: 'deathAir', armorcar: 'deathVehicle', sapper: 'deathSoft', shield: 'deathVehicle', boat: 'deathAir', dreadnought: 'deathBig',
   siegetower: 'deathVehicle', banner: 'deathSoft', smokecart: 'deathVehicle',
 };
+
+applyTextSize(readTextSize(), false);
 
 const MODES: readonly Mode[] = ['path', 'arc', 'siege'];
 const asMode = (v: string | null): Mode | null => MODES.find((m) => m === v) ?? null;
@@ -739,7 +742,7 @@ async function start(): Promise<void> {
     const trap = cell ? game.trapAt(cell.x, cell.y) : undefined;
     const cmd = game.commander && !game.commander.down ? game.commander : null;
     const at = board.gridAt(sx, sy);
-    if (cmd && !armed && Math.hypot(at.x - cmd.x, at.y - cmd.y) < 0.9) {
+    if (cmd && !armed && !tower && !building && Math.hypot(at.x - cmd.x, at.y - cmd.y) < 0.9) {
       // The Войвода: a tap picks him (or lets him go).
       selection = selection?.kind === 'commander' ? null : { kind: 'commander' };
     } else if (cmd && selection?.kind === 'commander' && !building && !tower) {

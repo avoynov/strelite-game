@@ -580,6 +580,10 @@ export const bg = {
   'reserve.off': "Резерв: изкл.",
   'reserve.locked': "Резервът идва с Главно управление {n}.",
   'toast.reserve': "Врагът вкарва резерва си.",
+  'pause.textSize': "Размер на текста",
+  'textSize.normal': "Нормален",
+  'textSize.large': "Голям",
+  'textSize.larger': "Много голям",
 } as const;
 
 export type MessageKey = keyof typeof bg;

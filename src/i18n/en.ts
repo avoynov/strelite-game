@@ -581,4 +581,8 @@ export const en: Record<MessageKey, string> = {
   'reserve.off': "Reserve: off",
   'reserve.locked': "The reserve comes with headquarters {n}.",
   'toast.reserve': "The enemy brings in its reserve.",
+  'pause.textSize': "Text size",
+  'textSize.normal': "Normal",
+  'textSize.large': "Large",
+  'textSize.larger': "Larger",
 };
