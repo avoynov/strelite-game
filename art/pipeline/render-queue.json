@@ -3,9 +3,7 @@
  "branch": "claude/project-thread-4p4c2c",
  "towers": {},
  "projectiles": [],
- "enemies": [
-  "dreadnought"
- ],
+ "enemies": [],
  "portraits": {},
  "traps": [],
  "buildings": [],
