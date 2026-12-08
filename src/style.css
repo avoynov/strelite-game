@@ -1235,3 +1235,9 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: calc(12
 .reserve-chip.on { background: var(--brass-hi, #c9a227); color: #1a1408; }
 .reserve-note { margin: 0 0 6px; }
 .branch-mark { width: calc(20px * var(--ts, 1)); height: calc(20px * var(--ts, 1)); vertical-align: -4px; margin-right: 4px; }
+
+/* Missions: the reserve sits small beside the start button. */
+.wave-row { display: flex; gap: 8px; align-items: stretch; }
+.wave-row .btn.go { flex: 1; width: auto; }
+.wave-row .reserve-chip { margin: 0; flex: 0 0 auto; max-width: 34%; white-space: normal; line-height: 1.15; padding: 4px 10px; font-size: calc(12px * var(--ts, 1)); }
+.wave-row .reserve-note { margin: 0; flex: 0 0 auto; max-width: 34%; align-self: center; font-size: calc(11px * var(--ts, 1)); }

@@ -463,7 +463,7 @@ export class Hud {
     // Missions: before the first wave the reserve can be called on, beside the start button.
     const reserve = !base && g.wave === 0 && g.phase === 'build' ? this.reserveHtml() : '';
     if (!body && !waveBtn) return '';
-    return `<div class="panel-body">${body}</div>${reserve}${waveBtn}`;
+    return `<div class="panel-body">${body}</div>${reserve && waveBtn ? `<div class="wave-row">${reserve}${waveBtn}</div>` : `${reserve}${waveBtn}`}`;
   }
 
   /**
