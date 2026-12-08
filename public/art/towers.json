@@ -35984,6 +35984,86 @@
    "flying": true,
    "flightHeightM": 10.0,
    "shadow": "no shadow in the sprite: draw a dark ellipse on the ground below it"
+  },
+  "bombard": {
+   "name": {
+    "bg": "Бомбарда",
+    "en": "Rail bombard"
+   },
+   "placeholder": false,
+   "sheet": "enemies/bombard",
+   "frames": "bombard",
+   "directions": 16,
+   "lengthM": 7.2,
+   "radiusM": 3.0,
+   "move": {
+    "frames": 4,
+    "kind": "wheels",
+    "cycleM": 0.23561944901923448,
+    "fps": null,
+    "names": "bombard_DD_FF",
+    "animation": "bombard_DD_move"
+   }
+  },
+  "mole": {
+   "name": {
+    "bg": "Къртица",
+    "en": "Steam mole"
+   },
+   "placeholder": false,
+   "sheet": "enemies/mole",
+   "frames": "mole",
+   "directions": 16,
+   "lengthM": 5.9,
+   "radiusM": 2.4,
+   "move": {
+    "frames": 4,
+    "kind": "tracks",
+    "cycleM": 0.16532749524717494,
+    "fps": null,
+    "names": "mole_DD_FF",
+    "animation": "mole_DD_move"
+   }
+  },
+  "ram": {
+   "name": {
+    "bg": "Парен таран",
+    "en": "Steam ram"
+   },
+   "placeholder": false,
+   "sheet": "enemies/ram",
+   "frames": "ram",
+   "directions": 16,
+   "lengthM": 9.1,
+   "radiusM": 3.4,
+   "move": {
+    "frames": 4,
+    "kind": "tracks",
+    "cycleM": 0.1964832277221625,
+    "fps": null,
+    "names": "ram_DD_FF",
+    "animation": "ram_DD_move"
+   }
+  },
+  "siegetower": {
+   "name": {
+    "bg": "Щурмова кула",
+    "en": "Assault tower"
+   },
+   "placeholder": false,
+   "sheet": "enemies/siegetower",
+   "frames": "siegetower",
+   "directions": 16,
+   "lengthM": 6.2,
+   "radiusM": 3.0,
+   "move": {
+    "frames": 4,
+    "kind": "tracks",
+    "cycleM": 0.17952657926329726,
+    "fps": null,
+    "names": "siegetower_DD_FF",
+    "animation": "siegetower_DD_move"
+   }
   }
  },
  "enemiesNote": "enemies/<model>@1x|@2x.json: frame <model>_NN faces game angle NN * 2*pi/directions (atan2(dy, dx) in grid cells, 0 = screen lower-right); anchor = the unit's ground centre; shadow included. With a 'move' entry, <model>_NN_FF are its movement frames (animation <model>_NN_move); <model>_NN stays the still (= frame 00). Distance-driven (cycleM set): frame = floor((distance / cycleM + phase) * frames) mod frames, phase a random 0..1 per unit; time-driven (fps set): frame = floor(t * fps + phase * frames) mod frames.",
