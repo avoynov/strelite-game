@@ -3,12 +3,7 @@
  "branch": "claude/project-thread-2fsivn",
  "towers": {},
  "projectiles": [],
- "enemies": [
-  "ram",
-  "siegetower",
-  "mole",
-  "bombard"
- ],
+ "enemies": [],
  "portraits": {},
  "traps": [],
  "buildings": [],
