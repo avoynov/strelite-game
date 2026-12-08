@@ -154,6 +154,7 @@ SPEC = {
     "bronze_old":    ("metal", dict(color=(0.78, 0.50, 0.28), rough=0.34, dust=0.25, rust=0.0)),
     "iron_forged":   ("metal", dict(color=(0.10, 0.10, 0.10), rough=0.48, dust=0.6, rust=0.35)),
     "iron_worn":     ("metal", dict(color=(0.22, 0.20, 0.19), rough=0.62, dust=1.1, rust=0.75)),
+    "iron_rust":     ("metal", dict(color=(0.27, 0.16, 0.11), rough=0.72, dust=1.3, rust=1.4)),   # siege rail wheels
     "iron_clean":    ("metal", dict(color=(0.6, 0.6, 0.61), rough=0.26, dust=0.4, rust=0.28)),   # mostly clean, traces in places
     "silver":        ("metal", dict(color=(0.95, 0.95, 0.94), rough=0.17, dust=0.12)),
     "black_gloss":   ("plain", dict(color=(0.006, 0.006, 0.007), rough=0.14, dust=0.08)),   # harpoon 5: lacquered black
