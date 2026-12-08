@@ -31,25 +31,27 @@ from .fortress import _band, _lamp
 SPRITE_FRAME_M = 30.0
 LENGTH_M = 17.6
 RADIUS_M = 8.0
-G, WORN, TRACK = "steel_sheet", "steel_sheet_worn", "track_steel"
+G, WORN, TRACK = "hull_steel", "hull_steel_dark", "track_steel"
 # measured off the user's Gemini picture (dreadnought_ship.jpg, 2026-12-07): a long narrow
 # ship hull (about 3.8 : 1), tall sides with two red stripes, riding high on four tall
 # track bogies, two a side, fore and aft
-HW = 2.35               # half beam
-DECK = 4.3
-KEEL_Z = 1.2           # hull bottom between the bogies
-TRACK_W = 1.0
-TRACKS_X = (-1.85, 1.85)
+HW = 1.55               # half beam: the ref hull is about 6 times as long as it is wide
+DECK = 2.65            # deck amidships (ref: the hull side is only ~1.3 m over the tall bogies)
+HULL_Z = 1.5           # flat hull bottom over the bogies
+BOW_Y = 2.6            # the bow (6 m of it) comes down to the ground in front of the front bogies
+TRACK_W = 0.9
+TRACKS_X = (-1.05, 1.05)
 
 
 def _plan(dy):
-    """One track bogie, WWI style: the idler and sprocket stand high at the ends."""
-    return vehicle.TrackPlan(road_y=tuple(2.3 - 0.9 * i + dy for i in range(6)), idler_yz=(3.3 + dy, 0.92),
-                             sprocket_yz=(-2.4 + dy, 0.92), n_road=11, n_idler=14, n_sprocket=14, pitch=0.22,
+    """One tall track bogie (ref: about 2 m high, 5 m long), the idler and sprocket high
+    at the ends, six road wheels along the bottom."""
+    return vehicle.TrackPlan(road_y=tuple(1.65 - 0.55 * i + dy for i in range(7)), idler_yz=(2.1 + dy, 0.95),
+                             sprocket_yz=(-2.1 + dy, 0.95), n_road=7, n_idler=11, n_sprocket=11, pitch=0.22,
                              thick=0.08, grouser=0.03)
 
 
-PLANS = (_plan(3.6), _plan(-4.4))
+PLANS = (_plan(0.0), _plan(-5.8))
 PLAN = PLANS[0]
 MOVE_FRAMES = 3
 MOVE_KIND = "tracks"
@@ -74,9 +76,9 @@ def build(style, level=1):
             _track_frame(k, root, x, pl)
     _hull(k, root)
     _superstructure(k, root)
-    _turret(k, root, "turret_a", (0, 5.4, _deck(5.4)), 0.0, 0.78)
-    _turret(k, root, "turret_b", (0, 3.0, DECK + 0.95), 0.0, 0.78, barbette=0.95 / 0.78)
-    _turret(k, root, "turret_c", (0, -6.0, DECK), math.pi, 0.72)
+    _turret(k, root, "turret_a", (0, 5.3, _deck(5.3)), 0.0, 0.78)
+    _turret(k, root, "turret_b", (0, 2.7, DECK + 0.85), 0.0, 0.82, barbette=0.85 / 0.82)
+    _turret(k, root, "turret_c", (0, -6.5, DECK), math.pi, 0.8)
     _mast(k, root)
     _funnels(k, root)
     _casemates(k, root)
@@ -84,82 +86,132 @@ def build(style, level=1):
 
 
 def _track_frame(k, root, x, pl):
-    """Riveted side frame over the road wheels of one bogie (outer side), the track
-    belt showing above and below it."""
+    """Big riveted side frame of one bogie (outer side), as on the ref: a dark plate from
+    the top run down over the road wheel arms, with lightening holes; the belt shows
+    above and below it."""
     sx = 1 if x > 0 else -1
-    y0, y1 = pl.sprocket_yz[0] + 0.25, pl.idler_yz[0] - 0.25
-    xo = x + sx * (TRACK_W / 2 + 0.04)
-    k.box("track_frame", (0.05, y1 - y0, 0.55), (xo, (y0 + y1) / 2, 0.62), G, parent=root, bevel=0.01)
-    fx.rivets(k, root, (xo + sx * 0.03, y0 + 0.1, 0.84), (xo + sx * 0.03, y1 - 0.1, 0.84), 18, (sx, 0, 0), r=0.018)
-    fx.rivets(k, root, (xo + sx * 0.03, y0 + 0.1, 0.4), (xo + sx * 0.03, y1 - 0.1, 0.4), 18, (sx, 0, 0), r=0.018)
-    for i in range(4):
-        y = y0 + (i + 0.5) * (y1 - y0) / 4
-        k.box("frame_rib", (0.07, 0.1, 0.5), (xo + sx * 0.02, y, 0.62), WORN, parent=root, bevel=0.005)
+    y0, y1 = pl.sprocket_yz[0] + 0.1, pl.idler_yz[0] - 0.1
+    xo = x + sx * (TRACK_W / 2 + 0.05)
+    zt = pl.idler_yz[1] + 0.2
+    zb = pl.z_road + 0.05
+    yc, L, zm = (y0 + y1) / 2, y1 - y0, (zt + zb) / 2
+    # girder frame (ref): top and bottom booms, posts and diagonals; wheels and belt show through
+    for z, h in ((zt, 0.16), (zb + 0.05, 0.12)):
+        k.box("frame_boom", (0.1, L + 0.1, h), (xo, yc, z), G, parent=root, bevel=0.012)
+        fx.rivets(k, root, (xo + sx * 0.055, y0 + 0.1, z), (xo + sx * 0.055, y1 - 0.1, z), 22, (sx, 0, 0), r=0.018)
+    n = 5
+    for i in range(n + 1):
+        y = y0 + i * L / n
+        k.beam("frame_post", (xo, y, zb + 0.08), (xo, y, zt - 0.06), (0.08, 0.12), WORN, parent=root, bevel=0.008)
+        if i < n:
+            y2 = y + L / n
+            k.beam("frame_brace", (xo, y + 0.05, zb + 0.1), (xo, y2 - 0.05, zt - 0.1), (0.06, 0.07), WORN,
+                   parent=root, bevel=0.006)
+    k.box("frame_web", (0.03, L, 0.32), (xo - sx * 0.02, yc, zt - 0.2), WORN, parent=root, bevel=0.006)
 
 
 def _deck(y):
     """Deck height: flat amidships, the sheer rising to the bow."""
-    return DECK + 1.0 * max(0.0, (y - 3.5) / 5.3) ** 2
+    return DECK + 0.9 * max(0.0, (y - 3.0) / 5.8) ** 2
 
 
 def _hw(y):
-    """Half beam at y: a sharp raked bow forward, a rounded stern."""
-    if y > 3.5:
-        t = min(1.0, (y - 3.5) / 5.3)
-        return HW * max(0.0, 1 - t ** 2.0) ** 0.85 + 0.06
-    if y < -6.6:
-        t = min(1.0, (-6.6 - y) / 1.2)
+    """Half beam at y: a long fine bow, a rounded stern."""
+    if y > 2.0:
+        t = min(1.0, (y - 2.0) / 6.8)
+        return HW * max(0.0, 1 - t ** 1.5) ** 0.9 + 0.04
+    if y < -7.9:
+        t = min(1.0, (-7.9 - y) / 0.8)
         return HW * math.sqrt(max(0.0, 1 - t ** 2)) * 0.8 + 0.2 * HW
     return HW
 
 
+def _keel(y):
+    """Bottom of the hull at y: flat over the bogies, sweeping down to the forefoot."""
+    if y <= BOW_Y:
+        return HULL_Z + (0.15 if y < -8.2 else 0.0)
+    u = min(1.0, (y - BOW_Y) / 5.4)
+    return HULL_Z - 1.1 * (1 - (1 - u) ** 1.6)
+
+
+def _side_low(y):
+    """Lower edge of the flat side (the bottom red stripe runs along it)."""
+    return _keel(y) + (0.18 if y <= BOW_Y else 0.18 + 0.45 * min(1.0, (y - BOW_Y) / 2.0))
+
+
+def _painted_band(k, root, sx, zf, y0, y1, h, n=60):
+    """A flat oxblood band painted on the hull side (a thin strip lying on the plating)."""
+    verts, faces = [], []
+    for i in range(n + 1):
+        y = y0 + (y1 - y0) * i / n
+        x = sx * (_hw(y) + 0.026)
+        z = zf(y)
+        verts += [Vector((x, y, z - h / 2)), Vector((x, y, z + h / 2))]
+        if i:
+            q = (2 * i - 2, 2 * i, 2 * i + 1, 2 * i - 1)
+            faces.append(q if sx > 0 else q[::-1])
+    o = k.mesh("hull_band", verts, faces)
+    k._finish(o, fx.RED, bevel=False, parent=root)
+    o.modifiers.new("solid", "SOLIDIFY").thickness = 0.006
+    return o
+
+
 def _hull(k, root):
     secs = []
-    for y in [-7.8, -7.5, -7.1, -6.6, 3.5, 5.0, 6.3, 7.3, 8.0, 8.45, 8.8]:
+    for y in [-8.6, -8.4, -8.1, -7.9, BOW_Y, 3.4, 4.3, 5.2, 6.1, 7.0, 7.7, 8.2, 8.55, 8.8]:
         w = _hw(y)
         zs = _deck(y)
-        # the bow comes down low over the front bogies (forefoot ~0.75 m, brass plough)
-        zb = (0.75 + 0.5 * max(0.0, (y - 8.0) / 0.8)) if y > 7.2 else (KEEL_Z + (0.4 if y < -7.2 else 0.0))
-        lo = min(w, 1.25)
-        secs.append((y, [(0.0, zb), (lo, zb), (min(w, 1.3), 1.55), (w, 1.75), (w, zs - 0.2),
-                         (w * 0.97, zs), (0.0, zs + 0.03)]))
+        zb = _keel(y)
+        v = min(1.0, max(0.0, (y - BOW_Y) / 1.5))          # 0 flat bottom .. 1 V bow
+        p1 = (w - 0.12 + (0.3 * w - (w - 0.12)) * v, zb + 0.1 * v)
+        p2 = (w - 0.03 + (0.8 * w - (w - 0.03)) * v, zb + 0.06 + 0.3 * v)
+        secs.append((y, [(0.0, zb), p1, p2, (w, _side_low(y)), (w, zs - 0.2), (w * 0.97, zs), (0.0, zs + 0.03)]))
     vehicle.hull(k, "hull", secs, G, root, bevel=0.02)
     # brass plough-ram at the foot of the bow
-    k.prism("bow_plough", [(-0.6, 0.55), (0.6, 0.55), (0.42, 1.3), (-0.42, 1.3)], 0.08, "brass", y=8.25,
-            parent=root, bevel=0.01)
-    k.lathe("ram_foot", [(0.0, 0.4), (0.4, 0.28), (0.8, 0.0)], "brass", segs=16, loc=(0, 8.3, 0.95),
-            rot=(-0.25, 0, 0), parent=root)
+    # brass plough blade at the foot of the bow (ref: a curved blade sticking out forward)
+    yb = 8.15
+    for sx in (-1, 1):
+        e = k.empty("plough_half", (0, yb, 0), parent=root)
+        e.rotation_euler = (0, 0, sx * 0.5)
+        k.prism("bow_plough", [(0.0, 0.08), (sx * 0.7, 0.18), (sx * 0.75, 0.75), (0.0, 0.95)], 0.07, "brass",
+                parent=e, bevel=0.01)
+    k.lathe("ram_foot", [(0.0, 0.3), (0.5, 0.22), (0.95, 0.0)], "brass", segs=16, loc=(0, 8.4, 0.35),
+            rot=(-0.15, 0, 0), parent=root)
     for sx in (-1, 1):
         # red stripes: along the deck edge and lower down the side
-        k.hose("deck_stripe", [Vector((sx * (_hw(y) + 0.015), y, _deck(y) - 0.12))
-                               for y in [-6.6 + 15.2 * j / 20 for j in range(21)]], 0.13, fx.RED, parent=root)
-        k.hose("low_stripe", [Vector((sx * (_hw(y) + 0.015), y, 2.15 + 0.6 * max(0.0, (y - 5.5) / 3.0) ** 1.5))
-                              for y in [-6.6 + 14.6 * j / 20 for j in range(21)]], 0.1, fx.RED, parent=root)
+        _painted_band(k, root, sx, lambda y: _deck(y) - 0.13, -8.1, 8.6, 0.16)
+        _painted_band(k, root, sx, lambda y: _side_low(y) + 0.1, -8.0, 8.3, 0.13)
         # armour plates with rivet seams down the side
-        for i in range(9):
-            y = -6.2 + i * 1.3
-            k.box("side_plate", (0.03, 1.26, DECK - 2.0), (sx * (HW + 0.005), y, (DECK + 1.8) / 2),
+        zp0 = _side_low(0) + 0.15
+        for i in range(8):
+            y = -7.3 + i * 1.2
+            k.box("side_plate", (0.03, 1.17, DECK - 0.25 - zp0), (sx * (HW + 0.005), y, (DECK - 0.25 + zp0) / 2),
                   WORN if i % 3 == 1 else G, parent=root, bevel=0.004)
-            fx.rivets(k, root, (sx * (HW + 0.02), y - 0.63, 1.85), (sx * (HW + 0.02), y - 0.63, DECK - 0.3), 9,
-                      (sx, 0, 0), r=0.025)
-        fx.rivets(k, root, (sx * (HW + 0.02), -6.6, DECK - 0.3), (sx * (HW + 0.02), 3.4, DECK - 0.3), 34,
-                  (sx, 0, 0), r=0.025)
-        fx.emblem(k, root, (sx * (_hw(7.2) + 0.05), 7.2, _deck(7.2) - 1.05), (sx, 0.45, 0), r=0.5)
-        fx.emblem(k, root, (sx * (HW + 0.03), -0.4, DECK - 1.0), (sx, 0, 0), r=0.42)
-        _lamp(k, root, (sx * 0.5, 8.3, _deck(8.3) + 0.25), (0, 1, 0.2), 0.16)
+            fx.rivets(k, root, (sx * (HW + 0.02), y - 0.6, zp0 + 0.05), (sx * (HW + 0.02), y - 0.6, DECK - 0.3), 8,
+                      (sx, 0, 0), r=0.022)
+        fx.rivets(k, root, (sx * (HW + 0.02), -7.8, DECK - 0.3), (sx * (HW + 0.02), 1.9, DECK - 0.3), 40,
+                  (sx, 0, 0), r=0.022)
+        fx.rivets(k, root, (sx * (HW + 0.02), -7.8, zp0 + 0.05), (sx * (HW + 0.02), 1.9, zp0 + 0.05), 40,
+                  (sx, 0, 0), r=0.022)
+        ye = 6.4
+        we = _hw(ye)
+        n = Vector((sx, (_hw(ye - 0.1) - _hw(ye + 0.1)) / 0.2, 0)).normalized()
+        fx.emblem(k, root, (sx * (we + 0.06), ye, (_side_low(ye) + _deck(ye)) / 2), n, r=0.45)
+        fx.emblem(k, root, (sx * (HW + 0.03), -0.4, DECK - 0.65), (sx, 0, 0), r=0.32)
+        _lamp(k, root, (sx * 0.35, 8.2, _deck(8.2) + 0.25), (0, 1, 0.2), 0.16)
         k.cylinder("hawse", 0.17, 0.05, (sx * (_hw(7.8) - 0.02), 7.8, _deck(7.8) - 0.4), "iron_black", segs=16,
                    rot=(0, sx * math.pi / 2, 0.4 * sx), parent=root, bevel=False)
     # deck: plating strips, rails along the edge, bollards
-    for i in range(5):
-        x = -1.9 + i * 0.95
-        k.box("deck_plate", (0.93, 10.2, 0.02), (x, -1.5, DECK + 0.03), G if i % 2 else WORN, parent=root, bevel=False)
+    for i in range(4):
+        x = -1.08 + i * 0.72
+        k.box("deck_plate", (0.7, 9.6, 0.02), (x, -2.8, DECK + 0.03), G if i % 2 else WORN, parent=root, bevel=False)
     for sx in (-1, 1):
-        rail = [Vector((sx * (_hw(y) - 0.08), y, _deck(y) + 0.55)) for y in [-7.0 + 15.3 * j / 18 for j in range(19)]]
+        rail = [Vector((sx * (_hw(y) - 0.08), y, _deck(y) + 0.55)) for y in [-8.0 + 16.4 * j / 22 for j in range(23)]]
         k.hose("rail", rail, 0.018, "steel_worn", parent=root)
         for p in rail[::2]:
             k.tube("stanchion", p - Vector((0, 0, 0.55)), p, 0.014, "steel_worn", parent=root, segs=6, bevel=False)
-        for y in (6.8, -6.9):
-            k.cylinder("bollard", 0.1, 0.25, (sx * 1.4, y, _deck(y)), "iron_black", segs=12, parent=root, bevel=0.01)
+        for y in (6.8, -7.6):
+            k.cylinder("bollard", 0.1, 0.25, (sx * 1.1, y, _deck(y)), "iron_black", segs=12, parent=root, bevel=0.01)
 
 
 def _turret(k, root, name, loc, yaw, scale, barbette=0.0):
@@ -197,18 +249,18 @@ def _superstructure(k, root):
     windows and a round chart house; vents, gauges, lifeboats on davits."""
     def s(zt, w):
         return [(0.0, DECK), (w, DECK), (w, zt - 0.1), (w - 0.15, zt), (0.0, zt)]
-    vehicle.hull(k, "deckhouse", [(-4.6, s(DECK + 1.2, 1.35)), (1.5, s(DECK + 1.2, 1.55)),
+    vehicle.hull(k, "deckhouse", [(-4.6, s(DECK + 1.2, 1.0)), (1.5, s(DECK + 1.2, 1.15)),
                                   (1.8, s(DECK + 1.2, 1.3))], G, root, bevel=0.02)
     for sx in (-1, 1):
-        k.box("house_band", (0.012, 6.0, 0.16), (sx * 1.56, -1.5, DECK + 0.95), fx.RED, parent=root, bevel=False)
+        k.box("house_band", (0.012, 6.0, 0.16), (sx * 1.16, -1.5, DECK + 0.95), fx.RED, parent=root, bevel=False)
         for i in range(8):
-            k.cylinder("porthole", 0.09, 0.03, (sx * 1.56, -4.2 + i * 0.75, DECK + 0.55), "brass", segs=14,
+            k.cylinder("porthole", 0.09, 0.03, (sx * 1.16, -4.2 + i * 0.75, DECK + 0.55), "brass", segs=14,
                        rot=(0, sx * math.pi / 2, 0), parent=root, bevel=False)
         for y in (-3.0, -1.0):
-            fx.gauge(k, root, (sx * 1.57, y, DECK + 0.3), (sx, 0, 0), r=0.08)
+            fx.gauge(k, root, (sx * 1.17, y, DECK + 0.3), (sx, 0, 0), r=0.08)
     # bridge: block with windows, round chart house in front with windows
     z1 = DECK + 1.2
-    vehicle.hull(k, "bridge", [(-0.2, s(z1 + 1.25, 1.2)), (1.1, s(z1 + 1.25, 1.2))], G, root, bevel=0.02)
+    vehicle.hull(k, "bridge", [(-0.2, s(z1 + 1.25, 1.0)), (1.1, s(z1 + 1.25, 1.0))], G, root, bevel=0.02)
     k.box("bridge_windows", (2.42, 1.0, 0.24), (0, 0.45, z1 + 0.85), "glass", parent=root, bevel=False)
     for i in range(10):
         k.box("window_frame", (0.035, 1.02, 0.28), (-1.2 + i * 0.267, 0.45, z1 + 0.85), "brass", parent=root,
@@ -226,17 +278,17 @@ def _superstructure(k, root):
     # vents (cowls) and lifeboats on davits between the funnels and the aft turret
     for sx in (-1, 1):
         for y in (-1.4, -3.1):
-            k.tube("vent", (sx * 1.0, y, z1), (sx * 1.0, y, z1 + 0.7), 0.12, "steel_worn", parent=root, segs=14)
+            k.tube("vent", (sx * 0.75, y, z1), (sx * 0.75, y, z1 + 0.7), 0.12, "steel_worn", parent=root, segs=14)
             k.lathe("vent_cowl", [(0.0, 0.17), (0.12, 0.2), (0.25, 0.0)], "brass", segs=14,
-                    loc=(sx * 1.0, y, z1 + 0.75), rot=(0.2, 0, sx * 0.6), parent=root)
+                    loc=(sx * 0.75, y, z1 + 0.75), rot=(0.2, 0, sx * 0.6), parent=root)
         for j, y in enumerate((-2.2, -3.9)):
             b = k.lathe("lifeboat", [(-1.0, 0.0), (-0.9, 0.22), (0.0, 0.3), (0.85, 0.25), (1.0, 0.0)],
-                        "timber_tarred", segs=16, loc=(sx * 1.15, y, z1 + 0.35), parent=root)
+                        "timber_tarred", segs=16, loc=(sx * 0.95, y, z1 + 0.35), parent=root)
             b.scale = (1, 1, 0.65)
-            k.box("boat_cover", (0.36, 1.6, 0.05), (sx * 1.15, y, z1 + 0.52), "canvas", parent=root, bevel=0.02)
+            k.box("boat_cover", (0.36, 1.6, 0.05), (sx * 0.95, y, z1 + 0.52), "canvas", parent=root, bevel=0.02)
             for dy in (-0.75, 0.75):
-                k.hose("davit", [(sx * 1.55, y + dy, DECK + 0.2), (sx * 1.6, y + dy, z1 + 0.9),
-                                 (sx * 1.2, y + dy, z1 + 1.0)], 0.03, "iron_black", parent=root)
+                k.hose("davit", [(sx * 1.3, y + dy, DECK + 0.2), (sx * 1.35, y + dy, z1 + 0.9),
+                                 (sx * 1.0, y + dy, z1 + 1.0)], 0.03, "iron_black", parent=root)
 
 
 def _mast(k, root):
@@ -244,8 +296,8 @@ def _mast(k, root):
     a round fighting top with a red band and windows, a searchlight platform with two
     lamps under it, topmast, yard, aerials, battle flag."""
     z1 = DECK + 1.2
-    top = Vector((0, -0.2, 11.4))
-    feet = [Vector((0, 0.45, z1 + 1.3)), Vector((-0.85, -1.3, z1)), Vector((0.85, -1.3, z1))]
+    top = Vector((0, -0.2, 9.0))
+    feet = [Vector((0, 0.45, z1 + 1.3)), Vector((-0.7, -1.3, z1)), Vector((0.7, -1.3, z1))]
     for f in feet:
         k.tube("mast_leg", f, top, 0.09, WORN, radius_end=0.07, parent=root, segs=12)
     ft = top + Vector((0, 0, -1.3))
@@ -278,12 +330,12 @@ def _funnels(k, root):
     for i, y in enumerate((-0.9, -2.2, -3.5)):
         b = Vector((0, y, z1))
         top = b + Vector((0, -0.25, 3.1))
-        k.tube("funnel_casing", b, b + Vector((0, 0, 0.3)), 0.55, WORN, parent=root, segs=24, bevel=False)
-        k.tube("funnel", b, top, 0.42, G, radius_end=0.4, parent=root, segs=24)
+        k.tube("funnel_casing", b, b + Vector((0, 0, 0.3)), 0.47, WORN, parent=root, segs=24, bevel=False)
+        k.tube("funnel", b, top, 0.36, G, radius_end=0.34, parent=root, segs=24)
         d = (top - b).normalized()
-        k.tube("funnel_band", b + d * 2.2, b + d * 2.5, 0.425, fx.RED, parent=root, segs=24, bevel=False)
-        k.tube("funnel_cap", top - d * 0.35, top + d * 0.05, 0.43, "iron_black", parent=root, segs=24, bevel=False)
-        k.tube("funnel_soot", top - d * 0.02, top + d * 0.06, 0.34, "bore", parent=root, segs=18, bevel=False)
+        k.tube("funnel_band", b + d * 2.2, b + d * 2.5, 0.365, fx.RED, parent=root, segs=24, bevel=False)
+        k.tube("funnel_cap", top - d * 0.35, top + d * 0.05, 0.37, "iron_black", parent=root, segs=24, bevel=False)
+        k.tube("funnel_soot", top - d * 0.02, top + d * 0.06, 0.29, "bore", parent=root, segs=18, bevel=False)
         k.tube("steam_pipe", b + Vector((0.3, -0.35, 0.3)), top + Vector((0.3, -0.3, -0.1)), 0.05, "steel_worn",
                parent=root, segs=8, bevel=False)
     k.cylinder("whistle", 0.06, 0.3, (0.3, -1.25, z1 + 2.95), "brass", segs=10, parent=root, bevel=False)
@@ -293,13 +345,18 @@ def _casemates(k, root):
     """Secondary guns in boxy sponsons on both sides: four a side, a single barrel each
     under a hood, as in the reference."""
     for sx in (-1, 1):
-        for y in (4.3, 1.6, -1.6, -4.4):
+        for y in (4.6, 2.6, 0.6, -1.4, -3.4, -5.6):
             w = _hw(y)
-            z = DECK - 0.95
-            c = Vector((sx * (w + 0.25), y, z))
-            k.box("sponson", (0.5, 1.0, 0.7), c, G, parent=root, bevel=0.05)
-            k.box("sponson_hood", (0.6, 1.1, 0.08), c + Vector((0, 0, 0.38)), WORN, parent=root, bevel=0.02)
-            k.cylinder("sponson_mantlet", 0.17, 0.2, c + Vector((sx * 0.25, 0.1, 0)), "brass", segs=14,
+            z = DECK - 0.5
+            c = Vector((sx * w, y, z))
+            k.cylinder("sponson", 0.4, 0.55, c - Vector((0, 0, 0.28)), G, segs=24, parent=root, bevel=0.03)
+            k.cylinder("sponson_hood", 0.44, 0.07, c + Vector((0, 0, 0.27)), WORN, segs=24, radius_top=0.38,
+                       parent=root, bevel=0.015)
+            fx.rivets(k, root, c + Vector((sx * 0.42, -0.25, 0.22)), c + Vector((sx * 0.42, 0.25, 0.22)), 5,
+                      (sx, 0, 0), r=0.015)
+            k.cylinder("sponson_mantlet", 0.17, 0.2, c + Vector((sx * 0.36, 0.12, 0)), "iron_worn", segs=14,
                        rot=(0, sx * math.pi / 2, 0), parent=root, bevel=0.01)
-            k.tube("secondary_gun", c + Vector((sx * 0.4, 0.1, 0)), c + Vector((sx * 0.75, 1.1, 0.05)), 0.055,
-                   "gunmetal", parent=root, segs=10)
+            k.tube("secondary_gun", c + Vector((sx * 0.4, 0.12, 0)), c + Vector((sx * 0.95, 1.0, 0.05)), 0.06,
+                   "gunmetal", radius_end=0.05, parent=root, segs=10)
+            k.cylinder("gun_muzzle", 0.07, 0.08, c + Vector((sx * 0.93, 0.97, 0.05)), "brass", segs=10,
+                       rot=(-1.2, 0, -sx * 0.35), parent=root, bevel=False)

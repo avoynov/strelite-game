@@ -36,13 +36,13 @@ from .vehicle import arc_yz
 SPRITE_FRAME_M = 9.0
 LENGTH_M = 4.6
 RADIUS_M = 2.4
-G, WORN = "steel_sheet", "steel_sheet_worn"
+G, WORN = "hull_steel_small", "hull_steel_small_dark"
 R_REAR = 0.55
 R_FRONT = R_REAR * 10 / 12
 Y_REAR, Y_FRONT = -1.3, 1.55
 X_REAR, X_FRONT = 0.8, 0.74
 FRAME_Z = 0.62
-BOILER_R, BOILER_Z, BOILER_Y = 0.62, 1.42, (-1.05, 0.7)
+BOILER_R, BOILER_Z, BOILER_Y = 0.72, 1.45, (-1.1, 0.7)
 MOVE_FRAMES = 4
 MOVE_KIND = "wheels"
 MOVE_CYCLE_M = 2 * math.pi * R_REAR / 12
@@ -76,12 +76,12 @@ def _wheel(k, parent, loc, r, width, spokes, sx):
     vehicle.ring_lathe(k, "tyre", [(-h, r * 0.88), (-h, r * 0.97), (-h * 0.8, r), (h * 0.8, r), (h, r * 0.97),
                                    (h, r * 0.88)], "iron_worn", segs=56, rot=vehicle.AXLE_X, parent=w)
     vehicle.ring_lathe(k, "felloe", [(-h * 0.7, r * 0.76), (-h * 0.7, r * 0.88), (h * 0.7, r * 0.88),
-                                     (h * 0.7, r * 0.76)], "iron_worn", segs=48, rot=vehicle.AXLE_X, parent=w)
+                                     (h * 0.7, r * 0.76)], "iron_black", segs=48, rot=vehicle.AXLE_X, parent=w)
     for i in range(spokes):
         a = 2 * math.pi * (i + 0.5) / spokes
         c, s = math.cos(a), math.sin(a)
         k.tube("spoke", (sx * 0.02, r * 0.18 * c, r * 0.18 * s), (0, r * 0.78 * c, r * 0.78 * s), 0.026,
-               "iron_worn", radius_end=0.018, parent=w, segs=8, bevel=False)
+               "iron_black", radius_end=0.018, parent=w, segs=8, bevel=False)
     k.cylinder("hub", r * 0.2, width * 0.95, (-width * 0.475, 0, 0), "iron_black", segs=20, rot=(0, math.pi / 2, 0),
                parent=w, bevel=0.01)
     k.cylinder("hub_cap", r * 0.11, 0.07, (sx * width * 0.47, 0, 0), "iron_worn", segs=16,
@@ -104,7 +104,7 @@ def _chassis(k, root):
     k.tube("rear_axle", (-X_REAR, Y_REAR, R_REAR), (X_REAR, Y_REAR, R_REAR), 0.055, "iron_black", parent=root, segs=12)
     k.tube("front_axle", (-X_FRONT, Y_FRONT, R_FRONT), (X_FRONT, Y_FRONT, R_FRONT), 0.05, "iron_black", parent=root,
            segs=12)
-    k.box("floor", (1.4, 4.0, 0.05), (0, 0.05, FRAME_Z + 0.02), WORN, parent=root, bevel=0.006)
+    k.box("floor", (1.1, 4.0, 0.05), (0, 0.05, FRAME_Z + 0.02), WORN, parent=root, bevel=0.006)
     # front mudguards (pressed wings) and rear mudguards
     for sx in (-1, 1):
         vehicle.sheet(k, "front_wing", arc_yz(Y_FRONT, R_FRONT, R_FRONT + 0.1, -5, 160, 14), sx * X_FRONT, 0.24, WORN,
@@ -124,27 +124,29 @@ def _cab(k, root):
 
     def prof(wb, zs, ws, zt, wt):
         return [(0.0, z0), (wb, z0), (ws, zs), (wt, zt), (0.0, zt)]
-    secs = [(0.7, prof(0.7, 1.4, 0.7, 1.96, 0.54)), (1.72, prof(0.7, 1.4, 0.7, 1.96, 0.54)),
-            (2.25, prof(0.58, 1.22, 0.6, 1.36, 0.46))]
+    # ref: a tall box cab, a short steep visor over a tall flat front
+    secs = [(0.7, prof(0.7, 1.4, 0.7, 1.96, 0.54)), (1.92, prof(0.7, 1.4, 0.7, 1.96, 0.54)),
+            (2.25, prof(0.6, 1.4, 0.62, 1.52, 0.5))]
     vehicle.hull(k, "cab", secs, G, root)
     # rivets on the edges
     for sx in (-1, 1):
         fx.rivets(k, root, (sx * 0.705, 0.75, 1.38), (sx * 0.705, 1.7, 1.38), 10, (sx, 0, 0), r=0.014)
         fx.rivets(k, root, (sx * 0.63, 0.75, 1.7), (sx * 0.63, 1.65, 1.7), 9, (sx, 0, 0.4), r=0.013)
-        fx.rivets(k, root, (sx * 0.69, 1.76, 1.36), (sx * 0.58, 2.22, 1.2), 6, (sx, 0.3, 0), r=0.013)
+        fx.rivets(k, root, (sx * 0.69, 1.96, 1.46), (sx * 0.6, 2.22, 1.46), 3, (sx, 0.3, 0), r=0.013)
     for x in (-0.45, -0.15, 0.15, 0.45):
-        fx.rivets(k, root, (x, 1.74, 1.96), (x * 0.85, 2.24, 1.39), 6, (0, 0.6, 0.53), r=0.012)
+        fx.rivets(k, root, (x, 1.94, 1.96), (x * 0.9, 2.24, 1.55), 4, (0, 0.33, 0.44), r=0.012)
+        fx.rivets(k, root, (x * 1.05, 2.262, 1.38), (x * 1.05, 2.262, 0.7), 6, (0, 1, 0), r=0.012)
     fx.rivets(k, root, (-0.5, 0.72, 1.97), (0.5, 0.72, 1.97), 8, (0, 0, 1), r=0.012)
     k.box("roof_hatch", (0.5, 0.5, 0.04), (0, 1.2, 1.98), WORN, parent=root, bevel=0.006)
     for x in (-0.18, 0.18):
         k.box("hatch_hinge", (0.08, 0.04, 0.03), (x, 0.97, 2.0), "iron_black", parent=root, bevel=False)
     # glacis: two hooded vision slits; side doors with slits
-    gl = Vector((0, 0.6, 0.53)).normalized()
+    gl = Vector((0, 0.44, 0.33)).normalized()
     for x in (-0.26, 0.26):
-        c = Vector((x, 1.9, 1.76))
-        k.box("slit_plate", (0.34, 0.2, 0.025), c + gl * 0.01, WORN, rot=(-math.atan2(0.53, 0.6), 0, 0),
+        c = Vector((x, 2.08, 1.74))
+        k.box("slit_plate", (0.34, 0.2, 0.025), c + gl * 0.01, WORN, rot=(-math.atan2(0.33, 0.44), 0, 0),
               parent=root, bevel=0.004)
-        k.box("slit", (0.24, 0.035, 0.03), c + gl * 0.025, "iron_black", rot=(-math.atan2(0.53, 0.6), 0, 0),
+        k.box("slit", (0.24, 0.035, 0.03), c + gl * 0.025, "iron_black", rot=(-math.atan2(0.33, 0.44), 0, 0),
               parent=root, bevel=False)
         k.box("slit_hood", (0.3, 0.06, 0.03), c + gl * 0.04 + Vector((0, 0.03, 0.05)), G, rot=(0.25, 0, 0),
               parent=root, bevel=0.004)
@@ -157,11 +159,11 @@ def _cab(k, root):
         for z in (0.82, 1.2):
             k.box("hinge", (0.03, 0.05, 0.08), (sx * 0.725, 0.86, z), "iron_black", parent=root, bevel=0.004)
         k.box("door_handle", (0.03, 0.1, 0.02), (sx * 0.73, 1.38, 1.05), "iron_black", parent=root, bevel=False)
-        fx.emblem(k, root, (sx * 0.715, 1.5, 1.2), (sx, 0, 0.0), r=0.12)
+        fx.emblem(k, root, (sx * 0.72, 1.15, 1.28), (sx, 0, 0.0), r=0.16)
     # radiator front: two-leaf armoured door with hinges and a latch, bumper, lamps
     for x in (-0.22, 0.22):
-        k.box("rad_door", (0.42, 0.025, 0.5), (x, 2.26, 0.95), WORN, parent=root, bevel=0.004)
-        fx.rivets(k, root, (x - 0.17, 2.275, 1.16), (x + 0.17, 2.275, 1.16), 5, (0, 1, 0), r=0.01)
+        k.box("rad_door", (0.44, 0.025, 0.6), (x, 2.26, 1.0), WORN, parent=root, bevel=0.004)
+        fx.rivets(k, root, (x - 0.17, 2.275, 1.24), (x + 0.17, 2.275, 1.24), 5, (0, 1, 0), r=0.01)
         for z in (0.8, 1.1):
             k.box("rad_hinge", (0.06, 0.03, 0.03), (x * 1.9, 2.28, z), "iron_black", parent=root, bevel=False)
     k.box("rad_latch", (0.03, 0.03, 0.14), (0.0, 2.285, 0.95), "iron_black", parent=root, bevel=False)
@@ -170,11 +172,14 @@ def _cab(k, root):
         fx.lamp(k, root, (sx * 0.64, 2.2, 1.12), (0.25 * sx, 1, 0), r=0.075)
         k.box("lamp_bracket", (0.05, 0.08, 0.1), (sx * 0.64, 2.14, 1.04), "iron_black", parent=root, bevel=False)
     # oxblood stripe: across the glacis and down the left front corner
-    a = -math.atan2(0.6, 0.53)
-    k.box("stripe_glacis", (1.04, 0.12, 0.012), (0.0, 2.04, 1.618),
-          fx.RED, rot=(a, 0, 0), parent=root, bevel=False)
+    a = -math.atan2(0.44, 0.33)
+    k.box("stripe_glacis", (1.0, 0.13, 0.012), (0.0, 2.105, 1.79), fx.RED, rot=(a, 0, 0), parent=root,
+          bevel=False)
+    # diagonal band across the front left corner (ref), continuing down the left front edge
+    k.box("stripe_front", (0.5, 0.012, 0.13), (-0.38, 2.272, 1.25), fx.RED, rot=(0, -0.45, 0), parent=root,
+          bevel=False)
     for sx in (-1, 1):
-        k.box("stripe_side", (0.012, 0.12, 0.66), (sx * 0.695, 1.92, 1.0), fx.RED, parent=root, bevel=False)
+        k.box("stripe_side", (0.012, 0.14, 0.72), (sx * 0.715, 2.0, 1.02), fx.RED, parent=root, bevel=False)
 
 
 def _boiler(k, root):
@@ -208,15 +213,13 @@ def _boiler(k, root):
         ang = abs(x_ang)
         base = Vector((sx * R * math.sin(ang), y, zc + R * math.cos(ang)))
         g = k.empty("stack", base, parent=root)
-        g.rotation_euler = (0, sx * ang * 0.55, 0)
+        g.rotation_euler = (0, sx * ang * 0.95, 0)
         k.cylinder("stack_collar", 0.15, 0.08, (0, 0, -0.04), "iron_black", segs=20, radius_top=0.12, parent=g,
                    bevel=0.006)
-        k.cylinder("stack_pipe", 0.095, 0.42, (0, 0, 0.0), "iron_worn", segs=20, radius_top=0.1, parent=g,
-                   bevel=False)
-        k.cylinder("stack_mouth", 0.1, 0.16, (0, 0, 0.42), "iron_worn", segs=20, radius_top=0.135, parent=g,
-                   bevel=0.006)
-        k.cylinder("stack_soot", 0.12, 0.02, (0, 0, 0.565), "paint_soot", segs=20, parent=g, bevel=False)
-        k.torus("stack_ring", 0.1, 0.012, (0, 0, 0.42), "iron_black", parent=g, segs=20, tube_segs=4)
+        k.cylinder("stack_pipe", 0.1, 0.3, (0, 0, 0.0), WORN, segs=20, radius_top=0.105, parent=g, bevel=False)
+        k.cylinder("stack_mouth", 0.105, 0.2, (0, 0, 0.3), WORN, segs=20, radius_top=0.15, parent=g, bevel=0.006)
+        k.cylinder("stack_soot", 0.135, 0.02, (0, 0, 0.49), "paint_soot", segs=20, parent=g, bevel=False)
+        k.torus("stack_ring", 0.108, 0.014, (0, 0, 0.3), "iron_black", parent=g, segs=20, tube_segs=4)
     # left side: copper pipes with valves and gauges, coal bin and tool box under the boiler
     x = -R - 0.02
     k.hose("steam_pipe", [(x + 0.08, 0.55, zc + 0.45), (x - 0.02, 0.35, zc + 0.2), (x - 0.05, 0.1, zc + 0.05),
