@@ -141,9 +141,9 @@ SPEC = {
     "glove":         ("plain", dict(color=(0.16, 0.11, 0.07), rough=0.66, dust=0.6)),
     # light weathered steel sheet of the steel tortoise and the dreadnought (user's Gemini refs)
     # weathered riveted armour plate of the dreadnought and the smoke cart (Gemini refs)
-    "hull_steel":       ("hullplate", dict(color=(0.42, 0.45, 0.47), rough=0.55, wear=2.0, dust=0.9, rust=1.0)),
+    "hull_steel":       ("hullplate", dict(color=(0.35, 0.37, 0.39), rough=0.55, wear=2.0, dust=0.9, rust=1.0)),
     "hull_steel_dark":  ("hullplate", dict(color=(0.30, 0.32, 0.33), rough=0.6, wear=2.4, dust=1.1, rust=1.2)),
-    "hull_steel_small": ("hullplate", dict(color=(0.40, 0.42, 0.44), rough=0.55, wear=2.2, dust=1.0, rust=1.1,
+    "hull_steel_small": ("hullplate", dict(color=(0.34, 0.36, 0.38), rough=0.55, wear=2.2, dust=1.0, rust=1.1,
                                            plate=(0.55, 0.45))),
     "hull_steel_small_dark": ("hullplate", dict(color=(0.31, 0.33, 0.34), rough=0.6, wear=2.6, dust=1.2, rust=1.3,
                                                 plate=(0.55, 0.45))),
