@@ -273,6 +273,19 @@ def _superstructure(k, root):
         k.box("chart_mullion", (0.03, 0.03, 0.22), (0.865 * math.cos(a), 1.4 + 0.865 * math.sin(a), z1 + 0.66),
               "brass", parent=root, bevel=False)
     k.cylinder("chart_roof", 0.92, 0.06, (0, 1.4, z1 + 0.95), WORN, segs=32, parent=root, bevel=0.01)
+    # upper bridge (second level, ref): a round house with a ring of windows on the bridge roof
+    zu = z1 + 1.32
+    k.cylinder("upper_bridge", 0.72, 0.75, (0, 0.6, zu), G, segs=32, parent=root, bevel=0.02)
+    k.cylinder("upper_windows", 0.73, 0.2, (0, 0.6, zu + 0.42), "glass", segs=32, parent=root, bevel=False)
+    for i in range(14):
+        a_ = 2 * math.pi * i / 14
+        k.box("upper_mullion", (0.03, 0.03, 0.22), (0.735 * math.cos(a_), 0.6 + 0.735 * math.sin(a_), zu + 0.53),
+              "brass", parent=root, bevel=False)
+    k.cylinder("upper_roof", 0.8, 0.06, (0, 0.6, zu + 0.75), WORN, segs=32, parent=root, bevel=0.01)
+    k.hose("upper_rail", [Vector((0.8 * math.cos(a_), 0.6 + 0.8 * math.sin(a_), zu + 1.2))
+                          for a_ in [i * 2 * math.pi / 16 for i in range(17)]], 0.012, "steel_worn", parent=root)
+    for sx in (-1, 1):
+        _lamp(k, root, (sx * 0.45, 1.0, zu + 0.95), (0, 1, 0.05), 0.15)
     k.hose("bridge_rail", [Vector((1.25 * math.cos(a), 0.45 + 0.85 * math.sin(a), z1 + 1.65))
                            for a in [i * 2 * math.pi / 16 for i in range(17)]], 0.015, "steel_worn", parent=root)
     # vents (cowls) and lifeboats on davits between the funnels and the aft turret

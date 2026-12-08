@@ -143,7 +143,7 @@ def _cab(k, root):
     # glacis: two hooded vision slits; side doors with slits
     gl = Vector((0, 0.44, 0.33)).normalized()
     for x in (-0.26, 0.26):
-        c = Vector((x, 2.08, 1.74))
+        c = Vector((x, 2.08, 1.755))
         k.box("slit_plate", (0.34, 0.2, 0.025), c + gl * 0.01, WORN, rot=(-math.atan2(0.33, 0.44), 0, 0),
               parent=root, bevel=0.004)
         k.box("slit", (0.24, 0.035, 0.03), c + gl * 0.025, "iron_black", rot=(-math.atan2(0.33, 0.44), 0, 0),
@@ -160,6 +160,19 @@ def _cab(k, root):
             k.box("hinge", (0.03, 0.05, 0.08), (sx * 0.725, 0.86, z), "iron_black", parent=root, bevel=0.004)
         k.box("door_handle", (0.03, 0.1, 0.02), (sx * 0.73, 1.38, 1.05), "iron_black", parent=root, bevel=False)
         fx.emblem(k, root, (sx * 0.72, 1.15, 1.28), (sx, 0, 0.0), r=0.16)
+    # raised armour plates bolted over the cab sides and the visor (ref): each with a bolt row
+    for sx in (-1, 1):
+        for y0, y1 in ((0.72, 0.82), (1.48, 1.92)):
+            yc, ly = (y0 + y1) / 2, y1 - y0
+            k.box("cab_plate", (0.014, ly, 0.7), (sx * 0.712, yc, 1.03), WORN, parent=root, bevel=0.004)
+            for z in (0.72, 1.34):
+                fx.rivets(k, root, (sx * 0.722, y0 + 0.03, z), (sx * 0.722, y1 - 0.03, z), max(2, int(ly / 0.08)),
+                          (sx, 0, 0), r=0.013)
+        k.box("cab_upper_plate", (0.014, 1.1, 0.4), (sx * 0.635, 1.3, 1.69), WORN, rot=(0, sx * 0.29, 0),
+              parent=root, bevel=0.004)
+    for x in (-0.3, 0.3):
+        k.box("visor_plate", (0.5, 0.3, 0.014), (x, 2.08, 1.755), WORN, rot=(-math.atan2(0.33, 0.44), 0, 0),
+              parent=root, bevel=0.004)
     # radiator front: two-leaf armoured door with hinges and a latch, bumper, lamps
     for x in (-0.22, 0.22):
         k.box("rad_door", (0.44, 0.025, 0.6), (x, 2.26, 1.0), WORN, parent=root, bevel=0.004)
