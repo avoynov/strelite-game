@@ -30,20 +30,23 @@ LENGTH_M = 6.4
 RADIUS_M = 3.1
 G, WORN = "paint_repair", "paint_repair_worn"
 CRANE = "paint_red"
-R_REAR, R_FRONT = 0.8, 0.5
-REAR_Y = (-0.75, -2.45)
-Y_FRONT = 2.35
-X_REAR, X_FRONT = 1.08, 0.72
-FRAME_Z = 0.86
-WS_Y0, WS_Y1 = -3.25, 0.0          # workshop box, rear .. front
-WS_W = 0.86                        # half width
-WS_ZB, WS_ZT = FRAME_Z + 0.1, 2.75  # floor, eaves
-WS_ZR = 3.2                        # ridge
-ZC = FRAME_Z + 0.58                # boiler axis
+# measured off the user's Gemini sheet (side view, 47 px/m, 2026-12-08)
+R_REAR = 0.85
+R_FRONT = R_REAR * 8 / 12           # 12 rear spokes, 8 front: both repeat every 0.445 m
+REAR_Y = (-0.42, -2.12)
+Y_FRONT = 2.67
+X_REAR, X_FRONT = 1.2, 0.75
+FRAME_Z = 1.05
+WS_Y0, WS_Y1 = -3.2, 0.12          # workshop box, rear .. front
+WS_W = 0.95                        # half width
+WS_ZB, WS_ZT = 1.55, 3.35          # floor, eaves
+WS_ZR = 3.55                       # ridge
+BOILER_OFS = (0.0, 0.35, 0.33)     # the boiler group sits here (its own axis at ZC0)
+ZC = 1.44 + 0.33                   # boiler axis (world)
 
 MOVE_FRAMES = 4
 MOVE_KIND = "wheels"
-MOVE_CYCLE_M = 2 * math.pi * R_REAR / 8
+MOVE_CYCLE_M = 2 * math.pi * R_REAR / 12
 _MOTION = vehicle.Motion(MOVE_FRAMES, MOVE_CYCLE_M)
 
 
@@ -59,8 +62,8 @@ def build(style, level=1):
     mp.set_reference(root)
     for sx in (-1, 1):
         for y in REAR_Y:
-            _iron_wheel(k, root, (sx * X_REAR, y, R_REAR), R_REAR, 0.28, 8, 16, sx)
-        _iron_wheel(k, root, (sx * X_FRONT, Y_FRONT, R_FRONT), R_FRONT, 0.16, 5, 10, sx)
+            _iron_wheel(k, root, (sx * X_REAR, y, R_REAR), R_REAR, 0.28, 12, 24, sx)
+        _iron_wheel(k, root, (sx * X_FRONT, Y_FRONT, R_FRONT), R_FRONT, 0.16, 8, 16, sx)
     _frame(k, root)
     _boiler(k, root)
     _workshop(k, root)
@@ -97,7 +100,7 @@ def _iron_wheel(k, parent, loc, r, width, spokes, strakes, sx):
 def _frame(k, root):
     """Riveted iron frame, axles, front perch, toolbox, drive chain."""
     for sx in (-1, 1):
-        k.box("frame_rail", (0.1, 5.9, 0.26), (sx * 0.5, -0.4, FRAME_Z - 0.05), "iron_black", parent=root, bevel=0.01)
+        k.box("frame_rail", (0.1, 6.2, 0.26), (sx * 0.5, -0.2, FRAME_Z - 0.05), "iron_black", parent=root, bevel=0.01)
         fx.rivets(k, root, (sx * 0.555, -3.2, FRAME_Z), (sx * 0.555, 2.4, FRAME_Z), 20, (sx, 0, 0), r=0.014)
         for y in REAR_Y:
             k.box("spring", (0.12, 0.8, 0.08), (sx * 0.68, y, FRAME_Z - 0.12), "iron_black", parent=root, bevel=0.01)
@@ -115,7 +118,8 @@ def _frame(k, root):
 
 def _boiler(k, root):
     """Boiler barrel, smokebox, chimney, brass dome, cylinder and flywheel."""
-    zc = ZC
+    zc = 1.44
+    root = k.empty("boiler_grp", BOILER_OFS, parent=root)
     k.tube("boiler", (0, 0.0, zc), (0, 2.3, zc), 0.5, G, parent=root, segs=32)
     for y in (0.55, 1.5):
         k.torus("boiler_band", 0.512, 0.03, (0, y, zc), "brass", rot=(math.pi / 2, 0, 0), parent=root, segs=40,
@@ -135,23 +139,23 @@ def _boiler(k, root):
         k.cylinder("door_rivet", 0.018, 0.03, (0.4 * math.cos(a), 2.87, zc + 0.4 * math.sin(a)), "iron_black",
                    segs=6, rot=(math.pi / 2, 0, 0), parent=root, bevel=False)
     k.box("door_dog", (0.05, 0.05, 0.36), (0.3, 2.88, zc), "iron_black", parent=root, bevel=False)
-    k.box("saddle", (0.6, 0.4, 0.35), (0, 2.55, zc - 0.55), "iron_black", parent=root, bevel=0.01)
+    k.box("saddle", (0.6, 0.4, 0.7), (0, 2.35, zc - 0.7), "iron_black", parent=root, bevel=0.01)
     # chimney: tall black stack, brass band low, brass rim at the top
     k.tube("chimney", (0, 2.55, zc + 0.45), (0, 2.55, 3.75), 0.13, "iron_black", parent=root, segs=20)
     k.cylinder("chimney_base", 0.2, 0.14, (0, 2.55, zc + 0.56), "brass", segs=20, parent=root, radius_top=0.15)
     k.cylinder("chimney_rim", 0.17, 0.2, (0, 2.55, 3.75), "brass", segs=20, parent=root, radius_top=0.15)
     k.cylinder("chimney_mouth", 0.13, 0.04, (0, 2.55, 3.84), "stone_black", segs=20, parent=root, bevel=False)
     # tall brass steam dome (bell top with a pip), safety valve
-    k.lathe("dome", [(0.0, 0.25), (0.06, 0.25), (0.08, 0.2), (0.42, 0.2), (0.56, 0.16), (0.64, 0.08), (0.68, 0.0)],
+    k.lathe("dome", [(0.0, 0.26), (0.06, 0.26), (0.08, 0.21), (0.55, 0.21), (0.7, 0.17), (0.8, 0.08), (0.84, 0.0)],
             "brass", segs=28, loc=(0, 1.95, zc + 0.42), rot=(math.pi / 2, 0, 0), parent=root)
-    k.cylinder("dome_pip", 0.035, 0.12, (0, 1.95, zc + 1.13), "brass", segs=10, parent=root)
+    k.cylinder("dome_pip", 0.035, 0.12, (0, 1.95, zc + 1.26), "brass", segs=10, parent=root)
     k.cylinder("safety_valve", 0.045, 0.22, (0.12, 1.65, zc + 0.6), "brass", segs=12, parent=root)
     # single cylinder on top behind the dome, crosshead, crank to the flywheel on the left
     k.tube("cylinder_block", (0, 0.65, zc + 0.6), (0, 1.35, zc + 0.6), 0.16, "iron_worn", parent=root, segs=18)
     k.tube("piston_rod", (0, 0.65, zc + 0.6), (0, 0.2, zc + 0.6), 0.03, "steel_polished", parent=root, segs=8)
     k.box("guide_bar", (0.2, 0.5, 0.04), (0, 0.4, zc + 0.52), "steel_worn", parent=root, bevel=False)
     k.box("governor", (0.08, 0.08, 0.3), (0.25, 0.9, zc + 0.6), "brass", parent=root, bevel=0.01)
-    fw = (-0.72, 0.35, zc + 0.5)
+    fw = (-0.72, 0.4, 2.47 - 0.33)
     k.tube("crank_shaft", (0.1, fw[1], fw[2]), fw, 0.04, "steel_worn", parent=root, segs=10)
     vehicle.ring_lathe(k, "flywheel_rim", [(-0.05, 0.6), (-0.05, 0.68), (0.05, 0.68), (0.05, 0.6)], "iron_worn",
                        segs=48, loc=fw, rot=vehicle.AXLE_X, parent=root)
@@ -222,20 +226,18 @@ def _workshop(k, root):
     for i in range(4):
         k.box("bench_tool", (0.2, 0.04, 0.03), (-(w + 0.25), ym - 0.6 + i * 0.25, zt - 0.955), "steel_worn",
               parent=root, rot=(0, 0, 0.4 * (i - 1.5)), bevel=False)
-    # rear: welding gas bottles between the tandem wheels on both sides, hose coil
-    for sx in (-1, 1):
-        for i, mat in enumerate(("steel_worn", "paint_red" if sx < 0 else "steel_worn")):
-            y = (REAR_Y[0] + REAR_Y[1]) / 2 - 0.16 + 0.32 * i
-            k.cylinder("gas_bottle", 0.11, 0.85, (sx * (w + 0.12), y, zb - 0.05), mat, segs=18, parent=root,
-                       bevel=0.04)
-            k.cylinder("bottle_valve", 0.035, 0.1, (sx * (w + 0.12), y, zb + 0.42), "brass", segs=10, parent=root,
-                       bevel=False)
-        k.box("bottle_strap", (0.26, 0.6, 0.03), (sx * (w + 0.12), (REAR_Y[0] + REAR_Y[1]) / 2, zb + 0.15),
-              "iron_black", parent=root, bevel=False)
-    k.torus("hose_coil", 0.2, 0.03, (-(w + 0.08), (REAR_Y[0] + REAR_Y[1]) / 2 - 0.05, zb - 0.1), "rubber",
-            rot=(0, math.pi / 2, 0), parent=root, segs=24, tube_segs=6)
-    k.box("rear_bench", (1.5, 0.3, 0.06), (0, y0 - 0.17, zb + 0.6), WORN, parent=root, bevel=0.006)
-    k.box("torch_box", (0.3, 0.22, 0.2), (0.5, y0 - 0.17, zb + 0.73), "iron_worn", parent=root, bevel=0.01)
+    # rear wall: a rack of six welding gas bottles, hose coil hung beside them (reference rear view)
+    for i in range(6):
+        x = -0.62 + i * 0.25
+        mat = "paint_red" if i in (1, 4) else ("brass" if i == 2 else "steel_worn")
+        k.cylinder("gas_bottle", 0.1, 0.9, (x, y0 - 0.16, zb - 0.55), mat, segs=18, parent=root, bevel=0.04)
+        k.cylinder("bottle_valve", 0.032, 0.1, (x, y0 - 0.16, zb + 0.35), "brass", segs=10, parent=root, bevel=False)
+    for z in (zb - 0.35, zb + 0.1):
+        k.box("bottle_rack", (1.6, 0.04, 0.04), (0, y0 - 0.28, z), "iron_black", parent=root, bevel=False)
+    k.box("rack_floor", (1.6, 0.28, 0.04), (0, y0 - 0.15, zb - 0.57), "iron_black", parent=root, bevel=False)
+    k.torus("hose_coil", 0.22, 0.03, (-0.85, y0 - 0.12, zb - 0.1), "rubber", rot=(math.pi / 2, 0, 0), parent=root,
+            segs=24, tube_segs=6)
+    k.box("torch_box", (0.3, 0.22, 0.2), (0.55, y0 - 0.14, zb + 0.75), "iron_worn", parent=root, bevel=0.01)
     # roof front: anvil on a block
     ax, ay = -0.35, y1 - 0.35
     az = zt + (zr - zt) * (1 - abs(ax) / w)
@@ -260,9 +262,9 @@ def _crane(k, root):
     """Red gantry crane on the roof: two A-frames straddling the ridge, a top beam running
     out past the rear wall, a diagonal down to the hook, chain and red hook."""
     w, zt, zr = WS_W, WS_ZT, WS_ZR
-    ztop = zr + 0.75
+    ztop = zr + 0.5
     ys = (-0.6, -1.9)
-    yt = -4.35
+    yt = -4.0
     for y in ys:
         for sx in (-1, 1):
             foot = (sx * (w - 0.1), y, zt + (zr - zt) * 0.12)
