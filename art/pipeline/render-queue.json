@@ -4,16 +4,7 @@
  "towers": {},
  "projectiles": [],
  "enemies": [
-  "wagon",
-  "rider",
-  "glider",
-  "armorcar",
-  "sapper",
-  "shield",
-  "boat",
-  "dreadnought",
-  "banner",
-  "smokecart"
+  "dreadnought"
  ],
  "portraits": {},
  "traps": [],
