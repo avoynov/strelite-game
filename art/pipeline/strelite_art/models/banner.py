@@ -35,7 +35,7 @@ from . import faction as fx
 from . import infantry as inf
 from . import sapper
 
-SPRITE_FRAME_M = 5.6
+SPRITE_FRAME_M = 7.5
 LENGTH_M = 1.6
 RADIUS_M = 0.9
 MOVE_FRAMES = inf.MOVE_FRAMES
