@@ -28,9 +28,10 @@ from . import faction as fx
 from . import vehicle
 from .fortress import _band, _lamp
 
-SPRITE_FRAME_M = 30.0
-LENGTH_M = 17.6
-RADIUS_M = 8.0
+SCALE = 22.0 / 17.6       # user 2026-12-08: the boss is 22 m long, clearly the biggest unit
+SPRITE_FRAME_M = 30.0 * SCALE
+LENGTH_M = 22.0
+RADIUS_M = 8.0 * SCALE
 G, WORN, TRACK = "hull_steel", "hull_steel_dark", "track_steel"
 # measured off the user's Gemini picture (dreadnought_ship.jpg, 2026-12-07): a long narrow
 # ship hull (about 3.8 : 1), tall sides with two red stripes, riding high on four tall
@@ -55,8 +56,8 @@ PLANS = (_plan(0.0), _plan(-5.8))
 PLAN = PLANS[0]
 MOVE_FRAMES = 3
 MOVE_KIND = "tracks"
-MOVE_CYCLE_M = PLAN.step
-_MOTION = vehicle.Motion(MOVE_FRAMES, MOVE_CYCLE_M)
+MOVE_CYCLE_M = PLAN.step * SCALE      # world metres per cycle (the model is built at 17.6 m, then scaled)
+_MOTION = vehicle.Motion(MOVE_FRAMES, PLAN.step)
 
 
 def set_move_frame(f, scene=None):
@@ -65,7 +66,7 @@ def set_move_frame(f, scene=None):
 
 def build(style, level=1):
     global _MOTION
-    _MOTION = vehicle.Motion(MOVE_FRAMES, MOVE_CYCLE_M)
+    _MOTION = vehicle.Motion(MOVE_FRAMES, PLAN.step)
     k = Kit(style)
     root = k.empty("dreadnought")
     mp.set_reference(root)
@@ -82,6 +83,7 @@ def build(style, level=1):
     _mast(k, root)
     _funnels(k, root)
     _casemates(k, root)
+    root.scale = (SCALE, SCALE, SCALE)
     return root, root
 
 

@@ -453,7 +453,7 @@ export const ENEMIES = {
     armor: 26,
     speed: 0.3,
     leakDamage: 20,
-    radius: 2.0,
+    radius: 2.5,      // 22 m long (art, user 2026-12-08): the biggest unit on the field
     baseReward: 150,
     unlockLevel: 159,
     boss: true,
