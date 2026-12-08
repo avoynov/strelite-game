@@ -131,7 +131,7 @@ def _head_box(p):
     return c, (xs.max() - xs.min()) / 2, (ys.max() - ys.min()) / 2
 
 
-def _helmet(k, p):
+def _helmet(k, p, crest=True):
     """Crested steel helmet of the Concord: deep bowl, brim, brass comb, oxblood band,
     brass goggles pushed up on the front, leather chin strap. Fitted to this head."""
     c, hw, hl = _head_box(p)
@@ -146,9 +146,10 @@ def _helmet(k, p):
     k.cylinder("helmet_brim", 0.158, 0.012, (0, 0, -0.004), "paint_enemy_worn", segs=36, radius_top=0.122,
                parent=g, bevel=0.003)
     k.torus("helm_band", 0.124, 0.011, (0, 0, 0.022), "paint_faction_red", parent=g, segs=32, tube_segs=6)
-    crest = [(-0.11, 0.06), (-0.06, 0.125), (0.0, 0.152), (0.06, 0.13), (0.11, 0.07), (0.1, 0.05), (0.0, 0.135),
+    crest_pts = [(-0.11, 0.06), (-0.06, 0.125), (0.0, 0.152), (0.06, 0.13), (0.11, 0.07), (0.1, 0.05), (0.0, 0.135),
              (-0.1, 0.045)]
-    k.plate("helm_crest", crest, 0.012, 0.0, "brass", parent=g, bevel=0.002)
+    if crest:
+        k.plate("helm_crest", crest_pts, 0.012, 0.0, "brass", parent=g, bevel=0.002)
     for sxx in (-1, 1):                               # goggles on the front of the bowl
         k.cylinder("goggle", 0.022, 0.018, (sxx * 0.032, 0.112, 0.055), "brass", segs=16,
                    rot=(-math.pi / 2 + 0.35, 0, 0), parent=g, bevel=0.002)
@@ -159,6 +160,7 @@ def _helmet(k, p):
     k.torus("goggle_strap", 0.126, 0.006, (0, 0, 0.05), "leather", rot=(0.06, 0, 0), parent=g, segs=32,
             tube_segs=5)
     p.attach(g, "DEF-spine.006")
+    return g
 
 
 def _rifle(k, rf):
