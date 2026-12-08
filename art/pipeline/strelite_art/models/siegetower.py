@@ -27,11 +27,11 @@ G, WORN, TRACK = "paint_siege", "paint_siege_worn", "track_steel"
 RED = fx.RED
 WOOD = "timber_tarred"
 
-TRACK_X, TRACK_W, THICK, GROUSER = 1.32, 0.56, 0.06, 0.026
+TRACK_X, TRACK_W, THICK, GROUSER = 1.45, 0.8, 0.07, 0.035   # big wide tracks (user 2026-12-08)
 ROAD_Y = (1.85, 1.1, 0.35, -0.4, -1.15, -1.9)
-IDLER_YZ, SPROCKET_YZ = (2.75, 0.64), (-2.75, 0.64)
-N_ROAD, N_IDLER, N_SPROCKET = 10, 16, 16
-PITCH = 0.16
+IDLER_YZ, SPROCKET_YZ = (2.8, 0.5), (-2.8, 0.5)
+N_ROAD, N_IDLER, N_SPROCKET = 12, 16, 16
+PITCH = 0.18
 DECK_Z = 1.05
 
 TY = 0.55                  # tower centre on the hull
@@ -88,7 +88,7 @@ def _hull(k, root):
     k.box("hull", (2.1, 5.6, 0.6), (0, 0.0, 0.75), WORN, parent=root, bevel=0.02)
     k.box("deck", (3.2, 5.9, 0.07), (0, 0.0, DECK_Z), G, parent=root, bevel=0.01)
     for sx in (-1, 1):
-        k.box("fender", (0.66, 5.9, 0.03), (sx * TRACK_X, 0.0, DECK_Z - 0.02), WORN, parent=root, bevel=False)
+        k.box("fender", (TRACK_W + 0.1, 5.9, 0.03), (sx * TRACK_X, 0.0, DECK_Z - 0.02), WORN, parent=root, bevel=False)
         fx.rivets(k, root, (sx * 1.6, -2.85, DECK_Z), (sx * 1.6, 2.85, DECK_Z), 24, (sx, 0, 0), r=0.015)
         for y in (-2.4, 2.4):
             k.box("deck_box", (0.4, 0.5, 0.3), (sx * 1.2, y, DECK_Z + 0.18), G, parent=root, bevel=0.015)

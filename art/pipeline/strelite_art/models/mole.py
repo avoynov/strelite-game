@@ -25,14 +25,14 @@ LENGTH_M = 5.9
 RADIUS_M = 2.4             # proposed game radius 0.6 tiles
 G, WORN, TRACK = "steel_worn", "paint_siege_worn", "track_steel"   # bare riveted steel, as in the refs
 RED = fx.RED
-R_BODY, Z_BODY = 0.84, 1.08
+R_BODY, Z_BODY = 0.84, 1.15
 Y_FRONT, Y_REAR = 1.3, -2.1
 
-TRACK_X, TRACK_W, THICK, GROUSER = 0.74, 0.46, 0.05, 0.022
+TRACK_X, TRACK_W, THICK, GROUSER = 0.86, 0.64, 0.065, 0.032   # big wide tracks (user 2026-12-08)
 ROAD_Y = (0.72, 0.12, -0.48, -1.08)
-IDLER_YZ, SPROCKET_YZ = (1.3, 0.5), (-1.62, 0.5)
+IDLER_YZ, SPROCKET_YZ = (1.3, 0.52), (-1.62, 0.52)
 N_ROAD, N_IDLER, N_SPROCKET = 11, 14, 14
-PITCH = 0.14
+PITCH = 0.165
 
 # where the game puts its smoke_plume effect (stack mouths, model metres, unit facing +Y)
 SMOKE_POINTS = [(0.0, -1.45, Z_BODY + R_BODY - 0.02 + 0.63)]

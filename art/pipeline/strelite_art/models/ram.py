@@ -29,24 +29,26 @@ from . import vehicle
 SPRITE_FRAME_M = 13.0
 LENGTH_M = 9.1
 RADIUS_M = 3.4            # body half length (proposed game radius 0.85 tiles)
-G, WORN, TRACK = "paint_siege", "paint_siege_worn", "track_steel"
+G, WORN, TRACK = "steel_pale", "steel_pale", "track_steel"
+RUN = "gunmetal"         # running gear: dark oily cast steel (refs)
 WOOD = "timber_tarred"
 RED = fx.RED
-BAND = RED
+BAND = "paint_brick"        # the bright brick-red cross of the refs
 
-TRACK_X, TRACK_W, THICK, GROUSER = 1.22, 0.5, 0.055, 0.024
-ROAD_Y = (2.2, 1.62, 0.78, 0.2, -0.64, -1.22, -2.06, -2.64)
-IDLER_YZ, SPROCKET_YZ = (3.12, 0.6), (-3.12, 0.6)
-N_ROAD, N_IDLER, N_SPROCKET = 11, 16, 16      # 16 teeth, 8 spokes: both repeat per link
-PITCH = 0.15
+TRACK_X, TRACK_W, THICK, GROUSER = 1.32, 0.72, 0.07, 0.034   # big wide tracks (user 2026-12-08)
+ROAD_Y = (2.59, 1.97, 1.07, 0.45, -0.45, -1.07, -1.97, -2.59)
+IDLER_YZ, SPROCKET_YZ = (3.3, 0.78), (-3.3, 0.78)
+N_ROAD, N_IDLER, N_SPROCKET = 9, 16, 16      # 16 teeth, 8 spokes: both repeat per link
+PITCH = 0.196
 
-DECK_Z = 1.04
+DECK_Z = 1.04            # in the body's frame; the body sits DZ higher on the tall tracks
+DZ = 0.32
 RAM_Z = 1.62
 RAM_TIP_Y = 4.95          # front face of the beam collar; the head goes on from here
 FRONT_Y, MID_Y, REAR_Y = 3.12, 1.82, -0.98   # front gable, house front, house rear
 
 # where the game puts its smoke_plume effect (stack mouths, model metres, unit facing +Y)
-SMOKE_POINTS = [(0.32, (MID_Y + REAR_Y) / 2 + 0.35, 3.05 - 0.38 + 0.45)]   # 3.05 = HOUSE_APEX_Z
+SMOKE_POINTS = [(0.32, (MID_Y + REAR_Y) / 2 + 0.35, 3.4 - 0.38 + 0.45 + DZ)]   # 3.4 = HOUSE_APEX_Z
 
 MOVE_FRAMES = 4
 MOVE_KIND = "tracks"
@@ -68,12 +70,13 @@ def build(style, level=1):
     root = k.empty("ram")
     mp.set_reference(root)
     _running_gear(k, root)
-    _chassis(k, root)
-    _front_frame(k, root)
-    _ram(k, root)
-    _bull(k, root)
-    _house(k, root)
-    _boiler(k, root)
+    body = k.empty("ram_body", (0, 0, DZ), parent=root)
+    _chassis(k, body)
+    _front_frame(k, body)
+    _ram(k, body)
+    _bull(k, body)
+    _house(k, body)
+    _boiler(k, body)
     return root, root
 
 
@@ -146,7 +149,7 @@ def _running_gear(k, root):
         path, total = vehicle.belt(PLAN.circles())
         vehicle.belt_links(k, root, _MOTION, x, path, total, PLAN.n, TRACK_W, TRACK, thick=PLAN.thick)
         for y in ROAD_Y:
-            vehicle.road_wheel_pair(k, root, _MOTION, (x, y, PLAN.z_road), PLAN.r_road, sx, f, N_ROAD, WORN)
+            vehicle.road_wheel_pair(k, root, _MOTION, (x, y, PLAN.z_road), PLAN.r_road, sx, f, N_ROAD, RUN)
         _spoked(k, root, (x, IDLER_YZ[0], IDLER_YZ[1]), PLAN.r_idler, sx, N_IDLER)
         _spoked(k, root, (x, SPROCKET_YZ[0], SPROCKET_YZ[1]), PLAN.r_sprocket, sx, N_SPROCKET)
         # return rollers under the top run, one over each bogie
@@ -154,7 +157,7 @@ def _running_gear(k, root):
         for i in range(0, len(ROAD_Y), 2):
             yc = (ROAD_Y[i] + ROAD_Y[i + 1]) / 2
             w = k.empty("return_roller", (x, yc, zt), parent=root)
-            k.cylinder("roller", 0.085, 0.3, (-0.15, 0, 0), WORN, segs=16, rot=(0, math.pi / 2, 0), parent=w,
+            k.cylinder("roller", 0.085, 0.3, (-0.15, 0, 0), RUN, segs=16, rot=(0, math.pi / 2, 0), parent=w,
                        bevel=0.01)
             k.cylinder("roller_cap", 0.04, 0.04, (sx * 0.16, 0, 0), "brass", segs=10, rot=(0, math.pi / 2, 0),
                        parent=w, bevel=False)
@@ -167,16 +170,32 @@ def _running_gear(k, root):
             yc = (y0 + y1) / 2
             zr = PLAN.z_road
             # bogie: a cast beam across both wheel hubs, a pivot boss, a coil spring up to the hull
-            k.box("bogie", (0.1, (y0 - y1) + 0.22, 0.14), (xi, yc, zr), WORN, parent=root, bevel=0.02)
+            k.box("bogie", (0.1, (y0 - y1) + 0.22, 0.14), (xi, yc, zr), RUN, parent=root, bevel=0.02)
             k.cylinder("bogie_pivot", 0.09, 0.14, (xi - sx * 0.05, yc, zr + 0.08), "iron_black", segs=14,
                        rot=(0, math.pi / 2, 0), parent=root, bevel=False)
-            k.box("spring_seat", (0.16, 0.24, 0.05), (xi - sx * 0.02, yc, zr + 0.2), WORN, parent=root, bevel=0.006)
+            k.box("spring_seat", (0.16, 0.24, 0.05), (xi - sx * 0.02, yc, zr + 0.2), RUN, parent=root, bevel=0.006)
             for j in range(5):
                 k.torus("spring_coil", 0.07, 0.018, (xi - sx * 0.02, yc, zr + 0.26 + j * 0.065), "iron_forged",
                         parent=root, segs=14, tube_segs=4)
             k.box("spring_bracket", (0.2, 0.32, 0.18), (xi - sx * 0.04, yc, zr + 0.64), G, parent=root, bevel=0.02)
+            # outer cast bogie bracket (refs): a post with arms to both hubs, bolted bosses
+            xo = sx * (TRACK_X + TRACK_W / 2 + 0.06)
+            k.beam("bogie_post", (xo, yc, zr + 0.12), (xo, yc, zr + 0.7), (0.1, 0.16), "iron_worn", parent=root,
+                   bevel=0.012)
+            k.box("bogie_head", (0.12, 0.28, 0.16), (xo, yc, zr + 0.66), "iron_worn", parent=root, bevel=0.015)
+            for yy in (y0, y1):
+                k.beam("bogie_arm", (xo, yc, zr + 0.16), (xo, yy, zr), (0.08, 0.1), "iron_worn", parent=root,
+                       bevel=0.01)
+                k.cylinder("hub_boss", 0.075, 0.06, (xo - sx * 0.03, yy, zr), "iron_worn", segs=14,
+                           rot=(0, math.pi / 2, 0), parent=root, bevel=0.008)
+            k.cylinder("bogie_pivot_out", 0.07, 0.08, (xo - sx * 0.04, yc, zr + 0.16), "iron_worn", segs=14,
+                       rot=(0, math.pi / 2, 0), parent=root, bevel=0.008)
+            for dz in (0.58, 0.72):
+                for dy in (-0.08, 0.08):
+                    k.cylinder("bolt", 0.022, 0.03, (xo + sx * 0.06, yc + dy, zr + dz), "iron_black", segs=6,
+                               rot=(0, math.pi / 2, 0), parent=root, bevel=False)
             fx.rivets(k, root, (xi + sx * 0.06, yc - 0.12, zr + 0.64), (xi + sx * 0.06, yc + 0.12, zr + 0.64), 3,
-                      (sx, 0, 0), r=0.016)
+                      (sx, 0, 0), r=0.024)
 
 
 def _chassis(k, root):
@@ -185,10 +204,10 @@ def _chassis(k, root):
     for sx in (-1, 1):
         k.box("deck_lip", (0.05, 6.72, 0.12), (sx * 1.53, 0.0, DECK_Z - 0.06), WORN, parent=root, bevel=0.004)
         fx.rivets(k, root, (sx * 1.56, -3.2, DECK_Z - 0.06), (sx * 1.56, 3.2, DECK_Z - 0.06), 26, (sx, 0, 0),
-                  r=0.014)
-        k.box("mudguard_front", (0.52, 0.34, 0.03), (sx * TRACK_X, 3.48, 0.98), WORN, rot=(-0.5, 0, 0),
+                  r=0.022)
+        k.box("mudguard_front", (TRACK_W + 0.04, 0.34, 0.03), (sx * TRACK_X, 3.62, 0.98), WORN, rot=(-0.5, 0, 0),
               parent=root, bevel=False)
-        k.box("mudguard_rear", (0.52, 0.3, 0.03), (sx * TRACK_X, -3.46, 1.0), WORN, rot=(0.5, 0, 0), parent=root,
+        k.box("mudguard_rear", (TRACK_W + 0.04, 0.3, 0.03), (sx * TRACK_X, -3.62, 1.0), WORN, rot=(0.5, 0, 0), parent=root,
               bevel=False)
     k.box("bow_plate", (2.0, 0.08, 0.55), (0, 3.24, 0.75), G, rot=(-0.35, 0, 0), parent=root, bevel=0.01)
     for sx in (-1, 1):
@@ -199,10 +218,10 @@ def _chassis(k, root):
 # ---------------------------------------------------------------------------
 # front: the open timber frame and the gable the ram comes out of
 POST_Y = (MID_Y + 0.08, FRONT_Y - 0.1)
-EAVE_Z, APEX_Z, RAIL_Z = 1.92, 3.0, 1.92
-HOUSE_APEX_Z = 3.05
+EAVE_Z, APEX_Z, RAIL_Z = 2.27, 3.35, 2.27      # tall walls, steep roof (front view of the refs)
+HOUSE_APEX_Z = 3.4
 TIE_Y = (MID_Y + 0.42, MID_Y + 0.92)
-ROOF_EAVE_Z = 1.9
+ROOF_EAVE_Z = 2.25
 
 
 def _front_frame(k, root):
@@ -222,8 +241,7 @@ def _front_frame(k, root):
             za, zb = z0 + 0.2, EAVE_Z - 0.12
             _timber(k, root, (x, ya + 0.1, za), (x, yb - 0.1, zb), 0.12)
             _timber(k, root, (x, ya + 0.1, zb), (x, yb - 0.1, za), 0.12)
-            k.box("brace_bolt", (0.26, 0.09, 0.09), (x, (ya + yb) / 2, (za + zb) / 2), "iron_black", parent=root,
-                  bevel=False)
+            _corner_plate(k, root, (x + sx * 0.075, (ya + yb) / 2, (za + zb) / 2), sx, size=(0.03, 0.24, 0.24))
     # open gable skeleton: a rafter pair over the house end, the ridge beam, steel shoes
     for sx in (-1, 1):
         a, b = (sx * 1.5, MID_Y + 0.12, EAVE_Z), (0, MID_Y + 0.12, APEX_Z)
@@ -231,7 +249,7 @@ def _front_frame(k, root):
     _timber(k, root, (0, MID_Y, APEX_Z - 0.04), (0, FRONT_Y + 0.08, APEX_Z - 0.04), 0.22)
     k.box("ridge_shoe", (0.26, FRONT_Y - MID_Y + 0.1, 0.04), (0, (FRONT_Y + MID_Y) / 2, APEX_Z + 0.08), WORN,
           parent=root, bevel=0.004)
-    fx.rivets(k, root, (0.0, MID_Y + 0.1, APEX_Z + 0.105), (0.0, FRONT_Y, APEX_Z + 0.105), 8, (0, 0, 1), r=0.016)
+    fx.rivets(k, root, (0.0, MID_Y + 0.1, APEX_Z + 0.105), (0.0, FRONT_Y, APEX_Z + 0.105), 8, (0, 0, 1), r=0.024)
     _gable(k, root, FRONT_Y, front=True)
 
 
@@ -245,7 +263,7 @@ def _gable(k, root, y, front, eave=EAVE_Z, apex=APEX_Z):
         k.beam("rafter_shoe", (a[0], a[1], a[2] + 0.12), (b[0], b[1], b[2] + 0.12), (0.24, 0.04), WORN,
                parent=root, bevel=0.004)
         fx.rivets(k, root, (sx * 1.3, y + side * 0.11, eave + 0.16), (sx * 0.15, y + side * 0.11, apex - 0.0),
-                  6, (0, side, 0), r=0.016)
+                  6, (0, side, 0), r=0.024)
     tri = [(-1.32, eave + 0.02), (1.32, eave + 0.02), (0, apex - 0.1)]
     k.prism("gable_plate", tri, 0.04, G, y=y - side * 0.04, parent=root, bevel=0.005)
     k.box("gable_stripe", (0.22, 0.01, apex - eave - 0.14), (0, y + side * -0.015, (eave + apex) / 2 - 0.04),
@@ -270,7 +288,7 @@ def _gable(k, root, y, front, eave=EAVE_Z, apex=APEX_Z):
     for sx in (-1, 1):
         k.box("port_collar", (0.08, 0.14, 0.68), (sx * 0.33, fy + 0.05, RAM_Z), "iron_forged", parent=root,
               bevel=0.01)
-    fx.rivets(k, root, (-1.2, fy + 0.025, EAVE_Z - 0.05), (1.2, fy + 0.025, EAVE_Z - 0.05), 14, (0, 1, 0), r=0.016)
+    fx.rivets(k, root, (-1.2, fy + 0.025, EAVE_Z - 0.05), (1.2, fy + 0.025, EAVE_Z - 0.05), 14, (0, 1, 0), r=0.024)
     # open bottom under the plate: posts and knee braces down to the deck
     for sx in (-1, 1):
         _timber(k, root, (sx * 0.5, y - 0.05, DECK_Z + 0.03), (sx * 0.5, y - 0.05, DECK_Z + 0.34), 0.16)
@@ -322,36 +340,78 @@ def _ram(k, root):
         k.box("chain_clamp", (0.4, 0.12, 0.06), (0, y, RAM_Z + 0.19), "iron_black", parent=root, bevel=False)
 
 
+def _blob(k, name, elems, mat, parent, res=0.022):
+    """Organic cast shape: metaball ellipsoids (centre, half sizes, (rx, ry, rz) radians)
+    turned into a smooth mesh."""
+    import bpy
+    from mathutils import Euler
+    mb = bpy.data.metaballs.new(name + "_mb")
+    mb.resolution = res
+    mb.render_resolution = res
+    tmp = bpy.data.objects.new(name + "_mb", mb)
+    k.collection.objects.link(tmp)
+    for c, size, rot in elems:
+        e = mb.elements.new(type="ELLIPSOID")
+        e.co = c
+        e.radius = 1.0
+        # an ellipsoid element's surface lies at about 0.56 of its size (threshold 0.6,
+        # stiffness 2): scale so `size` is the half size actually seen
+        e.size_x, e.size_y, e.size_z = (v / 0.56 for v in size)
+        e.rotation = Euler(rot).to_quaternion()
+        e.stiffness = 2.0
+    dg = bpy.context.evaluated_depsgraph_get()
+    dg.update()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg))
+    bpy.data.objects.remove(tmp)
+    obj = bpy.data.objects.new(name, me)
+    obj = k._finish(obj, mat, bevel=False, parent=parent, outline=False) or obj
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    return obj
+
+
 def _bull(k, root):
-    """Forged steel bull's head on the end of the beam."""
-    bull = k.empty("bull", (0, RAM_TIP_Y + 0.05, RAM_Z), parent=root)
-    bull.scale = (1.5, 1.7, 1.55)
-    y0, z = 0.0, 0.0
-    head = k.lathe("bull_skull", [(0.0, 0.22), (0.1, 0.27), (0.26, 0.29), (0.4, 0.25), (0.48, 0.17), (0.5, 0.0)],
-                   "steel_worn", segs=28, loc=(0, y0, z + 0.04), parent=bull)
-    head.scale = (1.0, 1.0, 1.15)
-    muzzle = k.lathe("bull_muzzle", [(0.0, 0.17), (0.12, 0.19), (0.24, 0.17), (0.3, 0.1), (0.32, 0.0)],
-                     "steel_worn", segs=24, loc=(0, y0 + 0.32, z - 0.12), rot=(0.35, 0, 0), parent=bull)
-    muzzle.scale = (1.15, 1.0, 0.95)
-    k.box("bull_brow", (0.5, 0.12, 0.12), (0, y0 + 0.36, z + 0.2), "steel_worn", rot=(0.4, 0, 0), parent=bull,
-          bevel=0.04)
+    """Cast steel bull's head on the end of the beam (refs: long face, broad muzzle with
+    nostrils, heavy brow, ears out to the sides, horns sweeping out then forward and up),
+    on a bolted square flange."""
+    fy = RAM_TIP_Y + 0.08
+    k.box("head_flange", (0.62, 0.08, 0.62), (0, fy, RAM_Z), "iron_forged", parent=root, bevel=0.015)
+    for t in (-0.2, 0.0, 0.2):
+        for sd in (-1, 1):
+            for x, z in ((t, sd * 0.26), (sd * 0.26, t)):
+                k.cylinder("bolt", 0.026, 0.03, (x, fy + 0.04, RAM_Z + z), "iron_black", segs=6,
+                           rot=(-math.pi / 2, 0, 0), parent=root, bevel=False)
+    bull = k.empty("bull", (0, fy + 0.04, RAM_Z - 0.1), parent=root)
+    bull.rotation_euler = (math.radians(-14), 0, 0)          # nose down a little
+    bull.scale = (1.35, 1.0, 1.3)                            # a broad, heavy head (front view of the refs)
+    E = []
+    E.append(((0, 0.12, 0.02), (0.27, 0.22, 0.27), (0, 0, 0)))          # neck stub on the flange
+    E.append(((0, 0.3, 0.1), (0.27, 0.24, 0.25), (0, 0, 0)))            # cranium
+    E.append(((0, 0.5, 0.02), (0.22, 0.3, 0.2), (-0.35, 0, 0)))         # long face
+    E.append(((0, 0.78, -0.12), (0.19, 0.16, 0.15), (0, 0, 0)))         # muzzle
+    E.append(((0, 0.47, -0.12), (0.2, 0.22, 0.13), (0, 0, 0)))          # jaw and cheeks
+    E.append(((0, 0.33, 0.3), (0.25, 0.1, 0.07), (0, 0, 0)))            # poll between the horns
     for sx in (-1, 1):
-        k.cylinder("bull_nostril", 0.045, 0.03, (sx * 0.08, y0 + 0.6, z - 0.2), "iron_black", segs=10,
-                   rot=(-math.pi / 2 + 0.35, 0, 0), parent=bull, bevel=False)
-        k.cylinder("bull_eye", 0.04, 0.03, (sx * 0.25, y0 + 0.3, z + 0.1), "black_gloss", segs=10,
-                   rot=(0, sx * math.pi / 2, 0), parent=bull, bevel=False)
-        k.box("bull_eye_ridge", (0.06, 0.14, 0.05), (sx * 0.25, y0 + 0.3, z + 0.16), "steel_worn", parent=bull,
-              bevel=0.015)
-        ear = k.box("bull_ear", (0.2, 0.06, 0.1), (sx * 0.34, y0 + 0.14, z + 0.2), "steel_worn",
-                    rot=(0.2, sx * 0.4, sx * -0.3), parent=bull, bevel=0.025)
-        ear.name = "bull_ear"
-        pts = [(sx * 0.18, y0 + 0.16, z + 0.24), (sx * 0.36, y0 + 0.14, z + 0.27), (sx * 0.47, y0 + 0.22, z + 0.31),
-               (sx * 0.5, y0 + 0.34, z + 0.36), (sx * 0.45, y0 + 0.44, z + 0.4)]
-        radii = (0.08, 0.065, 0.045, 0.028, 0.01)
+        E.append(((sx * 0.17, 0.48, 0.15), (0.07, 0.09, 0.06), (0, 0, 0)))   # brow over the eye
+        E.append(((sx * 0.1, 0.86, -0.1), (0.07, 0.06, 0.07), (0, 0, 0)))    # nostril wing
+    _blob(k, "bull_head", E, "steel_cast", bull)
+    for sx in (-1, 1):
+        k.cylinder("bull_nostril", 0.035, 0.03, (sx * 0.1, 0.915, -0.1), "iron_black", segs=10,
+                   rot=(-math.pi / 2, 0, 0), parent=bull, bevel=False)
+        eye = k.lathe("bull_eye", [(0.0, 0.035), (0.02, 0.03), (0.035, 0.0)], "black_gloss", segs=12,
+                      loc=(sx * 0.2, 0.47, 0.09), rot=(0, 0, -sx * math.pi / 2), parent=bull)
+        ear = _blob(k, "bull_ear", [((0, 0, 0), (0.13, 0.05, 0.07), (0, 0, 0)),
+                                    ((sx * 0.06, 0.0, -0.01), (0.07, 0.035, 0.05), (0, 0, 0))], "steel_cast", bull)
+        ear.location = (sx * 0.32, 0.3, 0.12)
+        ear.rotation_euler = (0.3, sx * 0.35, sx * -0.4)
+        # horn: out from the poll, then forward and up to a point; a band at the root
+        pts = [(sx * 0.2, 0.3, 0.3), (sx * 0.36, 0.3, 0.32), (sx * 0.49, 0.35, 0.36), (sx * 0.56, 0.45, 0.44),
+               (sx * 0.55, 0.55, 0.55), (sx * 0.49, 0.62, 0.64)]
+        radii = (0.075, 0.064, 0.052, 0.038, 0.022, 0.005)
         for (p0, p1), (r0, r1) in zip(zip(pts[:-1], pts[1:]), zip(radii[:-1], radii[1:])):
-            k.tube("bull_horn", p0, p1, r0, "iron_clean", radius_end=r1, parent=bull, segs=14, bevel=False)
-        k.tube("horn_ring", pts[1], (pts[1][0] + sx * 0.05, pts[1][1], pts[1][2] + 0.005), 0.08, "brass",
-               parent=bull, segs=14, bevel=False)
+            k.tube("bull_horn", p0, p1, r0, "steel_cast", radius_end=r1, parent=bull, segs=16, bevel=False)
+        k.tube("horn_ring", (sx * 0.26, 0.3, 0.31), (sx * 0.3, 0.3, 0.315), 0.084, "iron_black",
+               parent=bull, segs=16, bevel=False)
 
 
 # ---------------------------------------------------------------------------
@@ -371,6 +431,10 @@ def _house(k, root):
             za, zb = z0 + 0.18, RAIL_Z - 0.08
             _timber(k, root, (x, ya + 0.1, za), (x, yb - 0.1, zb), 0.12)
             _timber(k, root, (x, ya + 0.1, zb), (x, yb - 0.1, za), 0.12)
+            _corner_plate(k, root, (x + sx * 0.075, (ya + yb) / 2, (za + zb) / 2), sx, size=(0.03, 0.24, 0.24))
+        for y in (REAR_Y + 0.1, yc, MID_Y - 0.08):
+            for z in (z0 + 0.12, RAIL_Z - 0.06):
+                _corner_plate(k, root, (x + sx * 0.12, y, z), sx)
         # inner wall plate behind the truss (crew compartment)
         k.box("house_wall", (0.04, ln, ROOF_EAVE_Z + 0.2 - z0), (sx * 1.2, yc, (ROOF_EAVE_Z + 0.2 + z0) / 2), WORN, parent=root,
               bevel=False)
@@ -381,13 +445,17 @@ def _house(k, root):
         r = k.empty("roof_side", (sx * run / 2, yc, ROOF_EAVE_Z + rise / 2), parent=root)
         r.rotation_euler = (0, sx * slope, 0)
         k.box("roof_plate", (w, ln + 0.3, 0.05), (0, 0, 0), G, parent=r, bevel=0.008)
-        k.box("roof_band", (w, 0.32, 0.012), (0, 0.5, 0.03), BAND, parent=r, bevel=False)
-        k.box("roof_band", (0.26, ln + 0.3, 0.012), (-sx * 0.05, 0, 0.03), BAND, parent=r, bevel=False)
+        k.box("roof_band", (w, 0.4, 0.012), (0, ln / 2 - 0.45, 0.03), BAND, parent=r, bevel=False)
+        k.box("roof_band", (0.36, ln + 0.3, 0.012), (-sx * 0.05, 0, 0.03), BAND, parent=r, bevel=False)
         for dx in (-w / 2 + 0.06, w / 2 - 0.06):
-            fx.rivets(k, r, (dx, -ln / 2 - 0.1, 0.03), (dx, ln / 2 + 0.1, 0.03), 13, (0, 0, 1), r=0.016)
-        for dy in (-ln / 2 - 0.08, 0.0, ln / 2 + 0.08):
-            fx.rivets(k, r, (-w / 2 + 0.1, dy, 0.03), (w / 2 - 0.1, dy, 0.03), 8, (0, 0, 1), r=0.016)
-        fx.emblem(k, r, (-sx * 0.05, -0.3, 0.04), (0, 0, 1), r=0.34)
+            fx.rivets(k, r, (dx, -ln / 2 - 0.1, 0.03), (dx, ln / 2 + 0.1, 0.03), 13, (0, 0, 1), r=0.024)
+        for dy in (-ln / 2 - 0.08, -ln / 6, ln / 6, ln / 2 + 0.08):
+            k.box("roof_strap", (w, 0.1, 0.02), (0, dy, 0.035), WORN, parent=r, bevel=0.004)
+            fx.rivets(k, r, (-w / 2 + 0.1, dy, 0.05), (w / 2 - 0.1, dy, 0.05), 9, (0, 0, 1), r=0.024)
+        for dx in (-w / 2 + 0.04, w / 2 - 0.04):
+            k.box("roof_edge", (0.08, ln + 0.3, 0.02), (dx, 0, 0.035), WORN, parent=r, bevel=0.004)
+        em = fx.emblem(k, r, (-sx * 0.05, -0.2, 0.045), (0, 0, 1), r=0.44)
+        em.rotation_euler = (0, 0, -sx * 0.7)       # spear on the diagonal, as in the refs
         k.box("eave_beam", (0.16, ln + 0.34, 0.14), (sx * 1.5, yc, ROOF_EAVE_Z - 0.04), WOOD, parent=root,
               bevel=0.012)
     k.box("ridge_cap", (0.2, ln + 0.36, 0.1), (0, yc, HOUSE_APEX_Z + 0.07), WORN, parent=root, bevel=0.01)
@@ -414,21 +482,21 @@ def _sec(w, zs, wt, zt):
 
 def _boiler(k, root):
     y1 = REAR_Y + 0.04
-    sections = [(-3.42, _sec(1.42, 1.48, 1.0, 1.86)), (-3.2, _sec(1.5, 1.6, 1.08, 2.12)),
-                (y1, _sec(1.5, 1.6, 1.08, 2.12))]
+    sections = [(-3.42, _sec(1.42, 1.58, 1.0, 2.06)), (-3.2, _sec(1.5, 1.7, 1.08, 2.32)),
+                (y1, _sec(1.5, 1.7, 1.08, 2.32))]
     vehicle.hull(k, "boiler_box", sections, G, root)
     for sx in (-1, 1):
-        fx.rivets(k, root, (sx * 1.52, -3.15, 1.56), (sx * 1.52, y1 - 0.05, 1.56), 16, (sx, 0, 0), r=0.016)
-        fx.rivets(k, root, (sx * 1.1, -3.15, 2.13), (sx * 1.1, y1 - 0.05, 2.13), 16, (sx, 0, 1), r=0.016)
+        fx.rivets(k, root, (sx * 1.52, -3.15, 1.66), (sx * 1.52, y1 - 0.05, 1.66), 16, (sx, 0, 0), r=0.024)
+        fx.rivets(k, root, (sx * 1.1, -3.15, 2.33), (sx * 1.1, y1 - 0.05, 2.33), 16, (sx, 0, 1), r=0.024)
         fx.rivets(k, root, (sx * 1.52, -3.15, DECK_Z + 0.06), (sx * 1.52, y1 - 0.05, DECK_Z + 0.06), 16, (sx, 0, 0),
-                  r=0.016)
+                  r=0.024)
         # side hatch with hinges, two grab handles, a small vent plate
         k.box("side_hatch", (0.03, 0.62, 0.36), (sx * 1.515, -1.75, 1.33), WORN, parent=root, bevel=0.01)
         for z in (1.22, 1.44):
             k.cylinder("hatch_hinge", 0.025, 0.1, (sx * 1.535, -2.08, z), "brass", segs=8, parent=root, bevel=False)
         for y in (-2.25, -2.75):
-            k.hose("grab_handle", [(sx * 1.5, y - 0.18, 1.86), (sx * 1.56, y - 0.12, 1.9), (sx * 1.56, y + 0.12, 1.9),
-                                   (sx * 1.5, y + 0.18, 1.86)], 0.015, "iron_black", parent=root)
+            k.hose("grab_handle", [(sx * 1.5, y - 0.18, 1.96), (sx * 1.56, y - 0.12, 2.0), (sx * 1.56, y + 0.12, 2.0),
+                                   (sx * 1.5, y + 0.18, 1.96)], 0.015, "iron_black", parent=root)
         k.box("vent_plate", (0.03, 0.4, 0.14), (sx * 1.515, -2.5, 1.32), "iron_black", parent=root, bevel=False)
         for i in range(4):
             k.box("vent_slot", (0.035, 0.34, 0.012), (sx * 1.52, -2.5, 1.28 + i * 0.028), "iron_forged", parent=root,
@@ -442,7 +510,7 @@ def _boiler(k, root):
         k.box("locker", (0.62, 0.3, 0.32), (sx * 0.48, -3.55, 1.25), WORN, parent=root, bevel=0.012)
         k.box("locker_latch", (0.08, 0.02, 0.06), (sx * 0.48, -3.71, 1.3), "brass", parent=root, bevel=False)
     # coal bunker: open box in the roof, heaped coal, bar grille over it
-    bx, by0, by1, bz = 0.82, -2.78, REAR_Y - 0.3, 2.12
+    bx, by0, by1, bz = 0.82, -2.78, REAR_Y - 0.3, 2.32
     for sx in (-1, 1):
         k.box("bunker_wall", (0.06, by1 - by0, 0.2), (sx * bx, (by0 + by1) / 2, bz + 0.06), WORN, parent=root,
               bevel=0.006)
@@ -456,22 +524,28 @@ def _boiler(k, root):
         k.box("coal", (s, s * rnd.uniform(0.7, 1.2), s * 0.8), (x, y, bz + 0.04 + rnd.uniform(0, 0.08)),
               "black_gloss" if i % 3 == 0 else "slate", rot=(rnd.uniform(0, 3), rnd.uniform(0, 3), rnd.uniform(0, 3)),
               parent=root, bevel=0.015)
-    gz = bz + 0.16
-    n = 11
-    for i in range(n):                 # arched bars across the bunker
-        y = by0 + 0.06 + i * (by1 - by0 - 0.12) / (n - 1)
-        pts = [(bx * math.cos(t), y, gz + 0.36 * math.sin(t)) for t in [math.pi * j / 8 for j in range(9)]]
-        k.hose("grille_arch", pts, 0.016, "iron_black", parent=root)
-    for xf in (-0.92, -0.6, -0.25, 0.0, 0.25, 0.6, 0.92):   # bars along the length
-        t = math.acos(max(-1.0, min(1.0, xf)))
-        k.tube("grille_bar", (bx * xf, by0, gz + 0.36 * math.sin(t)), (bx * xf, by1, gz + 0.36 * math.sin(t)), 0.016,
-               "iron_black", parent=root, segs=6)
-    k.box("toolbox", (0.7, 0.45, 0.4), (0.3, -3.1, 2.0), WORN, parent=root, bevel=0.015)
-    k.box("toolbox_lid", (0.72, 0.47, 0.04), (0.3, -3.1, 2.21), G, parent=root, bevel=0.006)
+    # flat bar grid over the bunker (refs): a riveted frame, bars both ways
+    gz = bz + 0.17
+    for sx in (-1, 1):
+        k.box("grille_frame", (0.07, by1 - by0, 0.05), (sx * bx, (by0 + by1) / 2, gz), "iron_black", parent=root,
+              bevel=0.005)
+    for y in (by0, by1):
+        k.box("grille_frame", (2 * bx + 0.07, 0.07, 0.05), (0, y, gz), "iron_black", parent=root, bevel=0.005)
+    n = 9
+    for i in range(1, n):
+        x = -bx + i * 2 * bx / n
+        k.box("grille_bar", (0.025, by1 - by0, 0.03), (x, (by0 + by1) / 2, gz + 0.005), "iron_black", parent=root,
+              bevel=False)
+    n = 7
+    for i in range(1, n):
+        y = by0 + i * (by1 - by0) / n
+        k.box("grille_bar", (2 * bx, 0.025, 0.03), (0, y, gz + 0.012), "iron_black", parent=root, bevel=False)
+    k.box("toolbox", (0.7, 0.45, 0.4), (0.3, -3.1, 2.2), WORN, parent=root, bevel=0.015)
+    k.box("toolbox_lid", (0.72, 0.47, 0.04), (0.3, -3.1, 2.41), G, parent=root, bevel=0.006)
     for x in (0.05, 0.55):
-        k.hose("toolbox_handle", [(x, -3.1, 2.23), (x, -3.1, 2.3), (x + 0.1, -3.1, 2.3), (x + 0.1, -3.1, 2.23)],
+        k.hose("toolbox_handle", [(x, -3.1, 2.43), (x, -3.1, 2.5), (x + 0.1, -3.1, 2.5), (x + 0.1, -3.1, 2.43)],
                0.012, "iron_black", parent=root)
-    k.tube("rear_exhaust", (-0.55, -3.25, 1.95), (-0.55, -3.7, 1.92), 0.09, "iron_forged", parent=root, segs=14)
+    k.tube("rear_exhaust", (-0.55, -3.25, 2.15), (-0.55, -3.7, 2.12), 0.09, "iron_forged", parent=root, segs=14)
     # rear timber bumper frame
     for sx in (-1, 1):
         _timber(k, root, (sx * 1.3, -3.5, 0.55), (sx * 1.3, -3.5, 1.08), 0.18)
