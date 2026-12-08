@@ -133,6 +133,17 @@ SPEC = {
     "tyre":          ("plain", dict(color=(0.05, 0.05, 0.05), rough=0.8, dust=0.55)),
     "boot_leather":  ("plain", dict(color=(0.05, 0.04, 0.034), rough=0.45, dust=0.15)),
     "glove":         ("plain", dict(color=(0.16, 0.11, 0.07), rough=0.66, dust=0.6)),
+    # --- the Войвода (models/voivode.py): hajduk commander of the defenders
+    "cloth_navy":    ("cloth", dict(color=(0.022, 0.032, 0.095), alt=(0.018, 0.027, 0.08), dust=0.12, wrinkle=7.0)),  # coat, cape
+    "cloth_slateblue": ("cloth", dict(color=(0.11, 0.13, 0.17), alt=(0.095, 0.115, 0.15), dust=0.4, wrinkle=6.0)),  # hood collar
+    "shirt_black":   ("cloth", dict(color=(0.03, 0.028, 0.03), alt=(0.045, 0.04, 0.036), dust=0.12, wrinkle=8.0)),  # embroidered shirt
+    "vest_green":    ("cloth", dict(color=(0.075, 0.17, 0.075), alt=(0.065, 0.15, 0.065), dust=0.15, wrinkle=5.0)),  # елек
+    "wool_grey":     ("cloth", dict(color=(0.085, 0.08, 0.075), alt=(0.07, 0.066, 0.062), dust=0.7, wrinkle=11.0)),  # навои
+    "wool_white":    ("cloth", dict(color=(0.36, 0.34, 0.31), alt=(0.32, 0.3, 0.28), dust=0.9, wrinkle=8.0)),  # socks
+    "leather_red":   ("plain", dict(color=(0.27, 0.10, 0.055), rough=0.58, dust=0.5)),  # belt, pouches
+    "gold_embroidery": ("metal", dict(color=(0.86, 0.64, 0.32), rough=0.48, dust=0.25)),  # coat and cape borders, fringe
+    "lambswool_black": ("plain", dict(color=(0.026, 0.024, 0.023), rough=0.92, dust=0.25)),  # kalpak
+    "leaf_green":    ("plain", dict(color=(0.07, 0.15, 0.04), rough=0.5, dust=0.1)),  # sprig on the kalpak
     "cloth_oxblood": ("cloth", dict(color=(0.38, 0.07, 0.05), alt=(0.32, 0.06, 0.045), dust=0.3, wrinkle=7.0)),
     # --- siege engines: one material set per upgrade level
     "timber_raw":    ("timber", dict(light=(0.54, 0.45, 0.34), dark=(0.31, 0.24, 0.17), rough=0.85,
