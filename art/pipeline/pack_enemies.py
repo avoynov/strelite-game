@@ -26,6 +26,16 @@ NAMES = {
     "airship": {"bg": "Дирижабъл", "en": "Armoured airship"},
     "apc": {"bg": "БТР", "en": "Armoured personnel carrier"},
     "fortress": {"bg": "Крепост", "en": "Land fortress"},
+    "wagon": {"bg": "Ремонтна кола", "en": "Repair wagon"},
+    "rider": {"bg": "Конник", "en": "Rider"},
+    "glider": {"bg": "Делтапланерист", "en": "Glider"},
+    "armorcar": {"bg": "Бронекола", "en": "Armoured car"},
+    "sapper": {"bg": "Сапьори", "en": "Sappers"},
+    "shield": {"bg": "Костенурка", "en": "Siege tortoise"},
+    "boat": {"bg": "Летяща лодка", "en": "Flying boat"},
+    "dreadnought": {"bg": "Дредноут", "en": "Dreadnought"},
+    "banner": {"bg": "Знаменосец", "en": "Standard bearer"},
+    "smokecart": {"bg": "Димна кола", "en": "Smoke cart"},
 }
 
 
