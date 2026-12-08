@@ -299,8 +299,8 @@ def _front_deck(k, root):
 
 def _mount(k, root):
     """Oval turntable with a chain round its rim, two tall riveted cheeks (emblem with
-    the spear, elevation gears and a hand wheel on the front foot), a dark hood behind
-    the breech and the fat jacketed barrel."""
+    the spear, elevation gears and a hand wheel on the front foot, a smoothly curved
+    back) and the fat jacketed barrel. No guard behind the breech (user 2026-12-08)."""
     tt = k.cylinder("turntable", 1.0, TT_H, (0, TURN_Y, DECK_Z + TT_H / 2), WORN, segs=64, parent=root,
                     bevel=0.015)
     tt.scale = (TT_RX, TT_RY, 1.0)
@@ -330,11 +330,14 @@ def _mount(k, root):
           bevel=0.02)
     # cheek outline (y, z over Z0): straight rear edge, flat top, a round shoulder, the
     # front edge falling to a sloped foot that carries the gears
-    out = [(-1.2, 0.0), (0.78, 0.0), (0.78, 0.22), (-0.12, 1.0)]
+    out = [(-1.2, 0.0), (0.78, 0.0), (0.78, 0.22), (-0.12, 1.0)]   # foot, toe, sloped front
     for i in range(7):
         t = math.radians(0 + 90 * i / 6)
         out.append((-0.57 + 0.45 * math.cos(t), 1.55 + 0.45 * math.sin(t)))
-    out.append((-1.2, 2.0))
+    # the back of the cheek: one smooth curve from the top down to the foot (user 2026-12-08)
+    for i in range(1, 10):
+        t = math.radians(90 + 90 * i / 9)
+        out.append((-0.57 + 0.63 * math.cos(t), 0.6 + 1.4 * math.sin(t)))
     for sx in (-1, 1):
         x = sx * CHEEK_X
         k.plate("cheek", [(TURN_Y + y, Z0 + z) for y, z in out], 0.09, x, G, parent=root, bevel=0.012)
@@ -373,19 +376,6 @@ def _mount(k, root):
         from .ram import _chain
         _chain(k, root, (x + sx * 0.08, TURN_Y + 0.7, Z0 + 0.05), (x + sx * 0.35, TURN_Y + 1.0, DECK_Z + 0.1),
                r=0.03)
-    # dark arched guard behind the breech: a half ring standing across the mount between
-    # the cheeks' rear edges (a C-shaped band from above, an arch with a hole from behind)
-    hc = Vector((0.0, TURN_Y - 1.1, Z0 + 1.45))
-    ro, ri = 0.98, 0.56
-    outl = [(ro * math.cos(math.radians(a)), ro * math.sin(math.radians(a))) for a in range(-25, 206, 10)]
-    outl += [(ri * math.cos(math.radians(a)), ri * math.sin(math.radians(a))) for a in range(205, -26, -10)]
-    g = k.empty("breech_guard", hc, parent=root)
-    g.rotation_euler = (math.radians(-12), 0, 0)
-    k.prism("guard_plate", outl, 0.07, "iron_forged", parent=g)
-    for a in range(-15, 196, 15):
-        t = math.radians(a)
-        k.cylinder("rivet", 0.017, 0.012, ((ro - 0.06) * math.cos(t), -0.04, (ro - 0.06) * math.sin(t)),
-                   "paint_enemy_worn", segs=8, rot=(math.pi / 2, 0, 0), parent=g, bevel=False)
     # the barrel: a pale steel jacket, fat muzzle section with a rolled lip, a long red
     # riveted strap, a thick bolted collar at the breech
     b = k.empty("barrel", PIVOT, parent=root)
