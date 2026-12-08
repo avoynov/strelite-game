@@ -1232,3 +1232,4 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: calc(12
 .reserve-chip { margin: 0 0 6px; }
 .reserve-chip.on { background: var(--brass-hi, #c9a227); color: #1a1408; }
 .reserve-note { margin: 0 0 6px; }
+.branch-mark { width: calc(20px * var(--ts, 1)); height: calc(20px * var(--ts, 1)); vertical-align: -4px; margin-right: 4px; }

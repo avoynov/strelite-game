@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<defs><clipPath id="s"><path d="M8 7h48v22c0 14-10 23-24 29C18 52 8 43 8 29z"/></clipPath></defs>
+<path d="M6 5h52v24c0 15-11 25-26 31C17 54 6 44 6 29z" fill="#1d3a6b"/>
+<g fill="#efe9d8" stroke="none" clip-path="url(#s)"><circle cx="32" cy="30" r="4" fill="#d6a93a"/><circle cx="47.0" cy="30.0" r="2.6"/><circle cx="42.6" cy="40.6" r="2.6"/><circle cx="32.0" cy="45.0" r="2.6"/><circle cx="21.4" cy="40.6" r="2.6"/><circle cx="17.0" cy="30.0" r="2.6"/><circle cx="21.4" cy="19.4" r="2.6"/><circle cx="32.0" cy="15.0" r="2.6"/><circle cx="42.6" cy="19.4" r="2.6"/><circle cx="40.3" cy="33.5" r="1.8"/><circle cx="35.4" cy="38.3" r="1.8"/><circle cx="28.5" cy="38.3" r="1.8"/><circle cx="23.7" cy="33.4" r="1.8"/><circle cx="23.7" cy="26.5" r="1.8"/><circle cx="28.6" cy="21.7" r="1.8"/><circle cx="35.5" cy="21.7" r="1.8"/><circle cx="40.3" cy="26.6" r="1.8"/></g>
+<path d="M6 5h52v24c0 15-11 25-26 31C17 54 6 44 6 29z" fill="none" stroke="#d6a93a" stroke-width="3.5" stroke-linejoin="round"/></svg>

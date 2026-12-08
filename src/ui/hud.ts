@@ -617,7 +617,7 @@ export class Hud {
       body = `
         <div class="row">
           <div class="info">
-            <div class="title">${escapeHtml(t(`tower.${tower.def}`))} · ${t('tower.level', { n: tower.level + 1 })}${tower.level >= BRANCH_LEVEL && tower.branch !== undefined ? ` · ${escapeHtml(t(`branch.${tower.def}.${tower.branch}` as MessageKey))}` : ''}${rank ? ` · ${escapeHtml(rankName(rank))}` : ''}</div>
+            <div class="title">${escapeHtml(t(`tower.${tower.def}`))} · ${t('tower.level', { n: tower.level + 1 })}${tower.level >= BRANCH_LEVEL && tower.branch !== undefined ? ` · <img class="branch-mark" src="${import.meta.env.BASE_URL}art/branches/${tower.def}-${tower.branch}.svg" alt="" aria-hidden="true">${escapeHtml(t(`branch.${tower.def}.${tower.branch}` as MessageKey))}` : ''}${rank ? ` · ${escapeHtml(rankName(rank))}` : ''}</div>
             ${tower.job ? `<div class="stats job"><span>${t(tower.job.kind === 'build' ? 'job.build' : 'job.upgrade', { n: tower.level + 2, time: formatDuration((tower.job.endsAt - Date.now()) / 1000) })}</span></div>` : ''}
             ${g.mode === 'siege' ? `<div class="stats muted"><span>${t('stat.hp')} <b>${Math.ceil(tower.hp)}/${tower.maxHp}</b></span></div>` : ''}
             ${this.aimHtml(tower)}
@@ -656,7 +656,7 @@ export class Hud {
     const poor = this.game.money < cost;
     const pick = BRANCHES[tower.def].map((mod, i) => `
       <button class="btn primary branch-pick" data-action="upgrade" data-def="${i}" ${poor ? 'disabled' : ''}>
-        <span class="branch-name">${escapeHtml(t(`branch.${tower.def}.${i}` as MessageKey))}</span>
+        <span class="branch-name"><img class="branch-mark" src="${import.meta.env.BASE_URL}art/branches/${tower.def}-${i}.svg" alt="" aria-hidden="true">${escapeHtml(t(`branch.${tower.def}.${i}` as MessageKey))}</span>
         <span class="branch-chips">${branchChips(mod).map((c) => `<span class="chip-s">${escapeHtml(c)}</span>`).join('')}</span>
         <span class="cost"><span class="ico ico-gold"></span>${cost}</span>
       </button>`).join('');
