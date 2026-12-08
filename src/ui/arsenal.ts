@@ -1,5 +1,5 @@
 import { t, tMaybe } from '../i18n';
-import { TOWER_IDS, TOWERS, type TowerDef, type TowerId, type TowerLevel } from '../sim/content';
+import { ENEMIES, TOWER_IDS, TOWERS, type EnemyDef, type EnemyId, type TowerDef, type TowerId, type TowerLevel } from '../sim/content';
 import type { GunPortrait } from '../render/towers/spriteTowerView';
 
 /**
@@ -23,6 +23,11 @@ export interface ArsenalCallbacks {
   isUnlocked?(def: TowerId): boolean;
   /** In the base: the best veteran guns, most kills first (shown under the guns). */
   veterans?(): ReadonlyArray<{ def: TowerId; level: number; kills: number; rank: string }>;
+  /**
+   * The enemy book: enemies whose art is in, in the order they appear, each
+   * with its picture CSS and whether the player has met it yet.
+   */
+  enemies?(): ReadonlyArray<{ id: EnemyId; seen: boolean; css: string }>;
 }
 
 /**
@@ -92,6 +97,8 @@ export class Arsenal {
   private offArt: (() => void) | null = null;
   private drag: { id: number; x0: number; y0: number; dx: number; t0: number; active: boolean } | null = null;
   private suppressClick = false;
+  /** Guns (the slides) or the enemy book. */
+  private tab: 'guns' | 'enemies' = 'guns';
   private readonly reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   constructor(private readonly cb: ArsenalCallbacks) {
@@ -168,6 +175,10 @@ export class Arsenal {
           <p class="ars-kicker"><span class="not-base">${t('arsenal.kicker')}</span><span class="base-only">${t('arsenal.kickerBase')}</span></p>
           <h1 class="ars-title">${t('arsenal.title')}</h1>
         </div>
+        ${this.cb.enemies ? `<div class="ars-tabs" role="tablist">
+          <button class="ars-tab" role="tab" data-ars="tab" data-tab="guns">${t('book.guns')}</button>
+          <button class="ars-tab" role="tab" data-ars="tab" data-tab="enemies">${t('book.enemies')}</button>
+        </div>` : ''}
         <button class="win-x" data-ars="dismiss" aria-label="${t('action.close')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <p class="ars-count" aria-live="polite"><b class="ars-count-now">01</b><span>/ ${pad2(TOWER_IDS.length)}</span></p>
       </header>
@@ -177,6 +188,7 @@ export class Arsenal {
         <button class="ars-arrow prev" data-ars="prev" aria-label="${t('arsenal.prev')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <button class="ars-arrow next" data-ars="next" aria-label="${t('arsenal.next')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>` : ''}
       </div>
+      <div class="ars-book" hidden></div>
       <footer class="ars-foot">
         <div class="ars-vets base-only" aria-live="polite"></div>
         ${many ? `<div class="ars-dots" role="tablist">${TOWER_IDS.map((id, i) => `<button class="ars-dot" role="tab" data-ars="goto" data-i="${i}" aria-label="${t(`tower.${id}`)}"></button>`).join('')}</div>
@@ -197,6 +209,47 @@ export class Arsenal {
     }
     this.refreshGuns();
     this.place(0, false);
+    this.showTab();
+  }
+
+  /** Show the slides or the enemy book, as the tab says. */
+  private showTab(): void {
+    const book = this.tab === 'enemies';
+    this.el.classList.toggle('book', book);
+    for (const b of this.el.querySelectorAll<HTMLElement>('.ars-tab')) {
+      const on = b.dataset.tab === this.tab;
+      b.classList.toggle('sel', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+    const box = this.el.querySelector<HTMLElement>('.ars-book')!;
+    box.hidden = !book;
+    if (book) box.innerHTML = this.bookHtml();
+  }
+
+  /** Every enemy met so far with its numbers and what beats it; the rest as dark shapes. */
+  private bookHtml(): string {
+    const list = this.cb.enemies?.() ?? [];
+    const met = list.filter((e) => e.seen).length;
+    const cards = list.map(({ id, seen, css }) => {
+      const e: EnemyDef = ENEMIES[id];
+      if (!seen) {
+        return `<article class="eb-card unseen"><span class="eb-pic"><span style="${css}"></span></span>
+          <div class="eb-info"><h3 class="eb-name">???</h3><p class="eb-line">${t('book.unseen')}</p></div></article>`;
+      }
+      const tags = [t(e.air ? 'book.air' : 'book.ground'), ...(e.boss ? [t('book.boss')] : [])];
+      const stat = (label: string, v: string) => `<div><dt>${label}</dt><dd>${v}</dd></div>`;
+      const what = tMaybe(`enemy.${id}.what`);
+      const beat = tMaybe(`enemy.${id}.beat`);
+      return `<article class="eb-card"><span class="eb-pic"><span style="${css}"></span></span>
+        <div class="eb-info">
+          <ul class="ars-tags">${tags.map((x) => `<li>${x}</li>`).join('')}</ul>
+          <h3 class="eb-name">${tMaybe(`enemy.${id}`) ?? id}</h3>
+          <dl class="eb-stats">${stat(t('book.hp'), String(e.baseHp))}${stat(t('book.armor'), String(e.armor))}${stat(t('book.speed'), fmt(e.speed))}</dl>
+          ${what ? `<p class="eb-line">${what}</p>` : ''}
+          ${beat ? `<p class="eb-line eb-beat">${beat}</p>` : ''}
+        </div></article>`;
+    }).join('');
+    return `<p class="eb-count">${t('book.count', { n: met, of: list.length })}</p><div class="eb-grid">${cards}</div>`;
   }
 
   private slideHtml(id: TowerId, i: number): string {
@@ -408,6 +461,10 @@ export class Arsenal {
         case 'goto': this.go(Number(btn.dataset.i)); break;
         case 'start': this.close(); break;
         case 'dismiss': this.close(false); break;
+        case 'tab':
+          this.tab = btn.dataset.tab === 'enemies' ? 'enemies' : 'guns';
+          this.showTab();
+          break;
         case 'level': {
           const id = btn.dataset.def as TowerId;
           this.levels.set(id, Number(btn.dataset.lv));
@@ -429,6 +486,7 @@ export class Arsenal {
 
     window.addEventListener('keydown', (ev) => {
       if (!this.isOpen) return;
+      if (this.tab === 'enemies' && ev.key.startsWith('Arrow')) return;
       if (ev.key === 'ArrowRight') this.go(this.index + 1);
       else if (ev.key === 'ArrowLeft') this.go(this.index - 1);
       else if (ev.key === 'Escape' || (ev.key === 'Enter' && !(ev.target as HTMLElement).closest?.('button'))) this.close();

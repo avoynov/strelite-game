@@ -11,7 +11,7 @@ import { PortraitArt } from './render/portraitArt';
 import { TowerArt } from './render/towers/spriteTowerView';
 import { ENEMIES, TICK, TOWERS } from './sim/content';
 import { FixedStep } from './sim/fixedStep';
-import { Game, type ActionResult } from './sim/game';
+import { Game, isWreck, type ActionResult } from './sim/game';
 import { buildArcMap, buildPathMap, type Mode } from './sim/maps';
 import { levelArcMap, levelMap } from './sim/levels';
 import { readAimPrefs } from './aimPrefs';
@@ -32,6 +32,10 @@ import type { SoundName } from './audio/synth';
 import { installWay, onInstallChange, promptInstall } from './pwa/install';
 import { AUTO_STEPS, FrameWatch, qualityFor, readChoice, saveAutoStep, saveChoice, startStep, type QualityChoice } from './perf';
 import { PauseMenu } from './ui/pauseMenu';
+import { Coach } from './ui/coach';
+import { coachSteps } from './ui/coachSteps';
+import { UnitCards } from './ui/unitCard';
+import { Hints, hintForLeak } from './ui/hints';
 import { CHEAT_GOLD, readCheats, writeCheats } from './cheats';
 import type { EnemyId, TowerId } from './sim/content';
 
@@ -315,7 +319,10 @@ async function start(): Promise<void> {
     setSpeed: (s) => (loop.speed = s),
     restart: (level = game.level) => goTo(mode, level),
     openArsenal: () => arsenal.open(armedGun(armed) ?? undefined),
-    openLab: () => lab.open(),
+    openLab: () => {
+      labSeen = true;
+      lab.open();
+    },
     toBase: () => goTo('siege'),
     banked: () => banked ?? 0,
     missionResult: () => missionResult,
@@ -457,6 +464,36 @@ async function start(): Promise<void> {
     close: () => hud.update(),
   });
   document.body.appendChild(lab.el);
+
+  // A new player's first minutes: one short line at a time, pointing at what to tap.
+  let labSeen = false;
+  const coach = new Coach(
+    coachSteps({
+      game: () => game,
+      selection: () => selection,
+      anchor: (sel) => board.anchorOf(sel),
+      won: () => highestWon(),
+      labSeen: () => labSeen || research.state.done.length > 0,
+      attack: () => baseStore.state.attack,
+    }),
+    highestWon() > 0 || research.state.done.length > 0,
+  );
+  document.body.appendChild(coach.el);
+  // The first time an enemy shows up, or a gun opens: a small card at the side; the battle runs on.
+  const cards = new UnitCards(
+    {
+      enemy: (id) => art?.enemyIconCss(id, 64) ?? '',
+      gun: (id) => art?.iconCss(id, 64) ?? '',
+    },
+    {
+      enemies: (Object.keys(ENEMIES) as EnemyId[]).filter((id) => ENEMIES[id].unlockLevel <= highestWon()),
+      guns: research.upgrades().guns,
+    },
+  );
+  document.body.appendChild(cards.el);
+  // Few, small hints, only when something gets through that the field has no answer to.
+  const hints = new Hints();
+  document.body.appendChild(hints.el);
   // A finished item is announced wherever the player is.
   let doneCount = research.state.done.length;
   let ticks = 0;
@@ -474,6 +511,7 @@ async function start(): Promise<void> {
       hud.invalidate();
     }
     doneCount = done.length;
+    cards.sawGuns(research.upgrades().guns);
     // The base is saved every second, and its builders finish on the clock.
     saveBase();
     const before = baseStore.state;
@@ -553,6 +591,12 @@ async function start(): Promise<void> {
             .slice(0, 3)
             .map((tw) => ({ def: tw.def, level: tw.level, kills: tw.vet ?? 0, rank: rankName(game.rank(tw)) }))
         : [],
+    // Enemies whose art is in (the new ones wait for theirs), by the map they first come on.
+    enemies: () =>
+      (Object.keys(ENEMIES) as EnemyId[])
+        .sort((a, b) => ENEMIES[a].unlockLevel - ENEMIES[b].unlockLevel)
+        .map((id) => ({ id, seen: cards.hasSeen(id), css: art?.enemyIconCss(id, 96) ?? '' }))
+        .filter((e) => e.css),
   });
   document.body.appendChild(arsenal.el);
 
@@ -811,6 +855,8 @@ async function start(): Promise<void> {
 
   app.ticker.add((ticker) => {
     if (cheats.gold || cheats.instant) applyCheats();
+    coach.tick(paused || arsenal.isOpen || lab.isOpen || levels.isOpen);
+    for (const e of game.enemies) cards.sawEnemy(e.def);
     const frame = ticker.deltaMS / 1000;
     const alpha = loop.advance(frame);
     for (const ev of game.drainEvents()) {
@@ -853,7 +899,11 @@ async function start(): Promise<void> {
           board.addFloat(rankName(ev.rank), tw.x, tw.y, 0xf2c94c);
         }
       }
-      else if (ev.type === 'leak') audio.play('leak');
+      else if (ev.type === 'leak') {
+        audio.play('leak');
+        const field = game.towers.map((tw) => ({ def: tw.def, level: tw.level, standing: !isWreck(tw) && tw.job?.kind !== 'build' }));
+        hints.offer(hintForLeak(ev.def, field, research.upgrades().guns));
+      }
       else if (ev.type === 'blast') {
         board.onBurst(ev.x, ev.y, ev.radius);
         playAt('burst', ev.x, ev.y);
@@ -876,6 +926,7 @@ async function start(): Promise<void> {
       }
       else if (ev.type === 'waveStart') {
         audio.play('waveStart');
+        if (ev.wave === 1) hints.newBattle();
         if (game.base && ev.wave === 1) saveBase();
         saveBattle();
       }
