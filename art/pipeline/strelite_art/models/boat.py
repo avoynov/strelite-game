@@ -34,7 +34,7 @@ FLYING = True
 FLIGHT_HEIGHT_M = 11.0
 G, WORN = "paint_enemy", "paint_enemy_worn"
 HULL_Y = 6.0          # half length of the hull
-BAG_R, BAG_Z = 2.5, 5.2
+BAG_R, BAG_Z, BAG_L = 2.15, 5.9, 6.6   # measured off the Gemini picture: bag ~ hull length
 MOVE_FRAMES = 4
 MOVE_KIND = "props"
 MOVE_CYCLE_M = None
@@ -60,6 +60,7 @@ def build(style, level=1):
     _rigging(k, body)
     _props(k, body)
     _bombs(k, body)
+    _crew(k, body)
     return root, root
 
 
@@ -101,7 +102,7 @@ def _hull(k, body):
         for j in range(6):
             y = -4.6 + j * 1.75
             w = _half_beam(y)
-            k.box("armour_plate", (0.03, 1.8, 0.45), (sx * (w + 0.0), y, _sheer(y) - 0.3), G if j % 2 else WORN,
+            k.box("armour_plate", (0.03, 1.74, 0.62), (sx * (w + 0.0), y, _sheer(y) - 0.36), G if j % 2 else WORN,
                   parent=body, bevel=0.006)
         k.hose("faction_band", [Vector((sx * (_half_beam(y) + 0.02), y, _sheer(y) - 0.07))
                                 for y in [-5.4 + 10.4 * j / 12 for j in range(13)]], 0.05, fx.RED, parent=body)
@@ -126,8 +127,12 @@ def _deck(k, body):
         for p in rail:
             k.tube("stanchion", p - Vector((0, 0, 0.62)), p, 0.014, "iron_black", parent=body, segs=6, bevel=False)
     # engine house amidships with the stack, hatches fore and aft
-    k.box("engine_house", (1.5, 2.2, 1.0), (0, -1.6, 0.67), G, parent=body, bevel=0.02)
-    k.box("house_roof", (1.6, 2.3, 0.06), (0, -1.6, 1.2), WORN, parent=body, bevel=0.01)
+    k.box("engine_house", (1.5, 2.2, 1.0), (0, -1.6, 0.67), "steel_sheet", parent=body, bevel=0.02)
+    k.cylinder("house_roof", 0.78, 2.3, (0, -0.47, 1.12), "steel_sheet_worn", segs=24, rot=(math.pi / 2, 0, 0),
+               parent=body, bevel=0.01).scale = (1, 0.3, 1)
+    for sx in (-1, 1):
+        fx.rivets(k, body, (sx * 0.76, -2.65, 0.3), (sx * 0.76, -0.55, 0.3), 12, (sx, 0, 0), r=0.012)
+        fx.rivets(k, body, (sx * 0.76, -2.65, 1.1), (sx * 0.76, -0.55, 1.1), 12, (sx, 0, 0), r=0.012)
     k.box("house_band", (1.52, 0.2, 1.01), (0, -0.7, 0.67), fx.RED, parent=body, bevel=False)
     for sx in (-1, 1):
         for i in range(3):
@@ -151,26 +156,26 @@ def _deck(k, body):
 
 
 def _bag_r(y):
-    t = y / 8.0
-    return BAG_R * math.sqrt(max(0.0, 1 - abs(t) ** 2.3))
+    t = y / BAG_L
+    return BAG_R * math.sqrt(max(0.0, 1 - abs(t) ** 2.6))
 
 
 def _bag(k, body):
-    ys = [-8.0 + 16.0 * i / 40 for i in range(41)]
-    bag = k.lathe("gas_bag", [(y, _bag_r(y)) for y in ys], "canvas", segs=24, loc=(0, 0, BAG_Z), parent=body)
+    ys = [-BAG_L + 2 * BAG_L * i / 48 for i in range(49)]
+    bag = k.lathe("gas_bag", [(y, _bag_r(y)) for y in ys], "canvas_cream", segs=32, loc=(0, 0, BAG_Z), parent=body)
     # wide oxblood bands round both ends (user's Gemini ref)
-    for y in (-6.3, 5.9):
+    for y in (-BAG_L + 0.75, BAG_L - 1.45):
         ring = [(y + 0.7 * i / 6, _bag_r(y + 0.7 * i / 6) + 0.015) for i in range(7)]
         vehicle.ring_lathe(k, "bag_band", [(ring[0][0], ring[0][1] - 0.03)] + ring + [(ring[-1][0], ring[-1][1] - 0.03)],
                            fx.RED, segs=24, loc=(0, 0, BAG_Z), parent=body)
     # rope net in diamonds: two families of helical lines over the bag
-    ys = [-7.3 + 14.6 * j / 36 for j in range(37)]
+    ys = [-BAG_L + 0.5 + (2 * BAG_L - 1.0) * j / 36 for j in range(37)]
     for i in range(14):
         a0 = 2 * math.pi * i / 14
         for sgn in (-1, 1):
             pts = []
             for y in ys:
-                a = a0 + sgn * y * 0.42
+                a = a0 + sgn * y * 0.5
                 r = _bag_r(y) + 0.03
                 pts.append(Vector((r * math.cos(a), y, BAG_Z + r * math.sin(a))))
             k.hose("net_line", pts, 0.014, "rope", parent=body)
@@ -179,7 +184,7 @@ def _bag(k, body):
         vehicle.ring_lathe(k, "net_ring", [(y - 0.03, r - 0.01), (y - 0.03, r + 0.02), (y + 0.03, r + 0.02),
                                            (y + 0.03, r - 0.01)], "rope", segs=24, loc=(0, 0, BAG_Z), parent=body)
     for sx in (-1, 1):
-        fx.emblem(k, body, (sx * (BAG_R + 0.03), -0.5, BAG_Z), (sx, 0, 0), r=0.8)
+        fx.emblem(k, body, (sx * (BAG_R + 0.04), 0.3, BAG_Z), (sx, 0, 0), r=0.9)
     fx.emblem(k, body, (0, 0.5, BAG_Z + BAG_R + 0.03), (0, 0, 1), r=0.7)
 
 
@@ -188,7 +193,7 @@ def _rigging(k, body):
     a = -0.55
     for sx in (-1, 1):
         aa = math.pi - a if sx < 0 else a
-        k.tube("bag_spar", (sx * 1.9, -5.0, BAG_Z - 1.6), (sx * 1.9, 4.5, BAG_Z - 1.6), 0.05, "timber_oak",
+        k.tube("bag_spar", (sx * 1.55, -4.6, BAG_Z - 1.45), (sx * 1.55, 4.2, BAG_Z - 1.45), 0.05, "timber_oak",
                parent=body, segs=8, bevel=False)
         for y in (-4.5, -2.5, -0.5, 1.5, 3.5):
             top = Vector((_bag_r(y) * math.cos(aa), y, BAG_Z + _bag_r(y) * math.sin(aa)))
@@ -230,3 +235,35 @@ def _bombs(k, body):
                     loc=c, parent=body)
             k.cylinder("bomb_band", 0.121, 0.05, c + Vector((0, 0.1, 0)), fx.RED, segs=16, rot=(-math.pi / 2, 0, 0),
                        parent=body, bevel=False)
+
+
+# crew on deck, as in the reference: men at the rails fore and aft, a helmsman
+CREW = [  # x, y, yaw deg, height, skin, shape
+    (0.75, 2.6, -70, 1.78, "skin", dict(ancestry={"caucasian": 0.8, "asian": 0.2}, muscle=0.5)),
+    (-0.7, 2.2, 75, 1.75, "skin_fair", dict(ancestry={"caucasian": 1.0}, muscle=0.5, weight=0.45)),
+    (0.4, 3.6, -20, 1.82, "skin_olive", dict(ancestry={"caucasian": 0.6, "african": 0.4}, muscle=0.55)),
+    (-0.75, 0.6, 90, 1.76, "skin", dict(ancestry={"caucasian": 0.7, "asian": 0.3}, weight=0.5)),
+    (0.8, -3.4, -95, 1.8, "skin_dark", dict(ancestry={"african": 0.9, "caucasian": 0.1}, muscle=0.52)),
+    (0.0, -4.0, 0, 1.77, "skin_fair", dict(ancestry={"caucasian": 1.0}, muscle=0.5)),
+]
+DECK_Z = 0.17
+
+
+def _crew(k, body):
+    import bpy
+    from .. import mhuman as mh
+    from . import infantry as inf
+    men = []
+    for i, (x, y, yaw, h, skin, shape) in enumerate(CREW):
+        man = k.empty(f"deckhand{i}", (x, y, DECK_Z), parent=body)
+        man.rotation_euler = (0, 0, math.radians(yaw))
+        shape = dict(shape, height=0.5 + (h - 1.78) * 2.0)
+        p, grips = inf.soldier(k, man, 10 + i, h, skin, shape, "rifle")
+        men.append((p, grips))
+    bpy.context.view_layer.update()
+    for p, grips in men:
+        for pb in p.rig.pose.bones:
+            if pb.name.startswith(("hand_ik", "f_", "thumb")):
+                pb.rotation_mode = "QUATERNION"
+        mh.close_hands(p, grips, carry="DEF-spine.003")
+    bpy.context.view_layer.update()
