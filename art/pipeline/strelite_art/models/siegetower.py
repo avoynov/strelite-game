@@ -37,8 +37,11 @@ DECK_Z = 1.05
 TY = 0.55                  # tower centre on the hull
 Z0, Z1 = DECK_Z, 7.1       # tower foot and top
 H0, H1 = 1.25, 1.02        # half width at foot and top
-BANDS = [(Z0, 2.85, "solid"), (3.55, 4.55, "slits"), (5.95, Z1, "parapet")]
-FLOORS = (3.05, 5.05)
+# from the reference: a tall solid foot with the door, then two storeys that are each a
+# chest-high slit wall with an open gap above it where the soldiers show, the parapet
+BANDS = [(Z0, 2.5, "solid"), (2.5, 3.4, "slits"), (4.3, 5.2, "slits"), (6.0, Z1, "parapet")]
+FLOORS = (2.5, 4.3, 6.0)
+OPEN = ((3.4, 4.3), (5.2, 6.0))
 
 MOVE_FRAMES = 4
 MOVE_KIND = "tracks"
@@ -64,8 +67,10 @@ def build(style, level=1):
     _ramp(k, root)
     _boiler(k, root)
     from . import crew
-    for i, (x, y, z, yaw) in enumerate(((0.45, TY + 0.4, FLOORS[0], 0.2), (-0.5, TY + 0.2, FLOORS[0], -0.3),
-                                         (0.35, TY + 0.35, FLOORS[1], -0.15), (-0.45, TY - 0.3, FLOORS[1], 0.5))):
+    # two riflemen per storey, standing at the side walls looking out over them
+    for i, (x, y, z, yaw) in enumerate(((0.88, TY + 0.4, FLOORS[0], -1.45), (-0.88, TY - 0.35, FLOORS[0], 1.6),
+                                         (0.8, TY - 0.3, FLOORS[1], -1.7), (-0.8, TY + 0.35, FLOORS[1], 1.45),
+                                         (0.35, TY - 0.8, FLOORS[0], 2.9), (-0.3, TY - 0.75, FLOORS[1], 3.3))):
         crew.rifleman(k, root, (x, y, z + 0.04), yaw, i)
     return root, root
 
@@ -96,7 +101,7 @@ def _girder(k, root, p0, p1, w=0.16):
 
 def _tower(k, root):
     # corner posts (tapering) and ring beams at each band edge
-    rings = sorted({Z0 + 0.05, 2.85, 3.05, 3.55, 4.55, 5.05, 5.95, Z1})
+    rings = sorted({Z0 + 0.05, 2.5, 3.4, 4.3, 5.2, 6.0, Z1})
     for sx in (-1, 1):
         for sy in (-1, 1):
             p0 = (sx * hw(Z0), TY + sy * hw(Z0), Z0)
@@ -112,7 +117,7 @@ def _tower(k, root):
         _girder(k, root, (0, TY + s * hw(Z0), Z0), (0, TY + s * hw(Z1), Z1), 0.12)
         _girder(k, root, (s * hw(Z0), TY, Z0), (s * hw(Z1), TY, Z1), 0.12)
     # open storeys: X bracing in each half face
-    for za, zb in ((2.85, 3.55), (4.55, 5.95)):
+    for za, zb in OPEN:
         ha, hb = hw(za), hw(zb)
         for s in (-1, 1):
             for half in (-1, 1):
@@ -178,22 +183,25 @@ def _face_details(k, root, face, s, h, za, zb, kind):
         k.box("band_stripe", (2 * h - 0.04, 0.012, 0.16), P(0, stripe_z, 0.03), RED, parent=root, bevel=False)
     else:
         k.box("band_stripe", (0.012, 2 * h - 0.04, 0.16), P(0, stripe_z, 0.03), RED, parent=root, bevel=False)
-    slit_z = {"solid": za + 1.35, "slits": (za + zb) / 2 - 0.05, "parapet": (za + zb) / 2 - 0.08}[kind]
-    for u in (-h * 0.5, h * 0.5):
-        size = (0.32, 0.02, 0.1) if face == "y" else (0.02, 0.32, 0.1)
+    slit_z = {"solid": za + 1.05, "slits": (za + zb) / 2 + 0.05, "parapet": (za + zb) / 2 + 0.1}[kind]
+    for u in (-h * 0.72, -h * 0.28, h * 0.28, h * 0.72):
+        size = (0.3, 0.02, 0.13) if face == "y" else (0.02, 0.3, 0.13)
         k.box("firing_slit", size, P(u, slit_z, 0.035), "iron_black", parent=root, bevel=False)
-    if kind == "solid":
-        fx.rivets(k, root, P(0.0, za + 0.15), P(0.0, zb - 0.2), 9, n, r=0.016)
+        hood = (0.36, 0.06, 0.03) if face == "y" else (0.06, 0.36, 0.03)
+        k.box("slit_hood", hood, P(u, slit_z + 0.09, 0.05), WORN, parent=root, bevel=False)
+    seam = (0.09, 0.02, zb - za) if face == "y" else (0.02, 0.09, zb - za)
+    k.box("plate_seam", seam, P(0.0, (za + zb) / 2, 0.035), WORN, parent=root, bevel=False)
+    fx.rivets(k, root, P(0.0, za + 0.1, 0.05), P(0.0, zb - 0.1, 0.05), max(3, int((zb - za) / 0.16)), n, r=0.015)
 
 
 def _ramp(k, root):
     """Timber drawbridge on a steel frame, hinged at the front, folded up and leaning out,
     held by chains from the winch."""
-    zh = 4.6
+    zh = 4.3
     yf = TY + hw(zh) + 0.12
     r = k.empty("ramp", (0, yf, zh), parent=root)
-    r.rotation_euler = (math.radians(-24), 0, 0)     # top leans forward
-    L, W = 3.1, 1.95
+    r.rotation_euler = (math.radians(-36), 0, 0)     # top leans well forward, as in the reference
+    L, W = 3.0, 2.2
     for sx in (-1, 1):
         k.box("ramp_side", (0.1, 0.14, L), (sx * (W / 2 - 0.05), 0.0, L / 2), WORN, parent=r, bevel=0.01)
         fx.rivets(k, r, (sx * (W / 2 - 0.05), 0.075, 0.1), (sx * (W / 2 - 0.05), 0.075, L - 0.1), 10, (0, 1, 0),
@@ -212,7 +220,7 @@ def _ramp(k, root):
                    rot=(0, math.pi / 2, 0), parent=r, bevel=False)
     # chains from the winch to the top corners of the ramp
     from .ram import _chain
-    ang = math.radians(-24)
+    ang = math.radians(-36)
     for sx in (-1, 1):
         cy = yf + L * math.sin(-ang) * 1.0
         cz = zh + L * math.cos(ang)
@@ -224,7 +232,7 @@ def _ramp(k, root):
 def _boiler(k, root):
     """Horizontal boiler with a brass dome and the stack, behind the tower."""
     bx, zc = 0.35, DECK_Z + 0.62
-    k.tube("boiler", (bx, -0.95, zc), (bx, -2.75, zc), 0.58, "iron_forged", parent=root, segs=36)
+    k.tube("boiler", (bx, -0.95, zc), (bx, -2.75, zc), 0.58, "iron_worn", parent=root, segs=36)
     for y in (-1.2, -1.75, -2.35):
         k.tube("boiler_band", (bx, y, zc), (bx, y - 0.06, zc), 0.595, "brass", parent=root, segs=36, bevel=False)
     k.cylinder("smokebox_door", 0.48, 0.05, (bx, -2.76, zc), WORN, segs=32, rot=(math.pi / 2, 0, 0), parent=root,
