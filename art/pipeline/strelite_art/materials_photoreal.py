@@ -139,6 +139,10 @@ SPEC = {
     "tyre":          ("plain", dict(color=(0.05, 0.05, 0.05), rough=0.8, dust=0.55)),
     "boot_leather":  ("plain", dict(color=(0.05, 0.04, 0.034), rough=0.45, dust=0.15)),
     "glove":         ("plain", dict(color=(0.16, 0.11, 0.07), rough=0.66, dust=0.6)),
+    # light weathered steel sheet of the steel tortoise and the dreadnought (user's Gemini refs)
+    "steel_sheet":      ("painted", dict(color=(0.35, 0.37, 0.39), rough=0.5, wear=1.6, dust=0.9)),
+    "steel_sheet_worn": ("painted", dict(color=(0.29, 0.30, 0.31), rough=0.56, wear=2.4, dust=1.2)),
+    "bronze_dark":      ("metal", dict(color=(0.42, 0.25, 0.14), rough=0.42, dust=0.5, rust=0.2)),
     "tunic_red":     ("cloth", dict(color=(0.42, 0.075, 0.055), alt=(0.36, 0.065, 0.05), dust=0.4, wrinkle=9.0)),  # sappers (user's Gemini ref)
     "cloth_oxblood": ("cloth", dict(color=(0.38, 0.07, 0.05), alt=(0.32, 0.06, 0.045), dust=0.3, wrinkle=7.0)),
     # --- siege engines: one material set per upgrade level
