@@ -143,6 +143,7 @@ SPEC = {
     "steel_sheet":      ("painted", dict(color=(0.39, 0.405, 0.42), rough=0.5, wear=1.6, dust=0.9)),
     "steel_sheet_worn": ("painted", dict(color=(0.29, 0.30, 0.31), rough=0.56, wear=2.4, dust=1.2)),
     "bronze_dark":      ("metal", dict(color=(0.42, 0.25, 0.14), rough=0.42, dust=0.5, rust=0.2)),
+    "canvas_cream":  ("cloth", dict(color=(0.56, 0.52, 0.42), alt=(0.50, 0.46, 0.37), dust=0.4, wrinkle=4.0)),  # boat gas bag
     "tunic_red":     ("cloth", dict(color=(0.42, 0.075, 0.055), alt=(0.36, 0.065, 0.05), dust=0.4, wrinkle=9.0)),  # sappers (user's Gemini ref)
     "cloth_oxblood": ("cloth", dict(color=(0.38, 0.07, 0.05), alt=(0.32, 0.06, 0.045), dust=0.3, wrinkle=7.0)),
     # --- siege engines: one material set per upgrade level
