@@ -38,7 +38,7 @@ MOVE_FRAMES = 8
 MOVE_KIND = "walk"
 MOVE_CYCLE_M = 4.0           # metres per gallop stride
 HS = 1.2                     # the pegasus horse's points are a 1.3 m pony: scaled to a 1.55 m horse
-COAT, MANE, HOOF = "horsehair_brown", "hair", "black_gloss"
+COAT, MANE, HOOF = "horsehair_bay", "hair", "black_gloss"
 # leg chains in the horse's (unscaled) space: top joint, elbow/stifle, carpus/hock, fetlock, pastern, toe
 FORE = [Vector(v) for v in ((0.19, 0.62, 1.02), (0.17, 0.5, 0.77), (0.16, 0.55, 0.42), (0.16, 0.57, 0.14),
                             (0.16, 0.61, 0.06), (0.16, 0.64, 0.0))]
@@ -119,26 +119,39 @@ def _leg(k, horse, kind, sx, chain, radii):
     _sweep(k, j3, [Vector((0, 0, 0.04)), Vector((0, 0, 0.0)), pts[4] - pts[3], pts[4] - pts[3] + Vector((0, 0.01, -0.03))],
            [radii[3][0] * 1.1] + radii[3], MANE, None, None, n=12, name=f"{kind}_pastern")
     toe = pts[5] - pts[3]
-    k.cylinder("hoof", 0.065, 0.085, toe + Vector((0, 0, 0.0425)), HOOF, segs=16, radius_top=0.052, parent=j3)
+    k.cylinder("hoof", 0.055, 0.07, toe + Vector((0, -0.005, 0.0)), HOOF, segs=16, radius_top=0.042, parent=j3)
+    X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+    knee = (0.042, 0.04, 0.05) if kind == "fore" else (0.04, 0.055, 0.05)
+    ellipsoid(k, j2, (0, 0, 0), (X, Y, Z), knee, MANE if kind == "fore" else COAT, f"{kind}_knee")
+    ellipsoid(k, j3, (0, 0.005, 0), (X, Y, Z), (0.042, 0.048, 0.045), MANE, f"{kind}_fetlock")
     _RIG["legs"].append((kind, sx, joints))
 
 
+# sections (y, z centre, half width, half depth) to a 1.55 m bay's conformation: withers
+# over the shoulder, dip behind them, deep girth, belly rising to the flank, round croup
+TORSO = [(0.8, 1.01, 0.12, 0.15), (0.7, 1.0, 0.19, 0.25), (0.5, 0.97, 0.25, 0.33), (0.25, 0.93, 0.28, 0.31),
+         (-0.05, 0.92, 0.29, 0.29), (-0.32, 0.96, 0.29, 0.27), (-0.58, 1.02, 0.28, 0.24),
+         (-0.8, 1.05, 0.23, 0.2), (-0.93, 1.07, 0.15, 0.13), (-0.99, 1.08, 0.06, 0.06)]
+
+
 def _horse(k, p):
-    torso = [(0.76, 1.0, 0.15, 0.2), (0.62, 1.06, 0.23, 0.35), (0.4, 1.1, 0.27, 0.4), (0.12, 1.04, 0.29, 0.34),
-             (-0.2, 1.04, 0.29, 0.33), (-0.5, 1.08, 0.27, 0.32), (-0.75, 1.1, 0.22, 0.27), (-0.92, 1.12, 0.1, 0.13)]
-    _sweep(k, p, [Vector((0, y, z)) for y, z, w, h in torso], [h for *_, h in torso], COAT,
-           [(w / h, 1.0) for y, z, w, h in torso], None, n=24, name="torso")
-    neck = [(0.5, 1.22, 0.19, 0.3), (0.72, 1.32, 0.17, 0.26), (0.92, 1.4, 0.14, 0.2), (1.1, 1.48, 0.11, 0.15),
+    torso = TORSO
+    body = [_sweep(k, p, [Vector((0, y, z)) for y, z, w, h in torso], [h for *_, h in torso], COAT,
+                   [(w / h, 1.0) for y, z, w, h in torso], None, n=24, name="torso")]
+    neck = [(0.5, 1.18, 0.19, 0.32), (0.72, 1.3, 0.17, 0.29), (0.92, 1.4, 0.14, 0.23), (1.1, 1.48, 0.11, 0.17),
             (1.2, 1.52, 0.1, 0.13)]
-    _sweep(k, p, [Vector((0, y, z)) for y, z, w, h in neck], [h for *_, h in neck], COAT,
-           [(w / h, 1.0) for y, z, w, h in neck], None, n=20, name="neck")
+    body += [_sweep(k, p, [Vector((0, y, z)) for y, z, w, h in neck], [h for *_, h in neck], COAT,
+           [(w / h, 1.0) for y, z, w, h in neck], None, n=20, name="neck")]
     horse_head(k, p, HEAD_O, HEAD_A, HEAD_D, COAT, MANE, strap="leather", fit="brass")
     X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
     for sx in (-1, 1):
-        ellipsoid(k, p, (sx * 0.2, 0.5, 1.02), (X, Y, Z), (0.1, 0.2, 0.3), COAT, "shoulder")
-        ellipsoid(k, p, (sx * 0.17, -0.6, 1.04), (X, Y, Z), (0.1, 0.26, 0.27), COAT, "haunch")
-        _leg(k, p, "fore", sx, FORE, ([0.12, 0.11, 0.075], [0.075, 0.065, 0.055], [0.055, 0.045], [0.045, 0.05, 0.05]))
-        _leg(k, p, "hind", sx, HIND, ([0.15, 0.12, 0.09], [0.09, 0.075, 0.06], [0.06, 0.045], [0.045, 0.05, 0.05]))
+        sh = Vector((0, 0.35, 1)).normalized()            # the shoulder blade slopes back
+        body.append(ellipsoid(k, p, (sx * 0.15, 0.55, 1.0), (X, sh.cross(X), sh), (0.11, 0.17, 0.3), COAT,
+                              "shoulder"))
+        body.append(ellipsoid(k, p, (sx * 0.14, -0.62, 1.0), (X, Y, Z), (0.15, 0.3, 0.27), COAT, "haunch"))
+        _leg(k, p, "fore", sx, FORE, ([0.11, 0.1, 0.08], [0.075, 0.055, 0.042], [0.036, 0.033], [0.04, 0.03, 0.032]))
+        _leg(k, p, "hind", sx, HIND, ([0.14, 0.11, 0.085], [0.075, 0.05, 0.04], [0.038, 0.034], [0.04, 0.03, 0.032]))
+    _blend(k, p, body)
     for i in range(28):                                   # mane: thick locks lying on the right of the neck
         f = i / 27
         b = Vector((0, 1.13, 1.6)).lerp(Vector((0, 0.45, 1.46)), f) + Vector((0, 0, 0.06 * math.sin(math.pi * f)))
@@ -146,23 +159,89 @@ def _horse(k, p):
         q = [b, b + Vector((0.04, -0.03, 0.01)), b + Vector((0.09, -0.08 - ln * 0.3, -ln * 0.35)),
              b + Vector((0.11, -0.12 - ln * 0.5, -ln * 0.7))]
         _sweep(k, p, q, [0.03, 0.028, 0.018, 0.002], MANE, [(1.0, 0.5)] * 4, None, n=8, name="mane")
-    tail = _curve3([tuple(q) for q in ((0, -0.9, 1.2), (0, -1.08, 1.18), (0, -1.3, 1.05), (0.02, -1.5, 0.85))], 10)
-    m = len(tail)
-    _sweep(k, p, tail, [0.05 + 0.07 * math.sin(math.pi * min(1.0, 1.3 * i / (m - 1))) ** 0.7 for i in range(m)],
-           MANE, None, None, n=12, name="tail")
+    for j, (dx, dz, w) in enumerate(((0, 0, 1.0), (0.04, -0.04, 0.7), (-0.04, -0.06, 0.7), (0.0, -0.1, 0.5))):
+        tail = _curve3([tuple(q) for q in ((0, -0.95, 1.18), (0, -1.12, 1.17), (dx, -1.35, 1.0 + dz),
+                                           (dx * 1.5, -1.55, 0.78 + dz), (dx * 2, -1.7, 0.55 + dz))], 12)
+        m = len(tail)
+        _sweep(k, p, tail, [w * (0.04 + 0.055 * math.sin(math.pi * min(1.0, 1.15 * i / (m - 1))) ** 0.6)
+                            for i in range(m)], MANE, [(1.0, 0.6)] * m, None, n=12, name="tail")
 
 
-SADDLE_Y, SADDLE_Z = 0.12, 1.36        # horse space: top of the saddle seat
+def _blend(k, p, objs):
+    """Fuse the barrel, neck, shoulders and haunches into one skin: voxel remesh + smooth,
+    so the muscles flow into each other instead of reading as separate balls."""
+    import bmesh
+    import bpy
+    bm = bmesh.new()
+    for o in objs:
+        me = o.data.copy()
+        me.transform(o.matrix_local)
+        bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+    for o in objs:
+        bpy.data.objects.remove(o, do_unlink=True)
+    me = bpy.data.meshes.new("horse_body")
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("horse_body", me)
+    k._finish(o, COAT, bevel=False, parent=p)
+    r = o.modifiers.new("fuse", "REMESH")
+    r.mode, r.voxel_size, r.use_smooth_shade = "VOXEL", 0.012, True
+    sm = o.modifiers.new("soften", "SMOOTH")
+    sm.factor, sm.iterations = 0.8, 12
+    return o
+
+
+SADDLE_Y, SADDLE_Z = 0.12, 1.33        # horse space: top of the saddle seat
+
+
+def _section(y):
+    """(z centre, half width, half depth) of the barrel at y, from TORSO."""
+    for (y0, z0, w0, h0), (y1, z1, w1, h1) in zip(TORSO, TORSO[1:]):
+        if y1 <= y <= y0:
+            t = (y0 - y) / (y0 - y1)
+            return z0 + (z1 - z0) * t, w0 + (w1 - w0) * t, h0 + (h1 - h0) * t
+    return TORSO[-1][1:]
+
+
+def _drape(k, p, name, mat, sx, y0, y1, z0, z1, off, nu=8, nv=8):
+    """A patch lying on the barrel's surface (y0..y1 along, z0..z1 up), `off` out from it."""
+    verts, faces = [], []
+    for i in range(nu + 1):
+        y = y0 + (y1 - y0) * i / nu
+        zc, w, h = _section(y)
+        for j in range(nv + 1):
+            z = z0 + (z1 - z0) * j / nv
+            c = max(0.0, 1 - ((z - zc) / h) ** 2)
+            verts.append(Vector((sx * ((w - 0.005) * math.sqrt(c) + off), y, z)))
+    for i in range(nu):
+        for j in range(nv):
+            q = (i * (nv + 1) + j, (i + 1) * (nv + 1) + j, (i + 1) * (nv + 1) + j + 1, i * (nv + 1) + j + 1)
+            faces.append(q if sx > 0 else q[::-1])
+    o = k.mesh(name, verts, faces)
+    k._finish(o, mat, bevel=False, parent=p)
+    o.modifiers.new("solid", "SOLIDIFY").thickness = 0.008
+    return o
+
+
+def _saddle_cloth(k, p, sx):
+    """Square oxblood saddle cloth draped over the barrel, grey border, emblem (Gemini close-up)."""
+    yc = SADDLE_Y - 0.06
+    y0, y1, z0, z1 = yc + 0.27, yc - 0.27, 0.8, 1.2
+    _drape(k, p, "saddle_cloth", "cloth_oxblood", sx, y0, y1, z0, z1, 0.02)
+    for a, b, c, d in ((y0, y1, z0, z0 + 0.035), (y0, y0 - 0.035, z0, z1), (y1 + 0.035, y1, z0, z1)):
+        _drape(k, p, "cloth_border", "canvas_cream", sx, a, b, c, d, 0.026, nu=4, nv=4)
+    zc, w, h = _section(yc)
+    ze = 0.98
+    c = math.sqrt(max(0.0, 1 - ((ze - zc) / h) ** 2))
+    n = Vector((sx * c / w, 0, (ze - zc) / h ** 2)).normalized()
+    fx.emblem(k, p, (sx * ((w - 0.005) * c + 0.03), yc, ze), n, r=0.1)
 
 
 def _tack(k, p):
     # oxblood saddle cloth with the emblem on both sides, saddle, girth, rolled cloak, sabre
     for sx in (-1, 1):
-        k.box("saddle_cloth", (0.02, 0.8, 0.5), (sx * 0.3, SADDLE_Y - 0.08, 1.07), "cloth_oxblood",
-              rot=(0, -sx * 0.15, 0), parent=p, bevel=0.01)
-        k.box("cloth_trim", (0.022, 0.82, 0.04), (sx * 0.34, SADDLE_Y - 0.08, 0.83), "brass", rot=(0, -sx * 0.15, 0),
-              parent=p, bevel=False)
-        fx.emblem(k, p, (sx * 0.325, SADDLE_Y - 0.22, 1.03), (sx, 0, -0.15), r=0.11)
+        _saddle_cloth(k, p, sx)
         k.box("girth", (0.03, 0.07, 0.42), (sx * 0.27, 0.32, 0.92), "leather", rot=(0, sx * 0.3, 0), parent=p,
               bevel=False)
         k.tube("stirrup_leather", (sx * 0.27, SADDLE_Y + 0.08, 1.28), (sx * 0.34, SADDLE_Y + 0.12, 0.82), 0.012,
@@ -208,11 +287,17 @@ def _trooper(k, bob, horse):
 
     def back(x, z):
         return p.hit(tunic, (x, -1.0, z), (0, 1, 0))
-    inf._helmet(k, p)
+    g = inf._helmet(k, p, crest=False)
+    # Pickelhaube-style brass spike on a cross base (Gemini ref)
+    for o in (k.cylinder("spike_base", 0.045, 0.02, (0, 0, 0.118), "brass", segs=16, radius_top=0.03, parent=g,
+                         bevel=0.003),
+              k.cylinder("spike", 0.016, 0.085, (0, 0, 0.136), "brass", segs=12, radius_top=0.002, parent=g,
+                         bevel=False)):
+        p.attach(o, "DEF-spine.006")
     inf._gear(k, p, "rifle", front, back, bvh, pack=False)
     zc = p.J("neck").z
     hb, _ = back(0.0, zc - 0.28 * s)
-    u = Vector((-0.88, 0.0, 0.47)).normalized()
+    u = Vector((-0.55, 0.0, 0.83)).normalized()
     rf = k.empty("carbine", hb + Vector((0.17 * s, -0.05, -0.07 * s)), parent=p.g)
     xa = Vector((0, -1, 0))
     rf.rotation_euler = Matrix((xa, u, xa.cross(u))).transposed().to_euler()

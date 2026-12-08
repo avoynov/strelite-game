@@ -198,6 +198,7 @@ SPEC = {
     "paper_cream":   ("plain", dict(color=(0.78, 0.72, 0.58), rough=0.85, dust=0.5)),
     "bamboo":        ("plain", dict(color=(0.66, 0.58, 0.36), rough=0.5, dust=0.5)),
     "wicker":        ("plain", dict(color=(0.58, 0.45, 0.27), rough=0.9, dust=0.6)),
+    "horsehair_bay": ("plain", dict(color=(0.3, 0.14, 0.062), rough=0.5, dust=0.15)),   # rider: warm bay coat
     "horsehair_brown": ("plain", dict(color=(0.22, 0.12, 0.06), rough=0.65, dust=0.2)),
     "horsehair_white": ("plain", dict(color=(0.84, 0.82, 0.76), rough=0.6, dust=0.15)),
     # real see-through glass (Дяволско стъкло lenses and crystals)
