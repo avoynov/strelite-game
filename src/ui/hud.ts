@@ -656,8 +656,8 @@ export class Hud {
     const poor = this.game.money < cost;
     const pick = BRANCHES[tower.def].map((mod, i) => `
       <button class="btn primary branch-pick" data-action="upgrade" data-def="${i}" ${poor ? 'disabled' : ''}>
-        <span class="branch-name"><img class="branch-mark" src="${import.meta.env.BASE_URL}art/branches/${tower.def}-${i}.svg" alt="" aria-hidden="true">${escapeHtml(t(`branch.${tower.def}.${i}` as MessageKey))}</span>
-        <span class="branch-chips">${branchChips(mod).map((c) => `<span class="chip-s">${escapeHtml(c)}</span>`).join('')}</span>
+        <span class="branch-text"><span class="branch-name"><img class="branch-mark" src="${import.meta.env.BASE_URL}art/branches/${tower.def}-${i}.svg" alt="" aria-hidden="true">${escapeHtml(t(`branch.${tower.def}.${i}` as MessageKey))}</span>
+        <span class="branch-chips">${branchChips(mod).map((c) => `<span class="chip-s">${escapeHtml(c)}</span>`).join('')}</span></span>
         <span class="cost"><span class="ico ico-gold"></span>${cost}</span>
       </button>`).join('');
     return `<div class="branch-row" role="group" aria-label="${escapeHtml(t('branch.pick'))}">${pick}</div>`;
