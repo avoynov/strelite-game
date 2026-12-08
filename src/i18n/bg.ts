@@ -576,7 +576,7 @@ export const bg = {
   'enemy.banner': "Знаменосец",
   'enemy.smokecart': "Димна кола",
   'reserve.name': "Резерв",
-  'reserve.on': "Резерв: вкл. (+{n}% злато)",
+  'reserve.on': "Резерв: вкл. +{n}%",
   'reserve.off': "Резерв: изкл.",
   'reserve.locked': "Резервът идва с Главно управление {n}.",
   'toast.reserve': "Врагът вкарва резерва си.",

@@ -577,7 +577,7 @@ export const en: Record<MessageKey, string> = {
   'enemy.banner': "Banner-bearer",
   'enemy.smokecart': "Smoke cart",
   'reserve.name': "Reserve",
-  'reserve.on': "Reserve: on (+{n}% gold)",
+  'reserve.on': "Reserve: on +{n}%",
   'reserve.off': "Reserve: off",
   'reserve.locked': "The reserve comes with headquarters {n}.",
   'toast.reserve': "The enemy brings in its reserve.",
