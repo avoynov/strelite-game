@@ -26,6 +26,10 @@ NAMES = {
     "airship": {"bg": "Дирижабъл", "en": "Armoured airship"},
     "apc": {"bg": "БТР", "en": "Armoured personnel carrier"},
     "fortress": {"bg": "Крепост", "en": "Land fortress"},
+    "ram": {"bg": "Парен таран", "en": "Steam ram"},
+    "siegetower": {"bg": "Щурмова кула", "en": "Assault tower"},
+    "mole": {"bg": "Къртица", "en": "Steam mole"},
+    "bombard": {"bg": "Бомбарда", "en": "Rail bombard"},
 }
 
 
