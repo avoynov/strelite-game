@@ -35984,6 +35984,192 @@
    "flying": true,
    "flightHeightM": 10.0,
    "shadow": "no shadow in the sprite: draw a dark ellipse on the ground below it"
+  },
+  "armorcar": {
+   "name": {
+    "bg": "Бронекола",
+    "en": "Armoured car"
+   },
+   "placeholder": false,
+   "sheet": "enemies/armorcar",
+   "frames": "armorcar",
+   "directions": 16,
+   "lengthM": 5.4,
+   "radiusM": 2.7,
+   "move": {
+    "frames": 4,
+    "kind": "wheels",
+    "cycleM": 0.48171087355043496,
+    "fps": null,
+    "names": "armorcar_DD_FF",
+    "animation": "armorcar_DD_move"
+   }
+  },
+  "banner": {
+   "name": {
+    "bg": "Знаменосец",
+    "en": "Standard bearer"
+   },
+   "placeholder": false,
+   "sheet": "enemies/banner",
+   "frames": "banner",
+   "directions": 16,
+   "lengthM": 1.6,
+   "radiusM": 0.9,
+   "move": {
+    "frames": 12,
+    "kind": "walk",
+    "cycleM": 1.85,
+    "fps": null,
+    "names": "banner_DD_FF",
+    "animation": "banner_DD_move"
+   }
+  },
+  "boat": {
+   "name": {
+    "bg": "Летяща лодка",
+    "en": "Flying boat"
+   },
+   "placeholder": false,
+   "sheet": "enemies/boat",
+   "frames": "boat",
+   "directions": 16,
+   "lengthM": 16.0,
+   "radiusM": 7.2,
+   "move": {
+    "frames": 4,
+    "kind": "props",
+    "cycleM": null,
+    "fps": 20,
+    "names": "boat_DD_FF",
+    "animation": "boat_DD_move"
+   },
+   "flying": true,
+   "flightHeightM": 11.0,
+   "shadow": "no shadow in the sprite: draw a dark ellipse on the ground below it"
+  },
+  "glider": {
+   "name": {
+    "bg": "Делтапланерист",
+    "en": "Glider"
+   },
+   "placeholder": false,
+   "sheet": "enemies/glider",
+   "frames": "glider",
+   "directions": 16,
+   "lengthM": 4.3,
+   "radiusM": 2.76,
+   "move": {
+    "frames": 4,
+    "kind": "props",
+    "cycleM": null,
+    "fps": 8,
+    "names": "glider_DD_FF",
+    "animation": "glider_DD_move"
+   },
+   "flying": true,
+   "flightHeightM": 6.0,
+   "shadow": "no shadow in the sprite: draw a dark ellipse on the ground below it"
+  },
+  "rider": {
+   "name": {
+    "bg": "Конник",
+    "en": "Rider"
+   },
+   "placeholder": false,
+   "sheet": "enemies/rider",
+   "frames": "rider",
+   "directions": 16,
+   "lengthM": 2.6,
+   "radiusM": 1.28,
+   "move": {
+    "frames": 8,
+    "kind": "walk",
+    "cycleM": 4.0,
+    "fps": null,
+    "names": "rider_DD_FF",
+    "animation": "rider_DD_move"
+   }
+  },
+  "sapper": {
+   "name": {
+    "bg": "Сапьори",
+    "en": "Sappers"
+   },
+   "placeholder": false,
+   "sheet": "enemies/sapper",
+   "frames": "sapper",
+   "directions": 16,
+   "lengthM": 1.8,
+   "radiusM": 1.2,
+   "move": {
+    "frames": 12,
+    "kind": "walk",
+    "cycleM": 1.85,
+    "fps": null,
+    "names": "sapper_DD_FF",
+    "animation": "sapper_DD_move"
+   }
+  },
+  "shield": {
+   "name": {
+    "bg": "Костенурка",
+    "en": "Siege tortoise"
+   },
+   "placeholder": false,
+   "sheet": "enemies/shield",
+   "frames": "shield",
+   "directions": 16,
+   "lengthM": 6.0,
+   "radiusM": 3.2,
+   "move": {
+    "frames": 8,
+    "kind": "wheels",
+    "cycleM": 0.879645943005142,
+    "fps": null,
+    "names": "shield_DD_FF",
+    "animation": "shield_DD_move"
+   }
+  },
+  "smokecart": {
+   "name": {
+    "bg": "Димна кола",
+    "en": "Smoke cart"
+   },
+   "placeholder": false,
+   "sheet": "enemies/smokecart",
+   "frames": "smokecart",
+   "directions": 16,
+   "lengthM": 4.6,
+   "radiusM": 2.4,
+   "move": {
+    "frames": 4,
+    "kind": "wheels",
+    "cycleM": 0.2879793265790644,
+    "fps": null,
+    "names": "smokecart_DD_FF",
+    "animation": "smokecart_DD_move"
+   }
+  },
+  "wagon": {
+   "name": {
+    "bg": "Ремонтна кола",
+    "en": "Repair wagon"
+   },
+   "placeholder": false,
+   "sheet": "enemies/wagon",
+   "frames": "wagon",
+   "directions": 16,
+   "lengthM": 6.4,
+   "radiusM": 3.1,
+   "move": {
+    "frames": 4,
+    "kind": "wheels",
+    "cycleM": 0.44505895925855404,
+    "fps": null,
+    "names": "wagon_DD_FF",
+    "animation": "wagon_DD_move"
+   }
   }
  },
  "enemiesNote": "enemies/<model>@1x|@2x.json: frame <model>_NN faces game angle NN * 2*pi/directions (atan2(dy, dx) in grid cells, 0 = screen lower-right); anchor = the unit's ground centre; shadow included. With a 'move' entry, <model>_NN_FF are its movement frames (animation <model>_NN_move); <model>_NN stays the still (= frame 00). Distance-driven (cycleM set): frame = floor((distance / cycleM + phase) * frames) mod frames, phase a random 0..1 per unit; time-driven (fps set): frame = floor(t * fps + phase * frames) mod frames.",
