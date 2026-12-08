@@ -30,6 +30,8 @@ ap.add_argument("--target-y", type=float, default=0.0)
 ap.add_argument("--ppm", type=float, default=100)
 ap.add_argument("--samples", type=int, default=16)
 ap.add_argument("--out", required=True)
+ap.add_argument("--mirror-light", action="store_true",
+                help="mirror the sun across the camera's vertical plane (light the other side, for refs lit there)")
 a = ap.parse_args()
 
 model = importlib.import_module(f"strelite_art.models.{a.model}")
@@ -51,6 +53,23 @@ gd = (cam.location - Vector((0, 0, a.target_z)))
 gaz = math.atan2(gd.y, gd.x)                       # world angle of the camera, seen from above
 el = math.radians(a.el)
 d = Vector((math.cos(gaz) * math.cos(el), math.sin(gaz) * math.cos(el), math.sin(el)))
+if a.mirror_light:
+    def mirror(v):
+        s_ = math.atan2(v.y, v.x)
+        s2 = 2 * gaz - s_
+        h = math.hypot(v.x, v.y)
+        return Vector((h * math.cos(s2), h * math.sin(s2), v.z))
+    for ob in scene.objects:
+        if ob.type == "LIGHT" and ob.data.type == "SUN":
+            dvec = ob.matrix_world.to_3x3() @ Vector((0, 0, 1))      # toward the sun
+            ob.rotation_euler = mirror(dvec).to_track_quat("Z", "Y").to_euler()
+    if scene.world and scene.world.use_nodes:
+        for n in scene.world.node_tree.nodes:
+            if n.type == "TEX_SKY":
+                r = n.sun_rotation
+                v = Vector((math.sin(r), math.cos(r), 0))
+                m = mirror(v)
+                n.sun_rotation = math.atan2(m.x, m.y)
 # model front (+Y local) must point at world angle gaz - az(ccw): yaw = gaz - az - 90 deg
 root.rotation_euler = (0, 0, gaz - math.radians(a.az) - math.pi / 2)
 target = Vector((0, 0, a.target_z))

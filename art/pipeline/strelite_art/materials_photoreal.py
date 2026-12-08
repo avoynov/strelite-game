@@ -140,6 +140,13 @@ SPEC = {
     "boot_leather":  ("plain", dict(color=(0.05, 0.04, 0.034), rough=0.45, dust=0.15)),
     "glove":         ("plain", dict(color=(0.16, 0.11, 0.07), rough=0.66, dust=0.6)),
     # light weathered steel sheet of the steel tortoise and the dreadnought (user's Gemini refs)
+    # weathered riveted armour plate of the dreadnought and the smoke cart (Gemini refs)
+    "hull_steel":       ("hullplate", dict(color=(0.42, 0.45, 0.47), rough=0.55, wear=2.0, dust=0.9, rust=1.0)),
+    "hull_steel_dark":  ("hullplate", dict(color=(0.30, 0.32, 0.33), rough=0.6, wear=2.4, dust=1.1, rust=1.2)),
+    "hull_steel_small": ("hullplate", dict(color=(0.40, 0.42, 0.44), rough=0.55, wear=2.2, dust=1.0, rust=1.1,
+                                           plate=(0.55, 0.45))),
+    "hull_steel_small_dark": ("hullplate", dict(color=(0.31, 0.33, 0.34), rough=0.6, wear=2.6, dust=1.2, rust=1.3,
+                                                plate=(0.55, 0.45))),
     "steel_sheet":      ("painted", dict(color=(0.39, 0.405, 0.42), rough=0.5, wear=1.6, dust=0.9)),
     "steel_sheet_worn": ("painted", dict(color=(0.29, 0.30, 0.31), rough=0.56, wear=2.4, dust=1.2)),
     "bronze_dark":      ("metal", dict(color=(0.42, 0.25, 0.14), rough=0.42, dust=0.5, rust=0.2)),
@@ -587,6 +594,128 @@ def _painted(name, color, rough, wear=1.0, dust=1.0, primer=PRIMER, bare=BARE_ST
     h = g.math("SUBTRACT", g.math("MULTIPLY", g.noise(P, 160, detail=2), 0.12),
                g.math("MULTIPLY", primer_m, 0.5))
     g.finish(col, r, metallic, height=h, bump=0.35, bump_dist=0.0015)
+    return mat
+
+
+def _seams(g, P, size, width=0.016, rivet_off=0.045, pitch=0.1):
+    """Riveted plate seams on any face: a grid of cells (size = (along x/y, along z))
+    in model space, the two axes picked by the face's own normal (object space, so the
+    pattern turns with the model). Returns (seam, rivet) masks 0..1."""
+    tc = g.node("ShaderNodeNewGeometry")
+    vt = g.node("ShaderNodeVectorTransform", vector_type="NORMAL", convert_from="WORLD", convert_to="OBJECT")
+    g.L.new(tc.outputs["Normal"], vt.inputs[0])
+    sn = g.node("ShaderNodeSeparateXYZ")
+    g.L.new(vt.outputs["Vector"], sn.inputs[0])
+    sp = g.node("ShaderNodeSeparateXYZ")
+    g.L.new(P, sp.inputs[0])
+    sh, sv = size
+
+    def axis(a, sz):
+        f = g.math("FRACT", g.math("DIVIDE", a, sz))
+        d = g.math("MULTIPLY", g.math("ABSOLUTE", g.math("SUBTRACT", f, 0.5)), sz)   # metres from cell centre
+        edge = g.math("SUBTRACT", sz * 0.5, d)                                    # metres to the seam
+        seam = g.ramp(edge, width, width * 0.3)
+        line = g.ramp(g.math("ABSOLUTE", g.math("SUBTRACT", edge, rivet_off)), 0.016, 0.006)
+        return seam, line
+
+    def dots(a):
+        f = g.math("ABSOLUTE", g.math("SUBTRACT", g.math("FRACT", g.math("DIVIDE", a, pitch)), 0.5))
+        return g.ramp(f, 0.22, 0.12)
+    x, y, z = sp.outputs[0], sp.outputs[1], sp.outputs[2]
+    sx, lx = axis(x, sh)
+    sy, ly = axis(y, sh)
+    szz, lz = axis(z, sv)
+    ax, ay, az = (g.ramp(g.math("ABSOLUTE", c), 0.55, 0.8) for c in (sn.outputs[0], sn.outputs[1], sn.outputs[2]))
+    # side faces facing x: seams along y (vertical) and z (horizontal); rivets on lines next to them
+    seam_x = g.math("MAXIMUM", sy, szz)
+    riv_x = g.math("MAXIMUM", g.math("MULTIPLY", ly, dots(z)), g.math("MULTIPLY", lz, dots(y)))
+    seam_y = g.math("MAXIMUM", sx, szz)
+    riv_y = g.math("MAXIMUM", g.math("MULTIPLY", lx, dots(z)), g.math("MULTIPLY", lz, dots(x)))
+    seam_z = g.math("MAXIMUM", sx, sy)
+    riv_z = g.math("MAXIMUM", g.math("MULTIPLY", lx, dots(y)), g.math("MULTIPLY", ly, dots(x)))
+    seam = g.math("ADD", g.math("MULTIPLY", seam_x, ax),
+                  g.math("ADD", g.math("MULTIPLY", seam_y, ay), g.math("MULTIPLY", seam_z, az)))
+    riv = g.math("ADD", g.math("MULTIPLY", riv_x, ax),
+                 g.math("ADD", g.math("MULTIPLY", riv_y, ay), g.math("MULTIPLY", riv_z, az)))
+    return g.math("MINIMUM", seam, 1.0), g.math("MINIMUM", riv, 1.0)
+
+
+def _hullplate(name, color, rough, wear=2.0, dust=1.0, rust=1.0, plate=(1.25, 1.0), stripe=None):
+    """Weathered riveted armour plate of the big steam machines (dreadnought, smoke cart),
+    to the Gemini refs: blotchy faded paint in large patches, plate seams with rows of
+    rivets, dark grime and long rust runs below every seam and rivet, chipped edges
+    showing rust (not bright steel), mud thrown up from the tracks and wheels."""
+    mat = bpy.data.materials.new(f"{name}__photoreal")
+    g = Graph(mat)
+    P = g.coords()
+    geo = g.node("ShaderNodeNewGeometry")
+    seam, riv = _seams(g, P, plate)
+
+    # paint: per-plate tone (cell id noise) + large faded blotches + fine mottling
+    big = g.noise(P, 0.45, detail=3, rough=0.5)
+    mid = g.noise(P, 2.4, detail=6, rough=0.62, distortion=0.25)
+    fine = g.noise(P, 22, detail=5, rough=0.7)
+    tone = g.math("ADD", 0.72, g.math("ADD", g.math("MULTIPLY", big, 0.3),
+                                      g.math("ADD", g.math("MULTIPLY", mid, 0.22), g.math("MULTIPLY", fine, 0.08))))
+    tone = g.math("MULTIPLY", tone, g.math("ADD", 0.9, g.math("MULTIPLY", g.rnd(), 0.2)))
+    col = g.mix(1.0, rgb(color), tone, "MULTIPLY")
+    # faded, chalky patches (sun-bleached paint)
+    chalk = g.math("MULTIPLY", g.ramp(g.noise(P, 1.1, detail=5, rough=0.6), 0.45, 0.7), 0.5)
+    col = g.mix(chalk, col, (0.62, 0.64, 0.64, 1))
+
+    # edges via Bevel (convex and concave)
+    bev = g.node("ShaderNodeBevel", samples=6)
+    bev.inputs["Radius"].default_value = 0.03
+    dot = g.node("ShaderNodeVectorMath", operation="DOT_PRODUCT")
+    g.L.new(bev.outputs["Normal"], dot.inputs[0])
+    g.L.new(geo.outputs["Normal"], dot.inputs[1])
+    edge = g.ramp(dot.outputs["Value"], 0.995, 0.8)
+
+    chips = g.noise(P, 30, detail=8, rough=0.72)
+    chipval = g.math("ADD", g.math("MULTIPLY", edge, 0.55 * wear), g.math("ADD", g.math("MULTIPLY", chips, 0.8),
+                                                                       g.math("MULTIPLY", riv, 0.35)))
+    chip_m = g.ramp(chipval, 0.66, 0.72)
+
+    # rust and grime runs: start at seams/rivets/edges and run down steep faces
+    _, nz, pz = g.world()
+    steep = g.ramp(g.math("ABSOLUTE", nz), 0.8, 0.35)
+    streak = g.noise(g.scale_vec(P, (18, 18, 0.9)), 1.0, detail=5, rough=0.6)
+    run_r = g.math("MULTIPLY", g.ramp(streak, 0.5, 0.7), g.math("MULTIPLY", steep, 0.95 * rust))
+    run_r = g.math("MULTIPLY", run_r, g.ramp(g.noise(P, 0.9, detail=3), 0.3, 0.55))
+    streak2 = g.noise(g.scale_vec(P, (30, 30, 1.3)), 1.0, detail=5, rough=0.6)
+    run_d = g.math("MULTIPLY", g.ramp(streak2, 0.45, 0.7), g.math("MULTIPLY", steep, 0.85))
+    rust_spot = g.math("MULTIPLY", g.ramp(g.noise(P, 4.5, detail=8, rough=0.7), 0.56, 0.68), 0.95 * rust)
+    rust_m = g.math("MINIMUM", g.math("ADD", g.math("ADD", run_r, rust_spot),
+                                      g.math("MULTIPLY", g.math("MAXIMUM", seam, riv), 0.45 * rust)), 1.0)
+
+    col = g.mix(g.math("MULTIPLY", run_d, 0.7), col, (0.07, 0.06, 0.05, 1))
+    rcol = g.mix(g.noise(P, 12, detail=4), rgb(RUST), rgb((0.45, 0.22, 0.09)))
+    col = g.mix(rust_m, col, rcol)
+    col = g.mix(chip_m, col, g.mix(0.5, rgb(RUST), rgb((0.16, 0.15, 0.14))))
+    # seams: dark lines; rivet heads a shade lighter on top
+    col = g.mix(g.math("MULTIPLY", seam, 0.85), col, (0.035, 0.032, 0.03, 1))
+    col = g.mix(g.math("MULTIPLY", riv, 0.25), col, (0.7, 0.7, 0.68, 1))
+    if stripe is not None:
+        pass
+    # grime in cavities, mud up from the ground
+    dust_m, top, cavity = _dust_mask(g, P, dust)
+    col = g.mix(g.math("MULTIPLY", cavity, 0.75), col, (0.03, 0.026, 0.022, 1))
+    mud = g.math("MULTIPLY", g.ramp(pz, 1.8, 0.4), g.math("ADD", 0.4, g.math("MULTIPLY", g.noise(P, 6, detail=6), 0.6)))
+    col = g.mix(g.math("MULTIPLY", mud, 0.85 * dust), col, rgb((0.36, 0.29, 0.21)))
+    col = g.mix(dust_m, col, rgb(DUST))
+
+    r = g.math("ADD", rough, g.math("MULTIPLY", g.math("SUBTRACT", mid, 0.5), 0.25))
+    r = g.mixf(rust_m, r, 0.85)
+    r = g.mixf(chip_m, r, 0.6)
+    r = g.mixf(g.math("MAXIMUM", dust_m, g.math("MULTIPLY", mud, 0.8)), r, 0.95)
+    r = g.mixf(g.math("MULTIPLY", top, 0.3), r, g.math("SUBTRACT", rough, 0.12))
+
+    # relief: seams are grooves, rivets domes, rust is pitted, paint has orange peel
+    h = g.math("ADD", g.math("MULTIPLY", riv, 1.0), g.math("MULTIPLY", seam, -1.0))
+    h = g.math("ADD", h, g.math("MULTIPLY", g.math("MULTIPLY", g.noise(P, 70, detail=4), rust_m), 0.35))
+    h = g.math("SUBTRACT", h, g.math("MULTIPLY", chip_m, 0.3))
+    h = g.math("ADD", h, g.math("MULTIPLY", g.noise(P, 180, detail=2), 0.05))
+    g.finish(col, r, 0.0, height=h, bump=0.6, bump_dist=0.004)
     return mat
 
 
@@ -1206,7 +1335,7 @@ def _bonegloss(name, color, vein, rough, metallic=0.0):
     return mat
 
 
-_BUILDERS = {"veil": _veil, "bonegloss": _bonegloss, "painted": _painted, "metal": _metal, "plain": _plain, "wood": _wood, "timber": _timber,
+_BUILDERS = {"hullplate": _hullplate, "veil": _veil, "bonegloss": _bonegloss, "painted": _painted, "metal": _metal, "plain": _plain, "wood": _wood, "timber": _timber,
              "stone": _stone, "dirt": _dirt, "grass": _grass, "bore": _bore, "cloth": _cloth,
              "geotextile": _geotextile, "concrete": _concrete, "log": _log, "camo_net": _camo_net,
              "screen": _screen, "ember": _ember, "arc": _arc, "lamp": _lamp, "glass": _glass, "glow": _glow, "scales": _scales,
