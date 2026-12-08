@@ -1237,14 +1237,24 @@ body.in-base .ars-vets { display: block; grid-column: 1 / -1; font-size: calc(12
 .branch-mark { width: calc(20px * var(--ts, 1)); height: calc(20px * var(--ts, 1)); vertical-align: -4px; margin-right: 4px; }
 
 /* Missions: the reserve sits small beside the start button. */
-.wave-row { display: flex; gap: 0; align-items: stretch; }
-.wave-row .btn.go { flex: 1; width: auto; margin-left: -12px; padding-left: 24px; }
-/* Same slant and height as the start button, so the two read as one bar split by a thin seam. */
-.wave-row .reserve-chip {
-  margin: 0; flex: 0 0 30%; min-height: 48px; padding: 4px 26px 4px 18px;
+.wave-row {
+  display: flex; gap: 0; align-items: stretch; height: 52px;
+  /* One bar: the outer corners slant like the start button's; the two halves meet in a parallel seam. */
   clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+}
+.wave-row .btn.go, .wave-row .reserve-chip { height: 100%; min-height: 0; margin: 0; }
+.wave-row .btn.go {
+  flex: 1; width: auto; margin-left: -14px; padding-left: 30px;
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%);
+}
+.wave-row .reserve-chip {
+  flex: 0 0 30%; padding: 4px 24px 4px 20px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
   white-space: normal; line-height: 1.15; font-size: calc(12px * var(--ts, 1));
   display: flex; align-items: center; justify-content: center; text-align: center;
+  /* Lit like the start button (top highlight, dark bottom band), so its edges show against the panel. */
+  background: linear-gradient(180deg, #535c4c, #2c3227);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -3px 0 rgba(0, 0, 0, 0.45);
 }
 .wave-row .reserve-chip.on { background: linear-gradient(180deg, #ffd27a 0%, #e0a33a 45%, #a86d1c 100%); color: #1b1306; }
 .wave-row .reserve-note { margin: 0; flex: 0 0 auto; max-width: 34%; align-self: center; font-size: calc(11px * var(--ts, 1)); }
