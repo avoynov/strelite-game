@@ -43,6 +43,9 @@ BANDS = [(Z0, 2.5, "solid"), (2.5, 3.4, "slits"), (4.3, 5.2, "slits"), (6.0, Z1,
 FLOORS = (2.5, 4.3, 6.0)
 OPEN = ((3.4, 4.3), (5.2, 6.0))
 
+# where the game puts its smoke_plume effect (stack mouths, model metres, unit facing +Y)
+SMOKE_POINTS = [(0.35, -1.25, DECK_Z + 0.62 + 1.87)]
+
 MOVE_FRAMES = 4
 MOVE_KIND = "tracks"
 PLAN = vehicle.TrackPlan(ROAD_Y, IDLER_YZ, SPROCKET_YZ, N_ROAD, N_IDLER, N_SPROCKET, PITCH, THICK, GROUSER)

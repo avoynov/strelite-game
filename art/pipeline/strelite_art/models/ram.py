@@ -45,6 +45,9 @@ RAM_Z = 1.62
 RAM_TIP_Y = 4.95          # front face of the beam collar; the head goes on from here
 FRONT_Y, MID_Y, REAR_Y = 3.12, 1.82, -0.98   # front gable, house front, house rear
 
+# where the game puts its smoke_plume effect (stack mouths, model metres, unit facing +Y)
+SMOKE_POINTS = [(0.32, (MID_Y + REAR_Y) / 2 + 0.35, 3.05 - 0.38 + 0.45)]   # 3.05 = HOUSE_APEX_Z
+
 MOVE_FRAMES = 4
 MOVE_KIND = "tracks"
 

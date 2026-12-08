@@ -34,6 +34,9 @@ IDLER_YZ, SPROCKET_YZ = (1.3, 0.5), (-1.62, 0.5)
 N_ROAD, N_IDLER, N_SPROCKET = 11, 14, 14
 PITCH = 0.14
 
+# where the game puts its smoke_plume effect (stack mouths, model metres, unit facing +Y)
+SMOKE_POINTS = [(0.0, -1.45, Z_BODY + R_BODY - 0.02 + 0.63)]
+
 MOVE_FRAMES = 4
 MOVE_KIND = "tracks"
 PLAN = vehicle.TrackPlan(ROAD_Y, IDLER_YZ, SPROCKET_YZ, N_ROAD, N_IDLER, N_SPROCKET, PITCH, THICK, GROUSER)

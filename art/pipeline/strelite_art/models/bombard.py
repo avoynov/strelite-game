@@ -52,6 +52,9 @@ CHEEK_X = 0.7
 WINCH_HW = (0.36, 2.05, DECK_Z + 1.0)   # winch hand wheel centre
 R_HAND = 0.27
 
+# where the game puts its smoke_plume effect (stack mouths, model metres, unit facing +Y)
+SMOKE_POINTS = [(0.0, -2.63 * SCALE, (DECK_Z + 1.05 + 1.29) * SCALE)]
+
 MOVE_FRAMES = 4
 MOVE_KIND = "wheels"
 MOVE_CYCLE_M = 2 * math.pi * R_SMALL * SCALE / SPOKES_SMALL
@@ -463,9 +466,10 @@ def _steam_plant(k, root):
                radius_top=0.11)
     # firebox door and grate facing the rear, a coal chute below
     fd = vb + Vector((0, -r - 0.01, 0.38))
-    k.box("firebox_door", (0.36, 0.05, 0.34), fd, "iron_rust", parent=root, bevel=0.01)
-    for i in range(5):
-        k.box("door_rib", (0.03, 0.02, 0.28), fd + Vector((-0.12 + i * 0.06, -0.035, 0)), "iron_black",
+    k.box("firebox_frame", (0.4, 0.05, 0.38), fd, "iron_rust", parent=root, bevel=0.01)
+    k.box("firebox_glow", (0.3, 0.02, 0.26), fd + Vector((0, -0.03, 0)), "ember", parent=root, bevel=False)
+    for i in range(6):
+        k.box("door_rib", (0.035, 0.03, 0.28), fd + Vector((-0.125 + i * 0.05, -0.05, 0)), "iron_black",
               parent=root, bevel=False)
     k.box("door_latch", (0.2, 0.03, 0.03), fd + Vector((0.06, -0.05, 0.05)), "brass", parent=root, bevel=False)
     # gauges on posts, valves and pipes between boiler and mount

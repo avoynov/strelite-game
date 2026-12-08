@@ -108,8 +108,9 @@ SPEC = {
     "paint_blue":    ("painted", dict(color=(0.08, 0.16, 0.42), rough=0.45, wear=0.6, dust=0.3)),
     "paint_enemy_worn": ("painted", dict(color=ENEMY_GREY, rough=0.58, wear=1.6, dust=0.8)),
     # siege engines (ram, tower, mole, bombard): pale weathered steel grey, as on the user's references
-    "paint_siege":      ("painted", dict(color=(0.27, 0.28, 0.29), rough=0.5, wear=1.3, dust=0.7)),
-    "paint_siege_worn": ("painted", dict(color=(0.23, 0.24, 0.25), rough=0.55, wear=2.0, dust=1.0)),
+    # siege engines: hard-used front-line steel, chipped to bare metal, rust streaks, mud
+    "paint_siege":      ("painted", dict(color=(0.27, 0.28, 0.29), rough=0.5, wear=1.7, dust=0.9)),
+    "paint_siege_worn": ("painted", dict(color=(0.23, 0.24, 0.25), rough=0.55, wear=2.3, dust=1.15)),
     "track_steel":   ("metal", dict(color=(0.20, 0.19, 0.18), rough=0.55, dust=0.9, rust=0.7)),
     "canvas":        ("cloth", dict(color=(0.27, 0.27, 0.22), alt=(0.23, 0.24, 0.20), dust=0.5, wrinkle=5.0)),
     # doped envelope fabric of the airship (slate dope over linen), two batches for the gores
