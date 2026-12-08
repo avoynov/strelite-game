@@ -1,3 +1,4 @@
+import { applyTextSize, readTextSize, TEXT_SIZE_IDS, type TextSize } from '../textSize';
 import { getLang, setLang, t, type Lang } from '../i18n';
 import type { AudioSettings } from '../audio/audio';
 import type { QualityChoice } from '../perf';
@@ -64,6 +65,9 @@ export class PauseMenu {
         case 'lang':
           setLang(value as Lang);
           break;
+        case 'text':
+          applyTextSize(value as TextSize);
+          break;
         case 'install':
           if (this.cb.installWay() === 'ios') this.iosHelp = !this.iosHelp;
           else this.cb.install();
@@ -113,6 +117,7 @@ export class PauseMenu {
   private render(): void {
     const a = this.cb.audio();
     const q = this.cb.quality();
+    const ts = readTextSize();
     const way = this.cb.installWay();
     const pct = (v: number) => Math.round(v * 100);
     const slider = (key: 'music' | 'sfx') => `
@@ -168,6 +173,12 @@ export class PauseMenu {
           <h2>${t('pause.language')}</h2>
           <div class="pm-seg" role="radiogroup">
             ${LANGS.map((l) => `<button class="${getLang() === l ? 'on' : ''}" role="radio" aria-checked="${getLang() === l}" data-pm="lang:${l}">${t(`lang.${l}`)}</button>`).join('')}
+          </div>
+        </section>
+        <section class="pm-group">
+          <h2>${t('pause.textSize')}</h2>
+          <div class="pm-seg" role="radiogroup">
+            ${TEXT_SIZE_IDS.map((v) => `<button class="${ts === v ? 'on' : ''}" role="radio" aria-checked="${ts === v}" data-pm="text:${v}">${t(`textSize.${v}`)}</button>`).join('')}
           </div>
         </section>
         ${install}

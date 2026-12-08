@@ -148,6 +148,12 @@ export interface EnemyDef {
   disarm?: number;
   /** Base mode: a flyer that lands by its goal and lets out this unit. */
   lands?: string;
+  /** Banner-bearer: other ground units within `reach` tiles move this share faster (not stacking). */
+  rally?: { speed: number; reach: number };
+  /** Smoke cart: units within `reach` tiles of it are hidden from guns further than `seen` tiles off. */
+  smoke?: { reach: number; seen: number };
+  /** Comes only with the reserve the player calls on (never in the plain waves). */
+  reserve?: boolean;
   /** Boss: lets out an escort when its health falls to each of these shares. */
   escort?: { at: readonly number[]; units: ReadonlyArray<{ enemy: string; count: number }> };
   /** Siege mode: how it attacks guns and fences; units without one only pass by. */
@@ -422,6 +428,9 @@ export type TowerId = keyof typeof TOWERS;
 /** In the order the laboratory opens them (the order the arsenal and the build menu show). */
 export const TOWER_IDS: TowerId[] = ['crossbow', 'zis3', 'howitzer', 'scorpion', 'zadnoper', 'trebuchet', 'flasher', 'rockets', 'tarkan', 'greekfire', 'ricochet', 'railgun', 'glass', 'harpoon', 'bees'];
 
+/** unlockLevel of the reserve's units: no plain wave reaches it. */
+export const RESERVE_ONLY = 1_000_000;
+
 /** The doc's enemy roster: health and armour spread wide so both overkill and armour bite. */
 export const ENEMIES = {
   infantry: { id: 'infantry', baseHp: 20, armor: 0, speed: 1.0, leakDamage: 1, radius: 0.3, baseReward: 1, unlockLevel: 1, assault: { kind: 'shoot', damage: 2, interval: 1, range: 2 }, detour: 8 },
@@ -446,6 +455,13 @@ export const ENEMIES = {
   shield: { id: 'shield', baseHp: 700, armor: 18, speed: 0.5, leakDamage: 4, radius: 0.8, baseReward: 18, unlockLevel: 76, machine: true, aura: { armor: 6, reach: 1.5 }, assault: { kind: 'ram', damage: 40, interval: 2.5, range: 0.4 }, detour: 3 },
   /** Flying boat: a slow armoured flyer that bombs what is under it. */
   boat: { id: 'boat', baseHp: 1000, armor: 12, speed: 0.45, leakDamage: 5, radius: 1.8, baseReward: 20, air: true, unlockLevel: 112 },
+  // The reserve (user 2026-12-07): they come only when the player calls it before a battle, for more gold.
+  /** Siege tower: slow and heavy, it rams through fences and lets out a squad when it falls. */
+  siegetower: { id: 'siegetower', baseHp: 900, armor: 10, speed: 0.4, leakDamage: 4, radius: 1.0, baseReward: 16, unlockLevel: RESERVE_ONLY, reserve: true, machine: true, dropsOnDeath: { enemy: 'infantry', count: 6 }, assault: { kind: 'ram', damage: 35, interval: 2.5, range: 0.4 }, detour: 0 },
+  /** Banner-bearer: those around him march faster. */
+  banner: { id: 'banner', baseHp: 70, armor: 2, speed: 0.95, leakDamage: 1, radius: 0.3, baseReward: 4, unlockLevel: RESERVE_ONLY, reserve: true, rally: { speed: 0.25, reach: 2 }, assault: { kind: 'shoot', damage: 2, interval: 1, range: 2 }, detour: 8 },
+  /** Smoke cart: its cloud hides those near it from guns further off. */
+  smokecart: { id: 'smokecart', baseHp: 240, armor: 4, speed: 0.85, leakDamage: 2, radius: 0.7, baseReward: 7, unlockLevel: RESERVE_ONLY, reserve: true, machine: true, smoke: { reach: 2.2, seen: 4 } },
   /** Dreadnought: the last boss, from map 159; lets out an escort as it breaks up; pits and leg traps do nothing to it. */
   dreadnought: {
     id: 'dreadnought',
@@ -525,6 +541,9 @@ export const BASE_ROLES: Record<EnemyId, BaseRole> = {
   shield: { goal: 'gun', assault: ENEMIES.shield.assault, detour: ENEMIES.shield.detour },
   boat: { goal: 'gun', assault: { kind: 'bomb', damage: 40, interval: 3, range: 0.8 }, detour: 0 },
   dreadnought: { goal: 'hq', assault: ENEMIES.dreadnought.assault, detour: 0 },
+  siegetower: { goal: 'fence', assault: ENEMIES.siegetower.assault, detour: 0 },
+  banner: { goal: 'nearest', assault: { kind: 'shoot', damage: 2, interval: 1, range: 1.8 }, detour: ENEMIES.banner.detour },
+  smokecart: { goal: 'gun', assault: { kind: 'ram', damage: 6, interval: 2, range: 0.4 }, detour: 4 },
 };
 
 /** Siege mode: a unit with no assault stuck at a wall leans on it this hard (per second), so no wave can stall. */

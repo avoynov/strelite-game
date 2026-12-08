@@ -231,6 +231,8 @@ export interface BaseGun {
   job?: GunJob;
   /** Kills in the base's battles: the gun's veteran rank (src/sim/progress.ts). */
   kills?: number;
+  /** Branch picked on the way to level V (0 or 1; src/sim/branches.ts). */
+  branch?: number;
 }
 
 export interface GunJob {
@@ -374,6 +376,7 @@ export function sanitizeBase(raw: unknown): BaseState {
       const gun: BaseGun = { def, level, cx, cy, hp, invested: int(g.invested, 0, 1e9) ?? 0 };
       const kills = int(g.kills, 0, 1e9);
       if (kills) gun.kills = kills;
+      if (g.branch === 0 || g.branch === 1) gun.branch = g.branch;
       const j = g.job as Record<string, unknown> | undefined;
       if (j && (j.kind === 'build' || j.kind === 'upgrade' || j.kind === 'repair') && typeof j.endsAt === 'number' && Number.isFinite(j.endsAt)) gun.job = { kind: j.kind, endsAt: j.endsAt };
       if (hp <= 0 && gun.job?.kind !== 'repair') delete gun.job;

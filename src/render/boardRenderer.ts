@@ -1,3 +1,4 @@
+import { COMMANDER } from '../sim/commander';
 import { Assets, ColorMatrixFilter, Container, Graphics, Matrix, Sprite, Text, TilingSprite, type Texture } from 'pixi.js';
 import { ENEMIES, METRES_PER_TILE, TOWERS, type TowerDef, type TowerId } from '../sim/content';
 import { isWreck, type Building, type Fence, type Game, type Tower } from '../sim/game';
@@ -37,7 +38,9 @@ export type Selection =
   /** A gun about to be built, footprint's top-left cell at (cx, cy). */
   | { kind: 'place'; def: TowerId; cx: number; cy: number }
   /** Siege mode: a whole row of fences, by id ("select row"). */
-  | { kind: 'fences'; ids: number[] };
+  | { kind: 'fences'; ids: number[] }
+  /** The Войвода; a tap on the ground then sends him there. */
+  | { kind: 'commander' };
 
 /**
  * The half-grey, see-through picture of what is about to be built, standing
@@ -212,6 +215,8 @@ export class BoardRenderer {
   private readonly buildingViews = new Map<BuildingKind, BuildingView>();
     /** The raid that provokes an attack: friendly riders. */
   private readonly raiderViews: PixiEnemyView[] = [];
+  /** The Войвода: his own art when there is any, else a soldier's in gold. */
+  private commanderView: PixiEnemyView | null = null;
   /** Base mode: marks over the base: the sealed daily order over the muster, star medals by the headquarters. */
   marks = { envelope: false, medals: 0 };
   /** Base mode: the camera has been put on the base once. */
@@ -721,6 +726,28 @@ export class BoardRenderer {
     });
   }
 
+  private syncCommander(alpha: number): void {
+    const c = this.game.commander;
+    if (!c || c.down) {
+      if (this.commanderView) {
+        this.commanderView.destroy();
+        this.commanderView = null;
+      }
+      return;
+    }
+    if (!this.commanderView) {
+      const own = this.art?.manifest.allies?.voivode;
+      const def = own ?? this.art?.manifest.enemies?.infantry;
+      const view = this.art && def ? new SpriteEnemyView(this.art, def, own ? 'voivode' : 'infantry', this.artScale() * 1.15, METRES_PER_TILE) : new PlaceholderEnemyView('infantry', ENEMIES.infantry.radius * 1.2);
+      if (!own) view.node.tint = 0xffd27a;
+      this.objects.addChild(view.node);
+      this.commanderView = view;
+    }
+    this.commanderView.place(c.px + (c.x - c.px) * alpha, c.py + (c.y - c.py) * alpha);
+    this.commanderView.setHeading(c.heading);
+    this.commanderView.setHealth(c.hp / c.maxHp);
+  }
+
   private wreckArt(t: Tower): boolean {
     return !!this.art?.level(t.def, t.level + 1)?.states?.wreck;
   }
@@ -743,6 +770,9 @@ export class BoardRenderer {
     } else if (selection?.kind === 'trap') {
       const tr = this.game.trapById(selection.id);
       if (tr) f = { cx: tr.cx, cy: tr.cy, size: 1, tall: 0.3 };
+    } else if (selection?.kind === 'commander') {
+      const c = this.game.commander;
+      if (c) f = { cx: c.x - 0.5, cy: c.y - 0.5, size: 1, tall: 0.9 };
     } else if (selection?.kind === 'fences') {
       const row = selection.ids.map((id) => this.game.fenceById(id)).filter((x): x is Fence => !!x);
       const mid = [...row].sort((a, b) => a.cx + a.cy - (b.cx + b.cy))[row.length >> 1];
@@ -1083,6 +1113,13 @@ export class BoardRenderer {
     } else if (selection?.kind === 'trap') {
       const tr = game.trapById(selection.id);
       if (tr) o.poly(diamond(tr.cx, tr.cy, tr.cx + 1, tr.cy + 1)).stroke({ width: 2.5, color: PALETTE.hover, alpha: 0.9 });
+    } else if (selection?.kind === 'commander') {
+      const c = game.commander;
+      if (c && !c.down) {
+        range(c.x, c.y, COMMANDER.range);
+        // Where he was sent, while he walks there.
+        if (Math.hypot(c.tx - c.x, c.ty - c.y) > 0.1) o.circle(isoX(c.tx, c.ty), isoY(c.tx, c.ty), 5).fill({ color: PALETTE.hover, alpha: 0.9 });
+      }
     } else if (selection?.kind === 'fences') {
       for (const id of selection.ids) {
         const f = game.fenceById(id);
@@ -1476,6 +1513,7 @@ export class BoardRenderer {
     if (this.game.hq) this.syncBuildings();
     this.syncEnemies(alpha);
     this.syncRaid();
+    this.syncCommander(alpha);
     this.drawOverlay(selection, armed);
     this.drawTraps();
     this.drawShots(alpha, dtSeconds);

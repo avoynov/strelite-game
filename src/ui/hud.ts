@@ -8,6 +8,10 @@ import { arsenalGuns, BASE_RULES, buildingHp, builders, gunJobSeconds, HQ_LEVELS
 import { formatDuration } from './lab';
 import { writeAimPrefs } from '../aimPrefs';
 import { hqBrings, roman } from '../sim/research';
+import { commanderLevel, isDown, skillsAt, SKILLS, toNextLevel } from '../sim/commander';
+import { readCommander } from '../commanderStore';
+import { RESERVE } from '../sim/waves';
+import { BRANCH_LEVEL, BRANCHES, type BranchMod } from '../sim/branches';
 import { MAX_RANK, medalsFor, STARS, toNextRank, type Order, type OrderState } from '../sim/progress';
 
 /** A finished mission: stars won and what they, a medal and the daily order paid. */
@@ -456,8 +460,10 @@ export class Hud {
       : g.phase === 'build' && g.raidTime === null
       ? `<button class="btn go" data-action="wave">${t('action.startWave', { n: g.wave + 1 })}</button>`
       : `<button class="btn go" disabled>${t('action.waveRunning')}</button>`;
+    // Missions: before the first wave the reserve can be called on, beside the start button.
+    const reserve = !base && g.wave === 0 && g.phase === 'build' ? this.reserveHtml() : '';
     if (!body && !waveBtn) return '';
-    return `<div class="panel-body">${body}</div>${waveBtn}`;
+    return `<div class="panel-body">${body}</div>${reserve && waveBtn ? `<div class="wave-row">${reserve}${waveBtn}</div>` : `${reserve}${waveBtn}`}`;
   }
 
   /**
@@ -561,6 +567,21 @@ export class Hud {
             <button class="btn" data-action="trapSell">${t('action.sell')}<span class="cost">+${g.trapSellValue(tr)}</span></button>
           </div>
         </div>`;
+    } else if (sel?.kind === 'commander' && g.commander && !g.commander.down) {
+      const c = g.commander;
+      const skills = c.skills.map((sk) => {
+        const wait = c.ready[sk];
+        return `<button class="btn${wait > 0 ? '' : ' primary'}" data-action="skill" data-def="${sk}" ${wait > 0 || g.phase !== 'wave' ? 'disabled' : ''}>${escapeHtml(t(`commander.skill.${sk}`))}${wait > 0 ? `<span class="cost">${Math.ceil(wait)} s</span>` : ''}</button>`;
+      }).join('');
+      body = `
+        <div class="row">
+          <div class="info">
+            <div class="title">${t('commander.name')} · ${t('tower.level', { n: c.level })}</div>
+            <div class="stats muted"><span>${t('stat.hp')} <b>${Math.ceil(c.hp)}/${c.maxHp}</b></span>${c.forwardLeft > 0 ? `<span>${t('commander.skill.forward')} ${Math.ceil(c.forwardLeft)} s</span>` : ''}</div>
+            <div class="stats muted"><span>${escapeHtml(t('commander.moveHint'))}</span></div>
+          </div>
+          <div class="actions">${skills}</div>
+        </div>`;
     } else if (sel?.kind === 'tower' && g.towerById(sel.id) && isWreck(g.towerById(sel.id)!)) {
       const tower = g.towerById(sel.id)!;
       const cost = g.rebuildCost(tower);
@@ -596,7 +617,7 @@ export class Hud {
       body = `
         <div class="row">
           <div class="info">
-            <div class="title">${escapeHtml(t(`tower.${tower.def}`))} · ${t('tower.level', { n: tower.level + 1 })}${rank ? ` · ${escapeHtml(rankName(rank))}` : ''}</div>
+            <div class="title">${escapeHtml(t(`tower.${tower.def}`))} · ${t('tower.level', { n: tower.level + 1 })}${tower.level >= BRANCH_LEVEL && tower.branch !== undefined ? ` · <img class="branch-mark" src="${import.meta.env.BASE_URL}art/branches/${tower.def}-${tower.branch}.svg" alt="" aria-hidden="true">${escapeHtml(t(`branch.${tower.def}.${tower.branch}` as MessageKey))}` : ''}${rank ? ` · ${escapeHtml(rankName(rank))}` : ''}</div>
             ${tower.job ? `<div class="stats job"><span>${t(tower.job.kind === 'build' ? 'job.build' : 'job.upgrade', { n: tower.level + 2, time: formatDuration((tower.job.endsAt - Date.now()) / 1000) })}</span></div>` : ''}
             ${g.mode === 'siege' ? `<div class="stats muted"><span>${t('stat.hp')} <b>${Math.ceil(tower.hp)}/${tower.maxHp}</b></span></div>` : ''}
             ${this.aimHtml(tower)}
@@ -610,7 +631,10 @@ export class Hud {
               ? `<button class="btn" disabled>${t(hqReady ? 'tower.levelAfter' : 'tower.levelHq', { n: tower.level + 2, h: gate.hq })}</button>`
               : gate
               ? `<button class="btn" data-action="lab">${t('tower.levelLocked', { n: tower.level + 2 })}</button>`
+              : tower.level + 1 === BRANCH_LEVEL
+              ? this.branchPickHtml(tower, up)
               : `<button class="btn primary" data-action="upgrade">${t('action.upgrade')}<span class="cost"><span class="ico ico-gold"></span>${up}</span></button>`}
+            ${this.branchSwitchHtml(tower)}
             ${this.repairHtml(tower)}
             <button class="btn" data-action="sell">${t('action.sell')}<span class="cost">+${g.sellValue(tower)}</span></button>
           </div>
@@ -618,6 +642,34 @@ export class Hud {
         </div>`;
     }
     return body;
+  }
+
+  /** The reserve toggle before a battle (from headquarters III), or what it waits for. */
+  private reserveHtml(): string {
+    const g = this.game;
+    if (!g.reserveOpen) return `<p class="sh-note reserve-note">${escapeHtml(t('reserve.locked', { n: RESERVE.hq + 1 }))}</p>`;
+    return `<button class="chip reserve-chip${g.reserve ? ' on' : ''}" data-action="reserve" aria-pressed="${g.reserve}">${escapeHtml(g.reserve ? t('reserve.on', { n: Math.round(RESERVE.gold * 100) }) : t('reserve.off'))}</button>`;
+  }
+
+  /** Raising a gun to level V: one button per branch, each with what it changes. */
+  private branchPickHtml(tower: Tower, cost: number): string {
+    const poor = this.game.money < cost;
+    const pick = BRANCHES[tower.def].map((mod, i) => `
+      <button class="btn primary branch-pick" data-action="upgrade" data-def="${i}" ${poor ? 'disabled' : ''}>
+        <span class="branch-text"><span class="branch-name"><img class="branch-mark" src="${import.meta.env.BASE_URL}art/branches/${tower.def}-${i}.svg" alt="" aria-hidden="true">${escapeHtml(t(`branch.${tower.def}.${i}` as MessageKey))}</span>
+        <span class="branch-chips">${branchChips(mod).map((c) => `<span class="chip-s">${escapeHtml(c)}</span>`).join('')}</span></span>
+        <span class="cost"><span class="ico ico-gold"></span>${cost}</span>
+      </button>`).join('');
+    return `<div class="branch-row" role="group" aria-label="${escapeHtml(t('branch.pick'))}">${pick}</div>`;
+  }
+
+  /** From level V: switch to the other branch for gold (not during an attack). */
+  private branchSwitchHtml(tower: Tower): string {
+    const g = this.game;
+    const cost = g.branchSwitchCost(tower);
+    if (cost === null || tower.job || g.inBattle) return '';
+    const other = (tower.branch ?? 0) === 0 ? 1 : 0;
+    return `<button class="btn" data-action="branchSwitch" ${g.money < cost ? 'disabled' : ''}>${escapeHtml(t('branch.switch', { name: t(`branch.${tower.def}.${other}` as MessageKey) }))}<span class="cost"><span class="ico ico-gold"></span>${cost}</span></button>`;
   }
 
   /** One row of a now → next table; the next value is marked when it is better. */
@@ -745,8 +797,10 @@ export class Hud {
           const now = this.effectLines(what, level);
           const was = new Set(now);
           lines = [t('info.hp', { a: buildingHp(what, level), b: buildingHp(what, level + 1) })];
-          if (what === 'muster') lines.push(t('info.musterNext'));
-          else for (const l of this.effectLines(what, level + 1)) if (!was.has(l)) lines.push(l);
+          if (what === 'muster') {
+            lines.push(t('info.musterNext'));
+            for (const sk of skillsAt(level + 1)) if (!skillsAt(level).includes(sk)) lines.push(t('commander.opens', { name: t(`commander.skill.${sk}`) }));
+          } else for (const l of this.effectLines(what, level + 1)) if (!was.has(l)) lines.push(l);
           if (what === 'hq') {
             const opens = hqBrings(level + 2);
             if (opens.length) lines.push(t('building.hqOpens', { n: level + 2, list: opens.map((o) => `${t(`tower.${o.gun}` as MessageKey)} ${roman(o.levels)}`).join(', ') }));
@@ -774,6 +828,7 @@ export class Hud {
             <li>${escapeHtml(t('step.gold', { x: BASE_RULES.goldFactor }))}</li>
             <li>${escapeHtml(t('step.stop', { max: Math.round(BASE_RULES.lossShare * 100) }))}</li>
           </ul>
+          ${this.reserveHtml()}
           <p class="sh-warn">${escapeHtml(t('step.risk'))}</p>`;
         go = t('action.provoke');
         break;
@@ -998,10 +1053,22 @@ export class Hud {
       case 'treasury':
         return [t('info.treasury', { n: TREASURY_LEVELS[level]!.protect })];
       case 'muster':
-        return [t('building.musterFx')];
+        return [t('building.musterFx'), ...this.commanderLines(level)];
       case 'arsenal':
         return [t('building.arsenalFx'), t('info.arsenalGuns', { n: arsenalGuns(level) })];
     }
+  }
+
+  /** The Военен съвет: the Войвода's level, wounds, and the skills this level gives him. */
+  private commanderLines(musterLevel: number): string[] {
+    const c = readCommander();
+    const lvl = commanderLevel(c.xp);
+    const next = toNextLevel(c.xp);
+    const out = [next === null ? t('commander.infoMax', { n: lvl }) : t('commander.info', { n: lvl, xp: next })];
+    if (isDown(c, Date.now())) out.push(t('commander.healing', { time: formatDuration(((c.downUntil ?? 0) - Date.now()) / 1000) }));
+    const sk = skillsAt(musterLevel);
+    out.push(sk.length ? t('commander.skills', { list: sk.map((x) => t(`commander.skill.${x}`)).join(', ') }) : t('commander.noSkill', { n: SKILLS.forward.muster + 1 }));
+    return out;
   }
 
   /** The sheet over the base: a building's full description, or one of its longer lists. Closes when the building is let go. */
@@ -1033,8 +1100,10 @@ export class Hud {
         const nl = level + 1;
         const lines = [t('info.hp', { a: buildingHp(what, level), b: buildingHp(what, nl) })];
         const was = new Set(now);
-        if (what === 'muster') lines.push(t('info.musterNext'));
-        else for (const l of this.effectLines(what, nl)) if (!was.has(l)) lines.push(l);
+        if (what === 'muster') {
+          lines.push(t('info.musterNext'));
+          for (const sk of skillsAt(nl)) if (!skillsAt(level).includes(sk)) lines.push(t('commander.opens', { name: t(`commander.skill.${sk}`) }));
+        } else for (const l of this.effectLines(what, nl)) if (!was.has(l)) lines.push(l);
         if (what === 'hq') {
           const opens = hqBrings(nl + 1);
           if (opens.length) lines.push(t('building.hqOpens', { n: nl + 1, list: opens.map((o) => `${t(`tower.${o.gun}` as MessageKey)} ${roman(o.levels)}`).join(', ') }));
@@ -1181,11 +1250,24 @@ export class Hud {
         else this.showResult(r);
         break;
       }
+      case 'reserve':
+        this.showResult(g.setReserve(!g.reserve));
+        this.invalidate();
+        break;
+      case 'skill': {
+        if (def === 'forward' || def === 'strike') this.showResult(g.useSkill(def));
+        break;
+      }
+      case 'branchSwitch': {
+        const tower = sel?.kind === 'tower' ? g.towerById(sel.id) : undefined;
+        if (tower) this.showResult(g.switchBranch(tower.id));
+        break;
+      }
       case 'upgrade':
       case 'sell': {
         const tower = sel?.kind === 'tower' ? g.towerById(sel.id) : undefined;
         if (!tower) break;
-        if (action === 'upgrade') this.showResult(g.upgrade(tower.id));
+        if (action === 'upgrade') this.showResult(g.upgrade(tower.id, def === '0' || def === '1' ? Number(def) : undefined));
         else {
           g.sell(tower.id);
           this.cb.setSelection(null);
@@ -1336,4 +1418,26 @@ export class Hud {
     }
     this.update();
   }
+}
+
+/** What a branch changes, as short chips (no sentences in upgrade menus). */
+export function branchChips(mod: BranchMod): string[] {
+  const x = (v: number) => String(Math.round(v * 100) / 100);
+  const out: string[] = [];
+  if (mod.shots && mod.shots > 1) out.push(t('branch.chip.shots', { x: mod.shots }));
+  if (mod.damage !== undefined && mod.damage !== 1) out.push(t('branch.chip.damage', { x: x(mod.damage) }));
+  if (mod.fireInterval !== undefined && mod.fireInterval !== 1) out.push(t('branch.chip.rate', { x: x(1 / mod.fireInterval) }));
+  if (mod.range) out.push(t('branch.chip.range', { x: x(mod.range) }));
+  if (mod.splash !== undefined) out.push(t('branch.chip.splash', { x: x(mod.splash) }));
+  if (mod.pierce) out.push(t('branch.chip.pierce', { x: Math.round(mod.pierce * 100) }));
+  if (mod.airDamage) out.push(t('branch.chip.air', { x: x(mod.airDamage) }));
+  if (mod.hold) out.push(t('branch.chip.hold', { x: x(mod.hold) }));
+  if (mod.hitStun) out.push(t('branch.chip.stun', { x: x(mod.hitStun) }));
+  if (mod.fragments) out.push(t('branch.chip.fragments', { x: mod.fragments + 1 }));
+  if (mod.spill) out.push(t('branch.chip.spill', { x: mod.spill.max }));
+  if (mod.bounces) out.push(t('branch.chip.bounces', { x: mod.bounces }));
+  if (mod.bounceLoss === 0) out.push(t('branch.chip.noLoss'));
+  if (mod.cone) out.push(t('branch.chip.cone', { x: `${mod.cone > 0 ? '+' : '−'}${Math.round(Math.abs(mod.cone) * 180 / Math.PI)}` }));
+  if (mod.stun !== undefined && mod.stun !== 1) out.push(t('branch.chip.flash', { x: x(mod.stun) }));
+  return out;
 }
