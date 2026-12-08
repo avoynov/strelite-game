@@ -36170,6 +36170,26 @@
     "names": "wagon_DD_FF",
     "animation": "wagon_DD_move"
    }
+  },
+  "dreadnought": {
+   "name": {
+    "bg": "Дредноут",
+    "en": "Dreadnought"
+   },
+   "placeholder": false,
+   "sheet": "enemies/dreadnought",
+   "frames": "dreadnought",
+   "directions": 16,
+   "lengthM": 22.0,
+   "radiusM": 10.0,
+   "move": {
+    "frames": 3,
+    "kind": "tracks",
+    "cycleM": 0.2720108665682009,
+    "fps": null,
+    "names": "dreadnought_DD_FF",
+    "animation": "dreadnought_DD_move"
+   }
   }
  },
  "enemiesNote": "enemies/<model>@1x|@2x.json: frame <model>_NN faces game angle NN * 2*pi/directions (atan2(dy, dx) in grid cells, 0 = screen lower-right); anchor = the unit's ground centre; shadow included. With a 'move' entry, <model>_NN_FF are its movement frames (animation <model>_NN_move); <model>_NN stays the still (= frame 00). Distance-driven (cycleM set): frame = floor((distance / cycleM + phase) * frames) mod frames, phase a random 0..1 per unit; time-driven (fps set): frame = floor(t * fps + phase * frames) mod frames.",
