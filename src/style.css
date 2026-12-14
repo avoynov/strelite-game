@@ -554,6 +554,12 @@ html, body {
 .pm-ios { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 8px; font-size: 14px; }
 .pm-share { width: 18px; height: 18px; vertical-align: -3px; fill: none; stroke: #4c9bff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pm-foot { display: flex; justify-content: flex-end; gap: 8px; }
+.pm-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pm-btns .btn, .pm-backup { min-height: 44px; }
+.pm-warn { margin: 0; font-size: 14px; line-height: 1.4; }
+.away-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.away-list li { display: flex; align-items: baseline; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); font-size: 15px; }
+.away-list li b { color: var(--brass); font: 600 11px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; min-width: 86px; }
 
 .chip-ico.pause-btn svg { fill: currentColor; stroke: none; }
 
