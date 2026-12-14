@@ -32,6 +32,11 @@ export class ResearchStore {
     return this.s;
   }
 
+  /** The saved state as it is, before finished timers are counted (see save/away.ts). */
+  peek(): ResearchState {
+    return this.s;
+  }
+
   upgrades(): Upgrades {
     return upgrades(this.state.done, TOWER_IDS, this.labInfo);
   }
