@@ -235,6 +235,22 @@ export function waveOfStrength(k: number, level: number, hq = 0, opts: { boss?: 
   return { groups: [...old, ...newer, ...bosses], clearBonus: 15 + 3 * k };
 }
 
+/**
+ * The reserve (user 2026-12-07): before a battle, from headquarters III, the
+ * player may call it on for `gold` more of the battle's takings. Then every
+ * wave also brings banner-bearers, every second one a smoke cart, every third
+ * a siege tower, grown like the rest of the wave.
+ */
+export const RESERVE = { gold: 0.3, hq: 2 };
+
+export function reserveGroups(k: number, level: number, hq = 0): WaveGroup[] {
+  const { group } = groupMaker(k, level, hq);
+  const out: WaveGroup[] = [group('banner', 1 + Math.floor(k / 6), 2, 4)];
+  if (k % 2 === 0) out.push(group('smokecart', 1, 4, 5));
+  if (k % 3 === 0) out.push(group('siegetower', 1, 6, 8));
+  return out;
+}
+
 /** Gold a wave pays: every unit's bounty and the bonus for clearing it. */
 export function waveGold(w: WaveSpec): number {
   return w.groups.reduce((s, g) => s + g.count * g.reward, 0) + w.clearBonus;
