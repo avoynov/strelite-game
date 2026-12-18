@@ -132,6 +132,27 @@ export class TowerArt {
   }
 
   /**
+   * Inline CSS that shows an enemy standing still, facing `dir` (of its
+   * headings), inside a `box`-pixel square; '' while its sheet is not loaded
+   * or its art is still a placeholder.
+   */
+  enemyIconCss(enemy: string, box: number, dir = 6): string {
+    const def = this.manifest.enemies?.[enemy];
+    if (!def || def.placeholder) return '';
+    const sheet = this.sheets.get(`${def.sheet}@2x`) ?? this.sheets.get(`${def.sheet}@1x`);
+    if (!sheet) return '';
+    if (this.maxDensity === 2 && !this.sheets.has(`${def.sheet}@2x`)) void this.requestSheet(def.sheet, 2);
+    const data = sheet.data;
+    const d = String(((dir % def.directions) + def.directions) % def.directions).padStart(2, '0');
+    const f = data.frames[`${def.frames}_${d}`]?.frame;
+    const size = data.meta.size;
+    if (!f || !size || !data.meta.image) return '';
+    const k = box / Math.max(f.w, f.h);
+    const url = `${this.baseUrl}/${def.sheet.replace(/[^/]+$/, '')}${data.meta.image}`;
+    return `width:${f.w}px;height:${f.h}px;background-image:url('${url}');background-position:-${f.x}px -${f.y}px;background-size:${size.w}px ${size.h}px;transform:scale(${k.toFixed(3)}) translate(-50%,-50%)`;
+  }
+
+  /**
    * A large still of a tower level's gun for HTML screens: one aim frame placed
    * inside its untrimmed square, so every frame shares the same ground point and
    * scale and the gun can turn in place. Uses @2x when loaded (and starts
