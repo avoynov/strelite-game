@@ -16,7 +16,11 @@ import {
   type StarMode,
 } from './sim/progress';
 
+import { CHALLENGE_IDS, challengeGold, isChallengeId, type ChallengeId } from './sim/challenges';
+
 const STARS_KEY = 'strelite.stars';
+/** Challenges won, per mode: map level -> the challenges won on it. */
+const CHALLENGES_KEY = 'strelite.challenges';
 const ORDER_KEY = 'strelite.order';
 
 function read(key: string): unknown {
@@ -74,12 +78,32 @@ export interface OrderPaid {
   steps: number;
 }
 
-/** Stars per level, medals and the daily order, kept in the browser. */
+type ChallengesSave = Record<StarMode, Record<string, ChallengeId[]>>;
+
+function sanitizeChallenges(raw: unknown): ChallengesSave {
+  const out: ChallengesSave = { path: {}, arc: {} };
+  if (!raw || typeof raw !== 'object') return out;
+  for (const m of ['path', 'arc'] as const) {
+    const src = (raw as Record<string, unknown>)[m];
+    if (!src || typeof src !== 'object') continue;
+    for (const [k, v] of Object.entries(src as Record<string, unknown>)) {
+      const level = Number(k);
+      if (!Number.isInteger(level) || level < 1 || !Array.isArray(v)) continue;
+      const ids = CHALLENGE_IDS.filter((id) => v.includes(id));
+      if (ids.length) out[m][String(level)] = ids;
+    }
+  }
+  return out;
+}
+
+/** Stars per level, medals, challenges won and the daily order, kept in the browser. */
 export class ProgressStore {
   private stars: StarsSave;
   private orderState: OrderState;
+  private challenges: ChallengesSave;
 
   constructor(private readonly clock: () => Date = () => new Date()) {
+    this.challenges = sanitizeChallenges(read(CHALLENGES_KEY));
     this.stars = sanitizeStars(read(STARS_KEY));
     this.orderState = sanitizeOrder(read(ORDER_KEY), dayKey(clock()));
   }
@@ -114,6 +138,28 @@ export class ProgressStore {
     }
     write(STARS_KEY, this.stars);
     return out;
+  }
+
+  // ---- challenges -----------------------------------------------------------
+
+  /** Challenges won on a level. */
+  challengesOf(mode: StarMode, level: number): readonly ChallengeId[] {
+    return this.challenges[mode][String(level)] ?? [];
+  }
+
+  /** Challenges won on all mission levels. */
+  totalChallenges(): number {
+    let n = 0;
+    for (const m of ['path', 'arc'] as const) for (const v of Object.values(this.challenges[m])) n += v.length;
+    return n;
+  }
+
+  /** Record a challenge won; its gold the first time, 0 after. */
+  recordChallenge(mode: StarMode, level: number, id: ChallengeId): number {
+    if (!isChallengeId(id) || this.challengesOf(mode, level).includes(id)) return 0;
+    this.challenges[mode][String(level)] = CHALLENGE_IDS.filter((c) => c === id || this.challengesOf(mode, level).includes(c));
+    write(CHALLENGES_KEY, this.challenges);
+    return challengeGold(level);
   }
 
   // ---- daily order ----------------------------------------------------------

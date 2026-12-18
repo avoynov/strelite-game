@@ -27,7 +27,9 @@ import {
   type Occupier,
   arsenalGuns,
 } from './base';
-import { goldBefore, waveSpec, type WaveSpec } from './waves';
+import { goldBefore, waveSpec, waveStrength, type WaveSpec } from './waves';
+import { BUGLE, bugleSquad, earlyGold, HIDDEN_GUN_HQ, refHp, VOLLEY, VOLLEY_ROUNDS, volleyRounds, WAVE_BREAK, type AbilityId, type VolleyKind } from './abilities';
+import { CHALLENGE_RULES, isChallengeId, type ChallengeId } from './challenges';
 import { demoted, rankOf, RANKS } from './progress';
 import { isTrapId, TAR_BURN, trapCap, trapOpen, TRAPS, type TrapId } from './traps';
 
@@ -54,6 +56,53 @@ export interface BattleSave {
   enemies: Enemy[];
   projectiles: Projectile[];
   traps?: Trap[];
+  /** Seconds of the break between waves still to run. */
+  breakLeft?: number | null;
+  /** Seconds until the headquarters' strike and the second bugle are ready. */
+  volleyIn?: number;
+  bugleIn?: number;
+  /** The challenge this battle is fought under. */
+  challenge?: ChallengeId | null;
+}
+
+/** The headquarters' strike in flight (see abilities.ts). */
+export interface Volley {
+  id: number;
+  kind: VolleyKind;
+  /** Where it was fired from and where it lands. */
+  ox: number;
+  oy: number;
+  x: number;
+  y: number;
+  /** Seconds since it was fired (below 0 while it waits its turn in a salvo), and seconds it flies. */
+  t: number;
+  flight: number;
+  damage: number;
+}
+
+/** Greek fire from the strike, burning on the ground. */
+export interface GroundFire {
+  x: number;
+  y: number;
+  radius: number;
+  dps: number;
+  left: number;
+}
+
+/** A rider of the second bugle: rides to its spot, then holds the enemy there. */
+export interface Ally {
+  id: number;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  hp: number;
+  maxHp: number;
+  /** Seconds it still holds, counted from its first meeting with the enemy or from reaching its spot. */
+  hold: number;
+  /** It has met the enemy or reached its spot. */
+  engaged?: boolean;
+  heading: number;
 }
 
 export interface Enemy {
@@ -299,12 +348,18 @@ export type GameEvent =
   | { type: 'disarmed'; trapId: number; x: number; y: number }
   /** A trap went off. */
   | { type: 'trap'; trapId: number; kind: TrapId; x: number; y: number }
-  | { type: 'waveStart'; wave: number }
+  | { type: 'waveStart'; wave: number; early?: number }
+  /** The headquarters fired its strike: the rounds, where from, and whether its own hidden gun fired (else the signal fire called the battery). */
+  | { type: 'volley'; kinds: VolleyKind[]; ox: number; oy: number; hx: number; hy: number; x: number; y: number; hidden: boolean }
+  /** A round of the strike landed. */
+  | { type: 'volleyHit'; kind: VolleyKind; ox: number; oy: number; x: number; y: number; radius: number }
+  /** The second bugle sounded: riders ride out from here. */
+  | { type: 'bugle'; x: number; y: number; riders: number }
   | { type: 'waveClear'; wave: number; bonus: number }
   | { type: 'won' }
   | { type: 'lost' };
 
-export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' | 'noArsenal' | 'wreck' | 'trapCap' | 'trapHq' | 'armed' | 'gunCap' | 'inBattle' };
+export type ActionResult = { ok: true } | { ok: false; reason: 'noMoney' | 'notBuildable' | 'occupied' | 'maxLevel' | 'notFound' | 'busy' | 'locked' | 'levelLocked' | 'blocks' | 'noBuilder' | 'noArsenal' | 'wreck' | 'trapCap' | 'trapHq' | 'armed' | 'gunCap' | 'inBattle' | 'challenge' | 'notReady' };
 
 export interface GameOptions {
   /** Map level, 1-based: decides which guns can be built and which enemies attack. */
@@ -323,6 +378,12 @@ export interface GameOptions {
   hqLevel?: number;
   /** Re-arm spent traps between waves by themselves while there is gold (default on). */
   trapAuto?: boolean;
+  /** The muster's level (0-based) outside base mode: the second bugle. None when absent. */
+  musterLevel?: number;
+  /** A challenge on a map already won (see challenges.ts). */
+  challenge?: ChallengeId | null;
+  /** Count down the break between waves and pay for calling the next early (the app turns it on; off for tests and the balance bot). */
+  waveTimer?: boolean;
 }
 
 const ARRIVE_EPS = 1e-6;
@@ -495,6 +556,19 @@ export class Game {
   /** Re-arm spent traps between waves by themselves while there is gold. */
   trapAuto = true;
   private hqOutside: number;
+  private musterOutside: number;
+  /** The challenge this battle is fought under, or null. */
+  challenge: ChallengeId | null;
+  private readonly waveTimer: boolean;
+  /** Seconds of the break before the next wave comes by itself; null when no countdown runs. */
+  breakLeft: number | null = null;
+  /** Seconds until the headquarters' strike and the second bugle are ready again (0: ready). */
+  volleyIn = 0;
+  bugleIn = 0;
+  /** The strike's rounds in flight, its fire on the ground, the bugle's riders. */
+  volleys: Volley[] = [];
+  fires: GroundFire[] = [];
+  allies: Ally[] = [];
 
   private nextId = 1;
   private currentWave: WaveSpec | null = null;
@@ -539,6 +613,9 @@ export class Game {
     this.aimPrefs = { ...opts.aimPrefs };
     this.hqOutside = opts.hqLevel ?? HQ_LEVELS.length - 1;
     this.trapAuto = opts.trapAuto ?? true;
+    this.musterOutside = opts.musterLevel ?? -1;
+    this.challenge = opts.challenge ?? null;
+    this.waveTimer = opts.waveTimer ?? false;
     this.base = map.mode === 'siege' ? (opts.base ?? null) : null;
     if (!this.base) this.money = startMoney(this.level) + (this.upgrades?.startGold ?? 0);
     this.lives += this.upgrades?.lives ?? 0;
@@ -686,6 +763,10 @@ export class Game {
       enemies: copy(this.enemies),
       projectiles: copy(this.projectiles),
       traps: copy(this.traps),
+      breakLeft: this.breakLeft,
+      volleyIn: this.volleyIn,
+      bugleIn: this.bugleIn,
+      challenge: this.challenge,
     };
   }
 
@@ -723,6 +804,10 @@ export class Game {
     this.phase = b.phase;
     this.currentWave = b.phase === 'wave' ? this.waves(this.wave, this.level, this.base ? (this.hq?.level ?? 0) : 0, this.totalWaves) : null;
     this.spawnState = b.phase === 'wave' ? b.spawnState : [];
+    this.breakLeft = b.phase === 'build' && typeof b.breakLeft === 'number' ? Math.max(0, b.breakLeft) : null;
+    this.volleyIn = Math.max(0, Number(b.volleyIn) || 0);
+    this.bugleIn = Math.max(0, Number(b.bugleIn) || 0);
+    this.challenge = isChallengeId(b.challenge) ? b.challenge : null;
     this.rebuildFlow();
     return true;
   }
@@ -1158,6 +1243,11 @@ export class Game {
   }
 
   /** Whether the headquarters has brought the gun (and research, when the game has it, knows of it). */
+  /** A challenge of three kinds: a new kind may join only while fewer have been built in this battle. */
+  kindAllowed(def: TowerId): boolean {
+    return this.challenge !== 'three' || this.builtKinds.has(def) || this.builtKinds.size < CHALLENGE_RULES.kinds;
+  }
+
   isUnlocked(def: TowerId): boolean {
     return gunOpen(def, this.hqLevelNow()) && (this.upgrades ? this.upgrades.guns.includes(def) : true);
   }
@@ -1199,6 +1289,7 @@ export class Game {
     if (this.base && !this.stands('arsenal')) return { ok: false, reason: 'noArsenal' };
     if (this.gunLimit !== null && this.towers.length >= this.gunLimit) return { ok: false, reason: 'gunCap' };
     if (this.freeBuilders() <= 0) return { ok: false, reason: 'noBuilder' };
+    if (!this.kindAllowed(def)) return { ok: false, reason: 'challenge' };
     this.money -= cost;
     const tower = this.newTower(def, cx, cy, 0, cost);
     if (this.base) tower.job = { kind: 'build', endsAt: this.now() + (gunJobSeconds(def, 0) * 1000) / (this.base.speed ?? 1) };
@@ -1383,6 +1474,7 @@ export class Game {
   /** Lay a trap on one tile. */
   buildTrap(kind: TrapId, cx: number, cy: number): ActionResult {
     if (this.phase === 'won' || this.phase === 'lost') return { ok: false, reason: 'busy' };
+    if (this.challenge === 'notraps') return { ok: false, reason: 'challenge' };
     const err = this.trapError(kind, cx, cy);
     if (err) return { ok: false, reason: err };
     if (this.money < TRAPS[kind].cost) return { ok: false, reason: 'noMoney' };
@@ -1495,6 +1587,14 @@ export class Game {
   startWave(): ActionResult {
     if (this.phase !== 'build' || this.wave >= this.totalWaves) return { ok: false, reason: 'busy' };
     if (this.retake && !this.towers.some((t) => !isWreck(t) && t.job?.kind !== 'build')) return { ok: false, reason: 'busy' };
+    // Called before the break ran out: gold for the time given up.
+    const next = this.nextWave();
+    const early = this.breakLeft !== null && next ? earlyGold(next.clearBonus, this.breakLeft) : 0;
+    this.breakLeft = null;
+    if (early > 0) {
+      this.money += early;
+      this.goldEarned += early;
+    }
     this.wave++;
     this.currentWave = this.retake ? { groups: [], clearBonus: 0 } : this.waves(this.wave, this.level, this.base ? (this.hq?.level ?? 0) : 0, this.totalWaves);
     this.spawnState = this.currentWave.groups.map((g) => ({ left: g.count, timer: g.delay }));
@@ -1503,7 +1603,7 @@ export class Game {
       this.startValue = this.baseValue();
       this.lostValue = 0;
     }
-    this.events.push({ type: 'waveStart', wave: this.wave });
+    this.events.push({ type: 'waveStart', wave: this.wave, ...(early > 0 ? { early } : {}) });
     return { ok: true };
   }
 
@@ -1536,7 +1636,9 @@ export class Game {
   raiders(): Array<{ x: number; y: number; heading: number }> {
     const t = this.raidTime;
     const hq = this.hq;
-    if (t === null || !hq) return [];
+    // The second bugle's riders ride with the same art.
+    const allies = this.allies.map((a) => ({ x: a.x, y: a.y, heading: a.heading }));
+    if (t === null || !hq) return allies;
     const p = this.raidPoint();
     const out = this.raidOut();
     const out2: Array<{ x: number; y: number; heading: number }> = [];
@@ -1552,7 +1654,218 @@ export class Game {
       const len = Math.hypot(dx, dy) || 1;
       out2.push({ x: hq.x + dx * k - (dy / len) * side, y: hq.y + dy * k + (dx / len) * side, heading: Math.atan2(back ? -dy : dy, back ? -dx : dx) });
     }
-    return out2;
+    return [...out2, ...allies];
+  }
+
+  // ---- the player's moves: wave preview, the strike, the second bugle -------
+
+  /** The next wave's plan while the player waits for it; null in a wave, after the last, or when retaking the headquarters. */
+  nextWave(): WaveSpec | null {
+    if (this.phase !== 'build' || this.retake || this.wave >= this.totalWaves) return null;
+    if (this.nextCache?.wave !== this.wave + 1) {
+      this.nextCache = { wave: this.wave + 1, spec: this.waves(this.wave + 1, this.level, this.base ? (this.hq?.level ?? 0) : 0, this.totalWaves) };
+    }
+    return this.nextCache.spec;
+  }
+  private nextCache: { wave: number; spec: WaveSpec } | null = null;
+
+  /** The next wave unit by unit (each kind once, counted), flyers and bosses marked; empty when there is none. */
+  wavePreview(): Array<{ enemy: EnemyId; count: number; air: boolean; boss: boolean }> {
+    const w = this.nextWave();
+    if (!w) return [];
+    const out = new Map<EnemyId, { enemy: EnemyId; count: number; air: boolean; boss: boolean }>();
+    for (const g of w.groups) {
+      const row = out.get(g.enemy) ?? { enemy: g.enemy, count: 0, air: 'air' in ENEMIES[g.enemy], boss: isBoss(g.enemy) };
+      row.count += g.count;
+      out.set(g.enemy, row);
+    }
+    return [...out.values()];
+  }
+
+  /** Gold for calling the next wave right now (0 when no countdown runs). */
+  earlyGoldNow(): number {
+    const next = this.nextWave();
+    return this.breakLeft !== null && next ? earlyGold(next.clearBonus, this.breakLeft) : 0;
+  }
+
+  /** The muster's level now, 0-based (-1 when there is none). */
+  musterLevelNow(): number {
+    return this.base ? (this.building('muster')?.level ?? -1) : this.musterOutside;
+  }
+
+  /** Whether an ability is there at all: brought by its building's level, and the building standing. */
+  abilityOpen(id: AbilityId): boolean {
+    if (this.retake) return false;
+    if (id === 'volley') return volleyRounds(this.hqLevelNow() + 1).length > 0 && (!this.base || this.stands('hq'));
+    return bugleSquad(this.musterLevelNow() + 1) > 0 && (!this.base || this.stands('muster'));
+  }
+
+  /** Seconds an ability takes to reload, research included. */
+  abilityCooldown(id: AbilityId): number {
+    const cut = id === 'volley' ? (this.upgrades?.volleyCut ?? 0) : (this.upgrades?.bugleCut ?? 0);
+    return Math.max(10, (id === 'volley' ? VOLLEY.cooldown : BUGLE.cooldown) - cut);
+  }
+
+  /** Seconds until an ability is ready (0: ready). */
+  abilityLeft(id: AbilityId): number {
+    return id === 'volley' ? this.volleyIn : this.bugleIn;
+  }
+
+  /** Whether an ability can be used this moment: open, reloaded, and enemies on the field. */
+  canUse(id: AbilityId): boolean {
+    return this.abilityOpen(id) && this.abilityLeft(id) <= 0 && this.phase === 'wave';
+  }
+
+  /** Enemy health in this battle relative to the wave plan (the mode, the base's threat). */
+  private hpFactor(): number {
+    if (this.mode === 'path') return 1;
+    const siege = this.base ? baseHpFactor(this.level) : this.mode === 'siege' ? siegeHpFactor(this.level) : 1;
+    const threat = this.base ? hqThreat(this.hq?.level ?? 0) : 1;
+    return arcHpFactor(this.level) * siege * threat;
+  }
+
+  /** What the abilities measure against now: a tank's health in the current wave (see refHp). */
+  private abilityRef(): number {
+    return refHp(waveStrength(Math.max(1, this.wave), this.level), this.level) * this.hpFactor();
+  }
+
+  /** The point the headquarters (or, on a mission, the defended goal) stands on. */
+  private homePoint(): { x: number; y: number } {
+    const hq = this.hq;
+    if (hq) return { x: hq.x, y: hq.y };
+    const g = this.map.goals[0];
+    return g ? { x: g.x + 0.5, y: g.y + 0.5 } : { x: this.map.grid.cols / 2, y: this.map.grid.rows / 2 };
+  }
+
+  /**
+   * Fire the headquarters' strike at a point. Up to headquarters 7 the round
+   * comes from the battery behind it (called by the signal fire); from 8 the
+   * hidden gun fires from the headquarters itself.
+   */
+  volley(x: number, y: number): ActionResult {
+    if (!this.abilityOpen('volley')) return { ok: false, reason: 'locked' };
+    if (!this.canUse('volley')) return { ok: false, reason: 'notReady' };
+    const hq1 = this.hqLevelNow() + 1;
+    const kinds = volleyRounds(hq1);
+    const hidden = hq1 >= HIDDEN_GUN_HQ;
+    const home = this.homePoint();
+    // The battery stands a few tiles behind the headquarters, away from the target.
+    const dx = x - home.x;
+    const dy = y - home.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const back = hidden ? 0 : 3;
+    const ox = home.x - (dx / d) * back;
+    const oy = home.y - (dy / d) * back;
+    const ref = this.abilityRef();
+    kinds.forEach((kind, i) => {
+      // A railgun bolt is all but instant; the rest arc over.
+      const flight = kind === 'rail' ? 0.25 : VOLLEY.flight;
+      this.volleys.push({ id: this.nextId++, kind, ox, oy, x, y, t: -0.3 * i, flight, damage: VOLLEY_ROUNDS[kind].damage * ref });
+    });
+    this.volleyIn = this.abilityCooldown('volley');
+    this.events.push({ type: 'volley', kinds, ox, oy, hx: home.x, hy: home.y, x, y, hidden });
+    return { ok: true };
+  }
+
+  /** The strike's rounds fly and land; its Greek fire burns. */
+  private stepVolleys(dt: number): void {
+    const keep: Volley[] = [];
+    for (const v of this.volleys) {
+      v.t += dt;
+      if (v.t < v.flight) {
+        keep.push(v);
+        continue;
+      }
+      const r = VOLLEY_ROUNDS[v.kind];
+      for (const e of this.enemies) {
+        if (!e.alive || (e.air && !r.air)) continue;
+        if (Math.hypot(e.x - v.x, e.y - v.y) > r.radius + ENEMIES[e.def].radius) continue;
+        this.damageEnemy(e, v.damage, undefined, this.armorOf(e), r.pierce);
+      }
+      if (r.burn) this.fires.push({ x: v.x, y: v.y, radius: r.radius, dps: r.burn.dps * this.abilityRef(), left: r.burn.seconds });
+      this.events.push({ type: 'volleyHit', kind: v.kind, ox: v.ox, oy: v.oy, x: v.x, y: v.y, radius: r.radius });
+    }
+    this.volleys = keep;
+    for (const f of this.fires) {
+      f.left -= dt;
+      for (const e of this.enemies) {
+        if (!e.alive || e.air || Math.hypot(e.x - f.x, e.y - f.y) > f.radius + ENEMIES[e.def].radius) continue;
+        this.damageEnemy(e, f.dps * dt, undefined, this.armorOf(e), 0, false);
+      }
+    }
+    this.fires = this.fires.filter((f) => f.left > 0);
+  }
+
+  /** Sound the second bugle: the muster's riders ride out to a point and hold the enemy there. */
+  bugle(x: number, y: number): ActionResult {
+    if (!this.abilityOpen('bugle')) return { ok: false, reason: 'locked' };
+    if (!this.canUse('bugle')) return { ok: false, reason: 'notReady' };
+    const n = bugleSquad(this.musterLevelNow() + 1);
+    const m = this.building('muster');
+    const from = m ? { x: m.x, y: m.y } : this.homePoint();
+    const hp = BUGLE.hp * this.abilityRef();
+    const dx = x - from.x;
+    const dy = y - from.y;
+    const d = Math.hypot(dx, dy) || 1;
+    for (let i = 0; i < n; i++) {
+      // A line across the way they ride.
+      const side = (i - (n - 1) / 2) * 0.55;
+      const tx = x - (dy / d) * side;
+      const ty = y + (dx / d) * side;
+      this.allies.push({ id: this.nextId++, x: from.x - (dy / d) * side * 0.3, y: from.y + (dx / d) * side * 0.3, tx, ty, hp, maxHp: hp, hold: BUGLE.hold, heading: Math.atan2(dy, dx) });
+    }
+    this.bugleIn = this.abilityCooldown('bugle');
+    this.events.push({ type: 'bugle', x: from.x, y: from.y, riders: n });
+    return { ok: true };
+  }
+
+  /**
+   * The riders ride to their spot and hold the units they meet there or on
+   * the way (bosses and flyers pass), cutting at the nearest. At the spot
+   * with nobody near, they charge the closest unit within a few tiles. Their
+   * time counts from the first meeting or from reaching the spot.
+   */
+  private stepAllies(dt: number): void {
+    if (!this.allies.length) return;
+    const ref = this.abilityRef();
+    const near = (a: Ally, reach: number) =>
+      this.enemies
+        .filter((e) => e.alive && !e.air && !isBoss(e.def) && Math.hypot(e.x - a.x, e.y - a.y) <= reach + ENEMIES[e.def].radius)
+        .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+    const ride = (a: Ally, tx: number, ty: number) => {
+      const dx = tx - a.x;
+      const dy = ty - a.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= 0.05) return true;
+      const m = Math.min(d, BUGLE.speed * dt);
+      a.x += (dx / d) * m;
+      a.y += (dy / d) * m;
+      a.heading = Math.atan2(dy, dx);
+      return m >= d;
+    };
+    for (const a of this.allies) {
+      const held = near(a, BUGLE.reach).slice(0, BUGLE.holdMax);
+      if (!held.length) {
+        if (!a.engaged) {
+          if (ride(a, a.tx, a.ty)) a.engaged = true;
+        } else {
+          a.hold -= dt;
+          const prey = near(a, BUGLE.charge)[0];
+          if (prey) ride(a, prey.x, prey.y);
+        }
+        continue;
+      }
+      a.engaged = true;
+      a.hold -= dt;
+      for (const e of held) {
+        e.held = Math.max(e.held ?? 0, 2 * dt);
+        a.hp -= BUGLE.hurt * ref * ENEMIES[e.def].leakDamage * dt;
+      }
+      const first = held[0]!;
+      a.heading = Math.atan2(first.y - a.y, first.x - a.x);
+      this.damageEnemy(first, BUGLE.dps * ref * dt, undefined, this.armorOf(first), 0, false);
+    }
+    this.allies = this.allies.filter((a) => a.hp > 0 && a.hold > 0);
   }
 
   // ---- simulation ----------------------------------------------------------
@@ -1577,15 +1890,26 @@ export class Game {
       p.py = p.y;
       p.pt = p.t;
     }
+    this.volleyIn = Math.max(0, this.volleyIn - dt);
+    this.bugleIn = Math.max(0, this.bugleIn - dt);
+    if (this.phase === 'build' && this.breakLeft !== null) {
+      this.breakLeft -= dt;
+      if (this.breakLeft <= 0) {
+        this.breakLeft = null;
+        this.startWave();
+      }
+    }
     this.spawn(dt);
     this.shields = this.enemies.filter((e) => e.alive && e.def === 'shield');
     this.moveEnemies(dt);
     this.stepAbilities(dt);
+    this.stepAllies(dt);
     if (this.base) this.assaultInBase(dt);
     else if (this.mode === 'siege') this.assault(dt);
     this.stepTraps(dt);
     this.fireTowers(dt);
     this.moveProjectiles(dt);
+    this.stepVolleys(dt);
     this.enemies = this.enemies.filter((e) => e.alive);
     if (this.dropped.length) {
       this.enemies.push(...this.dropped);
@@ -1754,10 +2078,9 @@ export class Game {
       st.timer -= dt;
       while (st.left > 0 && st.timer <= 0) {
         const s = this.spawnCell();
-        const siege = this.base ? baseHpFactor(this.level) : this.mode === 'siege' ? siegeHpFactor(this.level) : 1;
         // The player's base: a stronger headquarters draws stronger attackers, who pay more.
         const threat = this.base ? hqThreat(this.hq?.level ?? 0) : 1;
-        const hp = this.mode === 'path' ? g.hp : Math.round(g.hp * arcHpFactor(this.level) * siege * threat);
+        const hp = this.mode === 'path' ? g.hp : Math.round(g.hp * this.hpFactor());
         // Kill gold stays whole: the fractions carry over to the next unit.
         this.rewardCarry += g.reward * threat;
         const reward = Math.floor(this.rewardCarry + 1e-9);
@@ -2839,7 +3162,7 @@ export class Game {
 
   /** An enemy's armour now: its own, and a shield-bearer's cover when one is close (not stacking). */
   armorOf(e: Enemy): number {
-    const own = ENEMIES[e.def].armor;
+    const own = ENEMIES[e.def].armor * (this.challenge === 'armor' ? CHALLENGE_RULES.armor : 1);
     if (e.air || !this.shields.length) return own;
     for (const sh of this.shields) {
       if (sh === e || !sh.alive) continue;
@@ -2852,7 +3175,8 @@ export class Game {
   private ownSpeed(e: Enemy): number {
     if (e.stun > 0 || (e.held ?? 0) > 0) return 0;
     const tar = (e.tarred ?? 0) > 0 ? 1 - (TRAPS.tar.slow ?? 0) : 1;
-    return ENEMIES[e.def].speed * (1 - CORNER_SLOW * (e.corner ?? 0)) * (e.hooked > 0 ? 1 - HOOK_SLOW : 1) * tar;
+    const rush = this.challenge === 'fast' ? CHALLENGE_RULES.speed : 1;
+    return ENEMIES[e.def].speed * rush * (1 - CORNER_SLOW * (e.corner ?? 0)) * (e.hooked > 0 ? 1 - HOOK_SLOW : 1) * tar;
   }
 
   /** Repair wagons mend the machines round them; sappers keep to their trap work (see stepTraps). */
@@ -3119,6 +3443,7 @@ export class Game {
       this.events.push({ type: 'won' });
     } else {
       this.phase = 'build';
+      if (this.waveTimer && !this.retake) this.breakLeft = WAVE_BREAK.seconds;
     }
   }
 }

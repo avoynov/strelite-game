@@ -67,6 +67,9 @@ export interface Upgrades {
   trapLevels: Record<TrapId, number>;
   /** Greek fire lights tar patches. */
   burningTar: boolean;
+  /** Seconds research takes off the reload of the headquarters' strike and of the second bugle. */
+  volleyCut: number;
+  bugleCut: number;
 }
 
 type ItemEffect =
@@ -78,7 +81,8 @@ type ItemEffect =
   | { kind: 'maxLevel'; gun: TowerId; level: number }
   | { kind: 'aim'; gun: TowerId; mode: Targeting }
   | { kind: 'trap'; trap: TrapId; level: number; add: number }
-  | { kind: 'burningTar' };
+  | { kind: 'burningTar' }
+  | { kind: 'cooldown'; ability: 'volley' | 'bugle'; cut: number };
 
 export type Branch = 'levels' | 'boosts' | 'effects' | 'traps';
 
@@ -243,6 +247,13 @@ const DRAFT: readonly Draft[] = [
   item('boost.lives2', 'boosts', 9, 11000, ['boost.damage5'], { kind: 'lives', add: 5 }),
   item('boost.damage6', 'boosts', 10, 13500, ['boost.lives2'], { kind: 'damage', add: 0.5 }),
   item('boost.reload3', 'boosts', 11, 16000, ['boost.damage6'], { kind: 'reload', mul: 0.75 }),
+  // The headquarters' strike and the second bugle reload quicker (user 2026-12-07): 120 → 100 → 85 → 70 s and 180 → 150 → 125 → 100 s.
+  item('cd.volley1', 'boosts', 3, 1800, [], { kind: 'cooldown', ability: 'volley', cut: 20 }),
+  item('cd.volley2', 'boosts', 5, 4200, ['cd.volley1'], { kind: 'cooldown', ability: 'volley', cut: 15 }),
+  item('cd.volley3', 'boosts', 7, 7500, ['cd.volley2'], { kind: 'cooldown', ability: 'volley', cut: 15 }),
+  item('cd.bugle1', 'boosts', 4, 2800, [], { kind: 'cooldown', ability: 'bugle', cut: 30 }),
+  item('cd.bugle2', 'boosts', 6, 6000, ['cd.bugle1'], { kind: 'cooldown', ability: 'bugle', cut: 25 }),
+  item('cd.bugle3', 'boosts', 8, 9500, ['cd.bugle2'], { kind: 'cooldown', ability: 'bugle', cut: 25 }),
 
   // Effects: one per gun (the flash lamp has four), once the gun is there.
   fx('fx.crossbow', 'crossbow', 1, 300, [], { pierce: 0.25 }),
@@ -606,6 +617,8 @@ export function upgrades(done: readonly string[], gunIds: readonly TowerId[], la
   const traps = Object.fromEntries(TRAP_IDS.map((id) => [id, 1])) as Record<TrapId, number>;
   const trapLevels = Object.fromEntries(TRAP_IDS.map((id) => [id, 1])) as Record<TrapId, number>;
   let burningTar = false;
+  let volleyCut = 0;
+  let bugleCut = 0;
   for (const id of done) {
     const e = BY_ID.get(id)?.effect;
     if (!e) continue;
@@ -622,6 +635,10 @@ export function upgrades(done: readonly string[], gunIds: readonly TowerId[], la
       trapLevels[e.trap] = Math.max(trapLevels[e.trap], e.level);
     }
     else if (e.kind === 'burningTar') burningTar = true;
+    else if (e.kind === 'cooldown') {
+      if (e.ability === 'volley') volleyCut += e.cut;
+      else bugleCut += e.cut;
+    }
     else {
       const m = per[e.gun];
       if (!m) continue;
@@ -652,7 +669,7 @@ export function upgrades(done: readonly string[], gunIds: readonly TowerId[], la
   const full = new Set(completeSets(done, lab));
   for (const id of gunIds) if (full.has(id)) per[id]!.damage *= 1 + MASTERY_DAMAGE;
   if (full.has('traps')) for (const id of TRAP_IDS) traps[id] *= 1 + MASTERY_DAMAGE;
-  return { guns: gunIds.filter((id) => lab.hq === undefined || gunOpen(id, lab.hq)), maxLevel, startGold, lives, gun: per, goldBonus: full.has('fortress') ? MASTERY_GOLD : 0, aims, traps, trapLevels, burningTar };
+  return { guns: gunIds.filter((id) => lab.hq === undefined || gunOpen(id, lab.hq)), maxLevel, startGold, lives, gun: per, goldBonus: full.has('fortress') ? MASTERY_GOLD : 0, aims, traps, trapLevels, burningTar, volleyCut, bugleCut };
 }
 
 // ------------------------------------------------------------------- sets

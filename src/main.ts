@@ -41,6 +41,8 @@ import { Hints, hintForLeak } from './ui/hints';
 import { dueWhileAway, type AwayItem } from './save/away';
 import { showAway } from './ui/away';
 import { CHEAT_GOLD, readCheats, writeCheats } from './cheats';
+import type { AbilityId } from './sim/abilities';
+import { CHALLENGE_HQ, type ChallengeId } from './sim/challenges';
 import type { EnemyId, TowerId } from './sim/content';
 
 const ART_URL = `${import.meta.env.BASE_URL}art`;
@@ -196,6 +198,8 @@ async function start(): Promise<void> {
   /** Once a battle at the base is over: how it went. */
   let baseResult: BaseResult | null = null;
 
+  /** The challenge the next mission is fought under (picked in the level list), or null. */
+  let challengeNext: ChallengeId | null = null;
   const newGame = (level: number) => {
     if (mode === 'siege') {
       // The base: one fixed field; the attack number comes from the saved base.
@@ -206,6 +210,7 @@ async function start(): Promise<void> {
         upgrades: research.upgrades(),
         aimPrefs: readAimPrefs(),
         trapAuto: readTrapAuto(),
+        waveTimer: true,
         base: {
           get state() {
             return baseStore.state;
@@ -219,9 +224,12 @@ async function start(): Promise<void> {
       level,
       upgrades: research.upgrades(),
       aimPrefs: readAimPrefs(),
-      // Traps follow the base's headquarters, whatever the battle.
+      // Traps, the strike and the second bugle follow the base's buildings, whatever the battle.
       hqLevel: baseStore.state.buildings.hq.level,
+      musterLevel: baseStore.state.buildings.muster.level,
+      challenge: challengeNext,
       trapAuto: readTrapAuto(),
+      waveTimer: true,
     });
   };
   // A battle left running last time picks up where it stopped (unless a level was asked for in the address).
@@ -311,6 +319,8 @@ async function start(): Promise<void> {
   app.stage.addChild(board.root);
   let selection: Selection | null = null;
   let armed: Armed | null = null;
+  /** The ability waiting for a tap on the board. */
+  let aiming: AbilityId | null = null;
   let loop = new FixedStep(TICK, (dt) => game.step(dt));
 
   const hud = new Hud(document.getElementById('hud')!, game, {
@@ -321,11 +331,18 @@ async function start(): Promise<void> {
     setArmed: (def) => {
       armed = def;
       selection = null;
+      aiming = null;
+    },
+    getAiming: () => aiming,
+    setAiming: (a) => {
+      aiming = a;
+      selection = null;
     },
     towerIcon: (def) => art?.iconCss(def, 52) ?? '',
     getSpeed: () => loop.speed,
     setSpeed: (s) => (loop.speed = s),
-    restart: (level = game.level) => goTo(mode, level),
+    // Again on the same map keeps its challenge; the next map is fought plainly.
+    restart: (level = game.level) => goTo(mode, level, level === game.level ? game.challenge : null),
     openArsenal: () => arsenal.open(armedGun(armed) ?? undefined),
     openLab: () => {
       labSeen = true;
@@ -347,7 +364,7 @@ async function start(): Promise<void> {
   });
 
   /** Open the base, or a mission (path or arc) at a level. */
-  function goTo(next: Mode, level = 1): void {
+  function goTo(next: Mode, level = 1, challenge: ChallengeId | null = null): void {
     {
       const speed = loop.speed;
       if (paused) {
@@ -361,6 +378,7 @@ async function start(): Promise<void> {
       if (next !== 'siege') saveNumber(levelKey(), level);
       board.destroy();
       clearBattle();
+      challengeNext = next === 'siege' ? null : challenge;
       game = newGame(level);
       banked = null;
       baseResult = null;
@@ -371,6 +389,7 @@ async function start(): Promise<void> {
       loop.speed = speed;
       selection = null;
       armed = null;
+      aiming = null;
       hud.setGame(game);
       relayout();
       if (!game.base) arsenal.open(); // a mission starts with the arsenal
@@ -454,7 +473,10 @@ async function start(): Promise<void> {
     setMode: (m) => {
       listMode = m;
     },
-    play: (level) => goTo(listMode, level),
+    play: (level, challenge) => goTo(listMode, level, challenge),
+    challenges: (level) => progress.challengesOf(listMode === 'arc' ? 'arc' : 'path', level),
+    challengesOpen: () => baseStore.state.buildings.hq.level + 1 >= CHALLENGE_HQ,
+    totalChallenges: () => progress.totalChallenges(),
     close: () => hud.update(),
   });
   document.body.appendChild(levels.el);
@@ -796,6 +818,15 @@ async function start(): Promise<void> {
 
   // A tap places the picked gun's outline, puts down a fence, or selects the gun or fence standing there.
   attachGestures(app.canvas, () => board.camera, (sx, sy) => {
+    if (aiming) {
+      // The strike or the bugle goes where the finger is.
+      const p = board.gridAt(sx, sy);
+      const r = aiming === 'volley' ? game.volley(p.x, p.y) : game.bugle(p.x, p.y);
+      aiming = null;
+      hud.showResult(r);
+      hud.update();
+      return;
+    }
     const cell = board.cellAt(sx, sy);
     const tower = cell ? game.towerAt(cell.x, cell.y) : undefined;
     const fence = cell ? game.fenceAt(cell.x, cell.y) : undefined;
@@ -876,6 +907,7 @@ async function start(): Promise<void> {
         arm: (def: Armed | null) => (armed = def),
         research: () => research,
         base: () => baseStore,
+        levels: () => levels,
         audio: () => audio,
       },
     });
@@ -952,6 +984,18 @@ async function start(): Promise<void> {
         const tw = game.towerById(ev.towerId);
         if (tw) hud.showToast(ev.kind === 'build' ? t('toast.built', { name: t(`tower.${tw.def}`) }) : t('toast.jobDone', { name: t(`tower.${tw.def}`), n: tw.level + 1 }));
       }
+      else if (ev.type === 'volley') {
+        board.onVolley(ev.ox, ev.oy, ev.hx, ev.hy, ev.hidden);
+        playAt(ev.kinds.includes('rail') ? 'railgun' : ev.kinds.includes('shell') ? 'howitzer' : 'trebuchet', ev.ox, ev.oy);
+      }
+      else if (ev.type === 'volleyHit') {
+        board.onVolleyHit(ev.kind, ev.ox, ev.oy, ev.x, ev.y, ev.radius);
+        playAt('burst', ev.x, ev.y, Math.min(1, 0.6 + ev.radius * 0.2));
+      }
+      else if (ev.type === 'bugle') {
+        audio.play('waveStart');
+        hud.showToast(t('toast.bugle', { n: ev.riders }));
+      }
       else if (ev.type === 'waveStart') {
         audio.play('waveStart');
         if (ev.wave === 1) hints.newBattle();
@@ -1013,7 +1057,10 @@ async function start(): Promise<void> {
         if (stars.medals.length) audio.play('waveClear');
         if (won && game.level > wonLevel()) saveNumber(wonKey(), game.level);
         const order = won ? reportOrder({ type: 'win', mode: m, kinds: game.builtKinds.size, leaked: game.lives < game.startLives }) : 0;
-        missionResult = { stars: stars.stars, before: stars.before, starGold: stars.gold, medals: stars.medals, medalCount: progress.medals, order };
+        const ch = game.challenge;
+        const chGold = won && ch ? progress.recordChallenge(m, game.level, ch) : 0;
+        if (chGold > 0) research.bank(chGold);
+        missionResult = { stars: stars.stars, before: stars.before, starGold: stars.gold, medals: stars.medals, medalCount: progress.medals, order, ...(ch ? { challenge: { id: ch, gold: chGold } } : {}) };
       }
     }
     if (selection?.kind === 'tower' && !game.towerById(selection.id)) selection = null;
