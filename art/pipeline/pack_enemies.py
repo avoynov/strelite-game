@@ -26,6 +26,16 @@ NAMES = {
     "airship": {"bg": "Дирижабъл", "en": "Armoured airship"},
     "apc": {"bg": "БТР", "en": "Armoured personnel carrier"},
     "fortress": {"bg": "Крепост", "en": "Land fortress"},
+    "wagon": {"bg": "Ремонтна кола", "en": "Repair wagon"},
+    "rider": {"bg": "Конник", "en": "Rider"},
+    "glider": {"bg": "Делтапланерист", "en": "Glider"},
+    "armorcar": {"bg": "Бронекола", "en": "Armoured car"},
+    "sapper": {"bg": "Сапьори", "en": "Sappers"},
+    "shield": {"bg": "Костенурка", "en": "Siege tortoise"},
+    "boat": {"bg": "Летяща лодка", "en": "Flying boat"},
+    "dreadnought": {"bg": "Дредноут", "en": "Dreadnought"},
+    "banner": {"bg": "Знаменосец", "en": "Standard bearer"},
+    "smokecart": {"bg": "Димна кола", "en": "Smoke cart"},
 }
 
 
@@ -61,13 +71,23 @@ def pack_model(src, dst, model):
              else [(f"{model}_{i:02d}", f"dir_{i:02d}.png") for i in range(n)])
     os.makedirs(os.path.join(dst, "enemies"), exist_ok=True)
     for tag, scale in (("@2x", 1.0), ("@1x", 0.5)):
-        frames = [load_premultiplied(os.path.join(d, fn), scale) for _, fn in items]
-        for pm in frames:  # the shadow catcher leaves a faint, noisy haze over the whole frame
-            trim_haze(pm, max(1, round(MARGIN * scale)))
-        H, W = frames[0].shape[:2]
-        boxes = [bbox(pm) for pm in frames]
-        sizes = [(b[2] - b[0], b[3] - b[1]) for b in boxes]
-        pos, AW, AH = pack(sizes)
+        res = 2.0 if tag == "@2x" else 1.0
+        while True:
+            frames = [load_premultiplied(os.path.join(d, fn), scale) for _, fn in items]
+            for pm in frames:  # the shadow catcher leaves a faint, noisy haze over the whole frame
+                trim_haze(pm, max(1, round(MARGIN * scale)))
+            H, W = frames[0].shape[:2]
+            boxes = [bbox(pm) for pm in frames]
+            sizes = [(b[2] - b[0], b[3] - b[1]) for b in boxes]
+            best = pack(sizes)
+            if best is not None:
+                break
+            # A boss too big for one 4096 px atlas: shrink the frames a little and lower the
+            # sheet's resolution (meta.scale) by the same factor, so it draws at the same size.
+            scale *= 0.9
+            res *= 0.9
+            print(f"[pack] {model}{tag}: does not fit 4096 px, retry at {res:.3f} px per point", flush=True)
+        pos, AW, AH = best
         atlas = Image.new("RGBA", (AW, AH), (0, 0, 0, 0))
         sheet = {"frames": {}, "animations": {model: [f"{model}_{i:02d}" for i in range(n)]}}
         for (name, _), pm, b, (x, y) in zip(items, frames, boxes, pos):
@@ -87,7 +107,7 @@ def pack_model(src, dst, model):
         image_name = f"{model}{tag}.webp"
         atlas.save(os.path.join(dst, "enemies", image_name), quality=92, method=6, alpha_quality=100)
         sheet["meta"] = {"app": "strelite art pipeline", "image": image_name, "format": "RGBA8888",
-                         "size": {"w": AW, "h": AH}, "scale": "2" if tag == "@2x" else "1"}
+                         "size": {"w": AW, "h": AH}, "scale": f"{res:g}" if res not in (1.0, 2.0) else str(int(res))}
         with open(os.path.join(dst, "enemies", f"{model}{tag}.json"), "w") as f:
             json.dump(sheet, f, separators=(",", ":"))
         kb = os.path.getsize(os.path.join(dst, "enemies", image_name)) / 1024
