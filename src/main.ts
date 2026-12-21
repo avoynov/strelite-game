@@ -1048,11 +1048,15 @@ async function start(): Promise<void> {
         if (tw && live) hud.showToast(ev.kind === 'build' ? t('toast.built', { name: t(`tower.${tw.def}`) }) : t('toast.jobDone', { name: t(`tower.${tw.def}`), n: tw.level + 1 }));
       }
       else if (ev.type === 'volley') {
-        b.onVolley(ev.ox, ev.oy, ev.hx, ev.hy, ev.hidden);
-        playAt(b, ev.kinds.includes('rail') ? 'railgun' : ev.kinds.includes('shell') ? 'howitzer' : 'trebuchet', ev.ox, ev.oy);
+        b.onVolley(ev.ox, ev.oy, ev.hx, ev.hy, ev.hidden, ev.clip, ev.x, ev.y);
+        if (!ev.clip) playAt(b, ev.kinds.includes('rail') ? 'railgun' : ev.kinds.includes('shell') ? 'howitzer' : 'trebuchet', ev.ox, ev.oy);
+      }
+      else if (ev.type === 'volleyFire') {
+        b.onVolleyFire();
+        playAt(b, ev.kinds.includes('rail') ? 'railgun' : 'howitzer', g.hq?.x ?? ev.x, g.hq?.y ?? ev.y);
       }
       else if (ev.type === 'volleyHit') {
-        b.onVolleyHit(ev.kind, ev.ox, ev.oy, ev.x, ev.y, ev.radius);
+        b.onVolleyHit(ev.kind, ev.ox, ev.oy, ev.x, ev.y, ev.radius, ev.drop);
         playAt(b, 'burst', ev.x, ev.y, Math.min(1, 0.6 + ev.radius * 0.2));
       }
       else if (ev.type === 'bugle') {

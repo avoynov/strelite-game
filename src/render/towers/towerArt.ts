@@ -212,6 +212,30 @@ export interface BuildingArtDef {
   states?: { sheet: string; damaged?: string[]; rubble?: string[]; occupied?: string[] };
   /** Per level, like `levels`, without the soil patch: whole buildings on paved ground. */
   bare?: { sheet: string; levels: string[] };
+  /** Headquarters 8-11 (keys are 1-based levels): the hidden gun's clip of the strike, drawn instead of the building. */
+  strike?: Record<string, HqStrikeClip>;
+  /** Headquarters 2-7: where the strike's signal fire burns (px from the anchor at @2x) and which effects it plays. */
+  signal?: { firePx: Record<string, [number, number]>; fx: Record<string, string[]> };
+}
+
+/** A muzzle of the hidden gun: px from the building's anchor at @2x, and the screen angle it fires along. */
+export interface StrikeMuzzle {
+  px: [number, number];
+  angle: number;
+}
+
+/**
+ * The hidden gun's clip: frames 1..open open the building, the rest charge and
+ * fire (the round leaves at 1-based frame `release`), then 1..open play backwards.
+ */
+export interface HqStrikeClip {
+  sheet: string;
+  frames: string[];
+  fps: number;
+  open: number;
+  release: number;
+  muzzles: StrikeMuzzle[];
+  muzzlesByFrame?: Record<string, StrikeMuzzle[]>;
 }
 
 /**

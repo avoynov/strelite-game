@@ -24,6 +24,8 @@ export interface EffectOptions {
   lift?: number;
   /** Stretch the sprite along its own x axis to this many world pixels (beams and jets). */
   lengthPx?: number;
+  /** Screen offset in world pixels (a point on a building's sprite). */
+  dx?: number;
 }
 
 interface Held {
@@ -97,7 +99,7 @@ export class Effects {
     const sx = opts.lengthPx !== undefined ? opts.lengthPx / (sprite.texture.orig.width || 1) : s;
     sprite.scale.set(sx, s);
     sprite.rotation = opts.rotation ?? 0;
-    sprite.position.set(isoX(gx, gy), isoY(gx, gy) - (opts.height ?? 0));
+    sprite.position.set(isoX(gx, gy) + (opts.dx ?? 0), isoY(gx, gy) - (opts.height ?? 0));
     sprite.zIndex = depth(gx, gy) + (opts.zBias ?? 0);
   }
 

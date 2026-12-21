@@ -4,7 +4,7 @@ import { ENEMIES, METRES_PER_TILE, TOWERS, type TowerDef, type TowerId } from '.
 import { isWreck, type Building, type Fence, type Game, type Tower } from '../sim/game';
 import { BUILDING_SIZE, gunJobSeconds, HQ_LEVELS, HQ_SPOT, type BuildingKind } from '../sim/base';
 import { isTrapId, TRAPS, type TrapId } from '../sim/traps';
-import { VOLLEY_ROUNDS } from '../sim/abilities';
+import { VOLLEY, VOLLEY_ROUNDS } from '../sim/abilities';
 import { BUILDING_LOOK_SCALE, BuildingView, type BuildingState } from './buildingView';
 import { Camera, type Rect } from './camera';
 import { Effects } from './effects';
@@ -16,7 +16,7 @@ import { roadCentreLines, stripOutline } from './road';
 import { PlaceholderTowerView } from './towers/placeholderTowerView';
 import { SpriteTowerView, type Density, type TowerArt } from './towers/spriteTowerView';
 import { readGroundTier } from '../groundPrefs';
-import { frameForAim, groundTier, newestGround, shotEffects, spriteScale, type GroundArtDef, type GroundTier, type ProjectileArtDef } from './towers/towerArt';
+import { frameForAim, groundTier, type HqStrikeClip, type StrikeMuzzle, newestGround, shotEffects, spriteScale, type GroundArtDef, type GroundTier, type ProjectileArtDef } from './towers/towerArt';
 import type { TowerView } from './towers/towerView';
 
 /** What the build menu has picked: a gun, fences (siege mode) or a kind of trap. */
@@ -191,6 +191,13 @@ const HEADROOM = 0.8;
  * know how it is drawn. Guns and enemies are separate view objects behind small
  * interfaces (TowerView, EnemyView): rendered sprites today, replaceable later.
  */
+/** Seconds the signal fire burns on the headquarters once the strike is called. */
+const SIGNAL_SECONDS = VOLLEY.flight + 1.4;
+/** Seconds the lighthouse takes to sweep its beam round to the target. */
+const BEAM_SWEEP_SECONDS = 1.1;
+/** Height (tiles) the hidden gun's rounds fall from. */
+const DROP_TILES = 12;
+
 export class BoardRenderer {
   /** Screen-space root: add this to the stage. */
   readonly root = new Container();
@@ -205,6 +212,8 @@ export class BoardRenderer {
   private floatTexts: FloatText[] = [];
   private bursts: Burst[] = [];
   /** Railgun traces fading out: ends in grid cells. */
+  /** The headquarters' strike on the building: the hidden gun's clip (8-11) or the signal fire (2-7), by game time. */
+  private strike: { t0: number; level: number; x: number; y: number; clip: boolean } | null = null;
   private rails: { x1: number; y1: number; x2: number; y2: number; age: number }[] = [];
   /** Dazzle lamp flashes: a lit cone on the ground, fading. */
   private flashes: { x: number; y: number; aim: number; cone: number; range: number; big: boolean; age: number }[] = [];
@@ -624,24 +633,125 @@ export class BoardRenderer {
   }
 
   /**
-   * The headquarters' strike fired. Up to headquarters 7 a signal fire flares
-   * on the headquarters and the battery behind it fires; from 8 the round
-   * leaves the headquarters itself (its hidden gun's art is to come).
+   * The headquarters' strike was called on (x, y). Up to headquarters 7 the
+   * signal fire burns on the headquarters and the battery behind it fires; from
+   * 8 the headquarters opens and its hidden gun charges (see onVolleyFire).
    */
-  onVolley(ox: number, oy: number, homeX: number, homeY: number, hidden: boolean): void {
+  onVolley(ox: number, oy: number, homeX: number, homeY: number, hidden: boolean, clip: boolean, x: number, y: number): void {
+    const level = this.game.hqLevelNow() + 1;
+    if (clip && this.strikeClip(level)) {
+      this.strike = { t0: this.game.time, level, x, y, clip: true };
+      return;
+    }
     const fx = this.effects;
     if (!fx) return;
     const top = 2.2 * RISE;
     if (!hidden) {
-      fx.play('fire_burn', homeX, homeY, { height: top, size: 1.3, zBias: 0.6 });
-      fx.play('muzzle_flash', homeX, homeY, { height: top, size: 1.2, zBias: 0.62 });
+      if (this.game.hq && this.signalOf(level)) this.strike = { t0: this.game.time, level, x, y, clip: false };
+      else {
+        fx.play('fire_burn', homeX, homeY, { height: top, size: 1.3, zBias: 0.6 });
+        fx.play('muzzle_flash', homeX, homeY, { height: top, size: 1.2, zBias: 0.62 });
+      }
     }
+    if (clip) return; // no clip art: the flash comes when the gun fires
     fx.play('muzzle_flash', ox, oy, { height: hidden ? top : 0.6 * RISE, size: 1.4, zBias: 0.6, rotation: -Math.PI / 2 });
     fx.play('muzzle_smoke', ox, oy, { height: hidden ? top : 0.6 * RISE, size: 1.4, zBias: 0.61, lift: 14 });
   }
 
+  /** The hidden gun fires (its rounds leave now): rail beams up from its muzzles, or a flash on the roof without the clip art. */
+  onVolleyFire(): void {
+    const hq = this.game.hq;
+    const fx = this.effects;
+    if (!hq || !fx) return;
+    const clip = this.strike?.clip ? this.strikeClip(this.strike.level) : undefined;
+    if (!clip) {
+      const top = 2.2 * RISE;
+      fx.play('muzzle_flash', hq.x, hq.y, { height: top, size: 1.4, zBias: 0.6, rotation: -Math.PI / 2 });
+      fx.play('muzzle_smoke', hq.x, hq.y, { height: top, size: 1.4, zBias: 0.61, lift: 14 });
+      return;
+    }
+    for (const m of clip.muzzles) {
+      const at = this.onHq(m.px);
+      fx.play('rail_beam', hq.x, hq.y, { dx: at.dx, height: at.height, rotation: m.angle, lengthPx: 900, zBias: 2 });
+      fx.play('muzzle_smoke', hq.x, hq.y, { dx: at.dx, height: at.height, size: 1.1, zBias: 2.1, lift: 20 });
+    }
+  }
+
+  private strikeClip(level: number): HqStrikeClip | undefined {
+    return this.art?.manifest.buildings?.hq?.strike?.[String(level)];
+  }
+
+  private signalOf(level: number): { at: [number, number]; fx: string[] } | undefined {
+    const s = this.art?.manifest.buildings?.hq?.signal;
+    const at = s?.firePx[String(level)];
+    const fx = s?.fx[String(level)];
+    return at && fx?.length ? { at, fx } : undefined;
+  }
+
+  /** A point on the headquarters' sprite (px from its anchor at @2x) as a screen offset and height in world pixels. */
+  private onHq(px: [number, number]): { dx: number; height: number } {
+    const k = (this.artScale() * BUILDING_LOOK_SCALE.hq) / 2;
+    return { dx: px[0] * k, height: -px[1] * k };
+  }
+
+  /** Plays the strike on the headquarters: the clip's frames instead of the building, its charge glow; or the signal fire. */
+  private syncStrike(): void {
+    const s = this.strike;
+    const hq = this.game.hq;
+    const view = this.buildingViews.get('hq');
+    if (!s) return;
+    const end = () => {
+      this.strike = null;
+      view?.setClip(null);
+    };
+    // A headquarters hit hard (or gone) stops showing it.
+    if (!hq || !view || hq.hp < hq.maxHp / 2) return end();
+    const e = this.game.time - s.t0;
+    if (s.clip) {
+      const clip = this.strikeClip(s.level);
+      if (!clip) return end();
+      const total = clip.frames.length;
+      const n = Math.floor(e * clip.fps);
+      // Open and fire (frames 1..N), then close (frames open..1 backwards).
+      const i = n < total ? n : clip.open - 1 - (n - total);
+      if (i < 0) return end();
+      view.setClip({ sheet: clip.sheet, frame: clip.frames[i]! });
+      const charge: StrikeMuzzle[] | undefined = n < total && i + 1 < clip.release ? clip.muzzlesByFrame?.[String(i + 1)] : undefined;
+      charge?.forEach((m, j) => {
+        const at = this.onHq(m.px);
+        this.effects?.hold(`strike:charge:${j}`, 'rail_charge', hq.x, hq.y, { dx: at.dx, height: at.height, zBias: 2 });
+      });
+      return;
+    }
+    const sig = this.signalOf(s.level);
+    if (!sig || e > SIGNAL_SECONDS) return end();
+    const at = this.onHq(sig.at);
+    for (const name of sig.fx) {
+      if (name !== 'lighthouse_beam') {
+        this.effects?.hold(`strike:${name}`, name, hq.x, hq.y, { dx: at.dx, height: at.height, zBias: 2 });
+        continue;
+      }
+      // The lighthouse sweeps its beam round once, then holds it on the target.
+      const lx = isoX(hq.x, hq.y) + at.dx;
+      const ly = isoY(hq.x, hq.y) - at.height;
+      const tx = isoX(s.x, s.y) - lx;
+      const ty = isoY(s.x, s.y) - ly;
+      const aim = Math.atan2(ty, tx);
+      const sweep = Math.min(1, e / BEAM_SWEEP_SECONDS);
+      const ease = 1 - (1 - sweep) ** 3;
+      this.effects?.hold('strike:beam', name, hq.x, hq.y, { dx: at.dx, height: at.height, rotation: aim - 2 * Math.PI * (1 - ease), lengthPx: Math.hypot(tx, ty), zBias: 2 });
+    }
+  }
+
   /** A round of the strike landed: a stone's dust, a shell's burst, Greek fire, a railgun's trace. */
-  onVolleyHit(kind: string, ox: number, oy: number, x: number, y: number, radius: number): void {
+  onVolleyHit(kind: string, ox: number, oy: number, x: number, y: number, radius: number, drop = false): void {
+    if (kind === 'rail' && drop && this.effects?.has('rail_beam')) {
+      // Fired straight up by the hidden gun: the bolt comes down on the target.
+      const h = DROP_TILES * RISE;
+      this.effects.play('rail_beam', x, y, { height: h, rotation: Math.PI / 2, lengthPx: h, zBias: 0.5 });
+      this.onBurst(x, y, radius);
+      return;
+    }
     if (kind === 'rail') {
       this.rails.push({ x1: ox, y1: oy, x2: x, y2: y, age: 0 });
       this.onBurst(x, y, radius);
@@ -667,10 +777,11 @@ export class BoardRenderer {
       g.ellipse(isoX(v.x, v.y), isoY(v.x, v.y), r * TILE_W * 0.5, r * TILE_W * 0.25).stroke({ width: 2, color: 0xffc04a, alpha: 0.85 });
       if (v.t < 0 || v.kind === 'rail') continue;
       const t = Math.min(1, v.t / v.flight);
-      const gx = v.ox + (v.x - v.ox) * t;
-      const gy = v.oy + (v.y - v.oy) * t;
+      // The hidden gun's rounds come straight down on the target; the battery's arc over.
+      const gx = v.drop ? v.x : v.ox + (v.x - v.ox) * t;
+      const gy = v.drop ? v.y : v.oy + (v.y - v.oy) * t;
       const lob = Math.hypot(v.x - v.ox, v.y - v.oy) * 0.35;
-      const h = 0.6 * (1 - t) + 4 * lob * t * (1 - t);
+      const h = v.drop ? DROP_TILES * (1 - t * t) : 0.6 * (1 - t) + 4 * lob * t * (1 - t);
       g.ellipse(isoX(gx, gy), isoY(gx, gy), 4, 2).fill({ color: 0x000000, alpha: 0.25 });
       const id = -v.id;
       live.add(id);
@@ -1582,6 +1693,7 @@ export class BoardRenderer {
     this.syncTowers(dtSeconds);
     this.syncFences();
     if (this.game.hq) this.syncBuildings();
+    this.syncStrike();
     this.syncEnemies(alpha);
     this.syncRaid();
     this.syncCommander(alpha);

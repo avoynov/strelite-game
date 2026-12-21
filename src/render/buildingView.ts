@@ -168,6 +168,8 @@ export class BuildingView {
   private level = 0;
   private state: BuildingState = 'ok';
   private paved = false;
+  /** A clip frame shown instead of the building (the headquarters' hidden gun), while it plays. */
+  private clip: { sheet: string; frame: string } | null = null;
   private readonly off: (() => void) | undefined;
 
   /**
@@ -199,6 +201,12 @@ export class BuildingView {
     this.draw();
   }
 
+  /** Show a clip's frame instead of the building's own (null: back to the building). */
+  setClip(clip: { sheet: string; frame: string } | null): void {
+    this.clip = clip;
+    this.draw();
+  }
+
   destroy(): void {
     this.off?.();
     this.node.destroy({ children: true });
@@ -213,6 +221,10 @@ export class BuildingView {
   private texture() {
     const def = this.art?.manifest.buildings?.[this.kind];
     if (!def) return undefined;
+    if (this.clip && this.state === 'ok') {
+      const tex = this.art!.sheetTexture(this.clip.sheet, this.clip.frame);
+      if (tex) return tex;
+    }
     const pick = (list: string[] | undefined) => list?.[Math.min(this.level, list.length - 1)];
     if (this.state !== 'ok') {
       // Damage and an enemy flag belong to their own level (levels past the rendered
