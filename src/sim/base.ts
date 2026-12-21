@@ -1,4 +1,4 @@
-import { ENEMY_IDS, FENCE_LEVELS, gunHp, TOWER_IDS, TOWERS, type EnemyId, type TowerId } from './content';
+import { ENEMY_IDS, FENCE_LEVELS, gunHp, TOWER_IDS, TOWERS, type EnemyId, type Targeting, type TowerId } from './content';
 import { levelArcMap } from './levels';
 import type { ArcMapSpec } from './maps';
 import { roundTime, stageBuildSeconds } from './stages';
@@ -233,6 +233,8 @@ export interface BaseGun {
   kills?: number;
   /** Branch picked on the way to level V (0 or 1; src/sim/branches.ts). */
   branch?: number;
+  /** Targeting mode the player set on this gun. */
+  aim?: Targeting;
 }
 
 export interface GunJob {
@@ -291,6 +293,8 @@ export interface BaseState {
   /** The army that took the headquarters and holds it; null while it is the player's. */
   occupied: Occupier[] | null;
 }
+
+const TARGETING_IDS: ReadonlySet<Targeting> = new Set<Targeting>(['first', 'airFast', 'armored', 'crowd', 'strongest', 'line', 'weakest', 'rear', 'cone', 'airCrowd', 'sureKill', 'bounce', 'lens', 'biggest', 'swarm']);
 
 /** Two crossbows in front of the headquarters, so a new base is not bare. */
 const STARTER_GUNS: ReadonlyArray<readonly [TowerId, number, number]> = [
@@ -377,6 +381,7 @@ export function sanitizeBase(raw: unknown): BaseState {
       const kills = int(g.kills, 0, 1e9);
       if (kills) gun.kills = kills;
       if (g.branch === 0 || g.branch === 1) gun.branch = g.branch;
+      if (typeof g.aim === 'string' && TARGETING_IDS.has(g.aim as Targeting)) gun.aim = g.aim as Targeting;
       const j = g.job as Record<string, unknown> | undefined;
       if (j && (j.kind === 'build' || j.kind === 'upgrade' || j.kind === 'repair') && typeof j.endsAt === 'number' && Number.isFinite(j.endsAt)) gun.job = { kind: j.kind, endsAt: j.endsAt };
       if (hp <= 0 && gun.job?.kind !== 'repair') delete gun.job;

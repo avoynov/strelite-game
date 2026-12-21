@@ -784,6 +784,7 @@ export class Game {
       const t = this.newTower(g.def, g.cx, g.cy, g.level, g.invested);
       if (g.branch !== undefined) t.branch = g.branch;
       if (g.kills) this.setVet(t, g.kills);
+      if (g.aim) t.aimMode = g.aim;
       t.hp = Math.min(g.hp, t.maxHp);
       if (g.job) t.job = { ...g.job };
       if (isWreck(t)) {
@@ -916,7 +917,7 @@ export class Game {
     for (const b of this.buildings) buildings[b.kind] = { level: b.level, hp: Math.max(0, b.hp) };
     return {
       buildings,
-      guns: this.towers.map((t) => ({ def: t.def, level: t.level, cx: t.cx, cy: t.cy, hp: Math.max(0, t.hp), invested: t.stats.invested, ...(t.job ? { job: { ...t.job } } : {}), ...(t.vet ? { kills: t.vet } : {}), ...(t.branch !== undefined ? { branch: t.branch } : {}) })),
+      guns: this.towers.map((t) => ({ def: t.def, level: t.level, cx: t.cx, cy: t.cy, hp: Math.max(0, t.hp), invested: t.stats.invested, ...(t.job ? { job: { ...t.job } } : {}), ...(t.vet ? { kills: t.vet } : {}), ...(t.aimMode ? { aim: t.aimMode } : {}), ...(t.branch !== undefined ? { branch: t.branch } : {}) })),
       fences: this.fences.map((f) => ({ cx: f.cx, cy: f.cy, level: f.level, hp: f.hp, invested: f.invested })),
       traps: this.traps.map((tr) => ({ kind: tr.kind, cx: tr.cx, cy: tr.cy, armed: tr.armed })),
     };
