@@ -1,5 +1,8 @@
 // First: a save the player imported is put in place before anything reads it.
 import './save/boot';
+import { applyTextSize, readTextSize } from './textSize';
+import { RESERVE } from './sim/waves';
+import { commanderFor, recordCommander } from './commanderStore';
 import { Application } from 'pixi.js';
 import './style.css';
 import { getLang, onLangChange, t } from './i18n';
@@ -64,7 +67,10 @@ const SHOT_SOUND: Partial<Record<TowerId, SoundName>> = {
 const DEATH_SOUND: Record<EnemyId, SoundName> = {
   infantry: 'deathSoft', moto: 'deathVehicle', drone: 'deathAir', truck: 'deathVehicle', apc: 'deathVehicle', tank: 'deathVehicle', fortress: 'deathBig',
   wagon: 'deathVehicle', rider: 'deathSoft', glider: 'deathAir', armorcar: 'deathVehicle', sapper: 'deathSoft', shield: 'deathVehicle', boat: 'deathAir', dreadnought: 'deathBig',
+  siegetower: 'deathVehicle', banner: 'deathSoft', smokecart: 'deathVehicle',
 };
+
+applyTextSize(readTextSize(), false);
 
 const MODES: readonly Mode[] = ['path', 'arc', 'siege'];
 const asMode = (v: string | null): Mode | null => MODES.find((m) => m === v) ?? null;
@@ -198,6 +204,8 @@ async function start(): Promise<void> {
     audio.play('waveClear');
     return paid.gold;
   };
+  /** The reserve, when called on, pays its share more of the battle's takings. */
+  const reserveK = (g: Game) => (g.reserve ? 1 + RESERVE.gold : 1);
   /** A battle's takings with the full Fortress set's share on top. */
   const withBonus = (gold: number) => Math.round(gold * (1 + research.upgrades().goldBonus));
   /** Once a battle at the base is over: how it went. */
@@ -222,6 +230,8 @@ async function start(): Promise<void> {
         aimPrefs: readAimPrefs(),
         trapAuto: readTrapAuto(),
         waveTimer: true,
+        // The Войвода comes out of the Военен съвет while it stands.
+        commander: baseStore.state.buildings.muster.hp > 0 ? commanderFor(baseStore.state.buildings.muster.level) : undefined,
         base: {
           get state() {
             return baseStore.state;
@@ -242,6 +252,7 @@ async function start(): Promise<void> {
       challenge: challengeNext,
       trapAuto: readTrapAuto(),
       waveTimer: true,
+      commander: commanderFor(baseStore.state.buildings.muster.level),
     };
     return gameFromStart(missionStart);
   };
@@ -349,8 +360,12 @@ async function start(): Promise<void> {
     // The base is set up afresh from what stands (as the replay will be), and the recording starts.
     beforeAttack: () => {
       if (!game.base || game.phase !== 'build' || game.wave > 0 || game.raidTime !== null) return;
+      const reserve = game.reserve;
       goTo('siege');
-      record(game, baseStart(game, { upgrades: setUpWith, aimPrefs: game.aimPrefs, trapAuto: game.trapAuto, speed: fast, clock: Date.now(), waveTimer: true }));
+      const cmd = game.commander;
+      record(game, baseStart(game, { upgrades: setUpWith, aimPrefs: game.aimPrefs, trapAuto: game.trapAuto, speed: fast, clock: Date.now(), waveTimer: true, ...(cmd ? { commander: { level: cmd.level, skills: [...cmd.skills] } } : {}) }));
+      // The reserve picked before the fresh set-up stays called on (and goes into the replay as a move).
+      if (reserve) game.setReserve(true);
     },
     openChronicle: () => chronicle.open(),
   };
@@ -891,7 +906,15 @@ async function start(): Promise<void> {
     const fence = cell ? game.fenceAt(cell.x, cell.y) : undefined;
     const building = cell ? game.buildingAt(cell.x, cell.y) : undefined;
     const trap = cell ? game.trapAt(cell.x, cell.y) : undefined;
-    if (building) {
+    const cmd = game.commander && !game.commander.down ? game.commander : null;
+    const at = board.gridAt(sx, sy);
+    if (cmd && !armed && !tower && !building && Math.hypot(at.x - cmd.x, at.y - cmd.y) < 0.9) {
+      // The Войвода: a tap picks him (or lets him go).
+      selection = selection?.kind === 'commander' ? null : { kind: 'commander' };
+    } else if (cmd && selection?.kind === 'commander' && !building && !tower) {
+      // Picked, he walks to where the next tap points.
+      hud.showResult(game.moveCommander(at.x, at.y));
+    } else if (building) {
       // Tapping the muster opens the day's sealed order.
       if (building.kind === 'muster' && building.hp > 0) progress.markRead();
       selection = selection?.kind === 'building' && selection.what === building.kind ? null : { kind: 'building', what: building.kind };
@@ -1048,6 +1071,20 @@ async function start(): Promise<void> {
         // The last wave's stinger is the win fanfare instead.
         if (ev.wave < g.totalWaves) audio.play('waveClear');
         if (live) saveBattle();
+      }
+      else if (ev.type === 'commanderShot') {
+        b.onStrike('shoot', ev.x1, ev.y1, ev.x2, ev.y2);
+        playAt(b, 'rifle', ev.x1, ev.y1, 0.8);
+      }
+      else if (ev.type === 'commanderSkill') {
+        if (ev.skill === 'strike') b.onStrike('ram', ev.x, ev.y, ev.x, ev.y);
+        audio.play('waveStart');
+        if (live) hud.showToast(t(`commander.skill.${ev.skill}`));
+      }
+      else if (ev.type === 'commanderDown') {
+        if (!live) continue;
+        hud.showToast(t('commander.down'));
+        if (selection?.kind === 'commander') selection = null;
       }
       else if (ev.type === 'won') audio.play('won');
       else if (ev.type === 'lost') audio.play('lost');
@@ -1235,10 +1272,15 @@ async function start(): Promise<void> {
     }
     if (banked === null && (game.phase === 'won' || game.phase === 'lost')) {
       clearBattle();
+      // The Войвода grows with every battle he stood in; felled, he heals in real time.
+      if (game.commander) {
+        const c = recordCommander(game.commander.kills, game.phase === 'won', game.commander.down);
+        if (c.up) hud.showToast(t('commander.levelUp', { n: c.level }));
+      }
       if (game.base) {
         // The base: kills already went to the treasury; the defence reward comes on top. Nothing is wiped.
         const won = game.phase === 'won';
-        banked = game.retake ? 0 : withBonus(baseTakings(game.goldEarned, won, game.level));
+        banked = game.retake ? 0 : Math.round(withBonus(baseTakings(game.goldEarned, won, game.level)) * reserveK(game));
         research.bank(banked);
         saveBase();
         const st = baseStore.state;
@@ -1258,7 +1300,7 @@ async function start(): Promise<void> {
         } else baseResult = { kind: 'broken', bonus: banked, n: 0 };
       } else {
         const won = game.phase === 'won';
-        banked = withBonus(battleTakings(game.money, game.goldEarned, won, game.level));
+        banked = Math.round(withBonus(battleTakings(game.money, game.goldEarned, won, game.level)) * reserveK(game));
         research.bank(banked);
         const m = game.mode === 'arc' ? 'arc' : 'path';
         const stars = progress.recordStars(m, game.level, starsFor(won, game.lives, game.startLives));
