@@ -1,6 +1,12 @@
 import { t } from '../i18n';
 import type { Mode } from '../sim/maps';
 import { levelPages, LEVELS_PER_PAGE, levelWaves } from '../sim/levels';
+
+/** Small pictures of the two mission shapes: a winding road, a widening arc. */
+const MODE_ICON: Record<string, string> = {
+  path: '<svg class="lv-mode-ico" viewBox="0 0 32 24" aria-hidden="true"><path d="M3 20h8V12h10V4h8"/></svg>',
+  arc: '<svg class="lv-mode-ico" viewBox="0 0 32 24" aria-hidden="true"><path d="M4 20a12 12 0 0 1 24 0"/><path d="M10 20a6 6 0 0 1 12 0"/><circle cx="16" cy="20" r="1.6"/></svg>',
+};
 import { starRow } from './hud';
 import { CHALLENGE_IDS, CHALLENGE_RULES, challengeGold, type ChallengeId } from '../sim/challenges';
 
@@ -128,7 +134,7 @@ export class LevelSelect {
       items.push(`
         <li class="lv-item"><button class="lv ${state}${n === current ? ' current' : ''}" data-lv="${n}" ${state === 'locked' ? 'disabled' : ''}>
           <span class="lv-num">${n}</span>
-          <span class="lv-waves">${t('levels.waves', { n: levelWaves(n) })}</span>
+          <span class="lv-waves" title="${t('levels.waves', { n: levelWaves(n) })}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11M20 4L9 15M6 14l4 4M18 14l-4 4"/></svg>${levelWaves(n)}</span>
           <span class="lv-tag">${state === 'won' ? starRow(this.cb.stars(n), 'stars lv-stars') : state === 'next' ? t('levels.next') : ''}</span>
         </button>${ch >= 0 ? `<button class="lv-ch${ch === CHALLENGE_IDS.length ? ' full' : ''}" data-lv="${n}" data-ch="list" aria-label="${t('levels.challenges')}">⚔<b>${ch}/${CHALLENGE_IDS.length}</b></button>` : ''}</li>`);
     }
@@ -142,7 +148,7 @@ export class LevelSelect {
         <button class="win-x" data-lv="close" aria-label="${t('action.close')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
       <div class="lv-modes" role="tablist">
-        ${MODES.map((m) => `<button class="lv-mode${this.cb.mode() === m ? ' on' : ''}" role="tab" aria-selected="${this.cb.mode() === m}" data-lv="mode-${m}"><b>${t(`mode.${m}`)}</b><span>${t(`mode.${m}.hint`)}</span></button>`).join('')}
+        ${MODES.map((m) => `<button class="lv-mode${this.cb.mode() === m ? ' on' : ''}" role="tab" aria-selected="${this.cb.mode() === m}" data-lv="mode-${m}">${MODE_ICON[m]}<b>${t(`mode.${m}`)}</b></button>`).join('')}
       </div>
       ${pages > 1
         ? `<nav class="lv-pages">
@@ -153,8 +159,7 @@ export class LevelSelect {
         : ''}
       <ol class="lv-list">${items.join('')}</ol>
       ${this.pick !== null ? this.challengesHtml(this.pick) : ''}
-      <footer class="lab-foot">
-        <p class="lv-note">${t(chOpen ? 'levels.replayCh' : 'levels.replay')}</p>
+      <footer class="lab-foot lv-foot">
         <button class="btn" data-lv="close">${t('action.back')}</button>
       </footer>`;
   }
