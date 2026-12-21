@@ -36005,26 +36005,6 @@
     "animation": "armorcar_DD_move"
    }
   },
-  "banner": {
-   "name": {
-    "bg": "Знаменосец",
-    "en": "Standard bearer"
-   },
-   "placeholder": false,
-   "sheet": "enemies/banner",
-   "frames": "banner",
-   "directions": 16,
-   "lengthM": 1.6,
-   "radiusM": 0.9,
-   "move": {
-    "frames": 12,
-    "kind": "walk",
-    "cycleM": 1.85,
-    "fps": null,
-    "names": "banner_DD_FF",
-    "animation": "banner_DD_move"
-   }
-  },
   "boat": {
    "name": {
     "bg": "Летяща лодка",
@@ -36129,26 +36109,6 @@
     "fps": null,
     "names": "shield_DD_FF",
     "animation": "shield_DD_move"
-   }
-  },
-  "smokecart": {
-   "name": {
-    "bg": "Димна кола",
-    "en": "Smoke cart"
-   },
-   "placeholder": false,
-   "sheet": "enemies/smokecart",
-   "frames": "smokecart",
-   "directions": 16,
-   "lengthM": 4.6,
-   "radiusM": 2.4,
-   "move": {
-    "frames": 4,
-    "kind": "wheels",
-    "cycleM": 0.2879793265790644,
-    "fps": null,
-    "names": "smokecart_DD_FF",
-    "animation": "smokecart_DD_move"
    }
   },
   "wagon": {
