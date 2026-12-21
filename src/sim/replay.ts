@@ -11,12 +11,15 @@
 import { TICK, type Targeting, type TowerId } from './content';
 import { BASE_MAP, type BaseState } from './base';
 import { Game, type BaseSetup, type BattleSave, type GameOptions, type Structure } from './game';
+import type { CommanderSkill } from './commander';
 import { buildArcMap, buildPathMap, type Mode } from './maps';
 import { levelArcMap, levelMap } from './levels';
 import type { Upgrades } from './research';
 import type { TrapId } from './traps';
 
 export const REPLAY_VERSION = 1;
+
+const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** Everything needed to set up the battle as it began. */
 export interface ReplayStart {
@@ -27,6 +30,8 @@ export interface ReplayStart {
   trapAuto: boolean;
   /** Outside the base: the headquarters' level (traps). */
   hqLevel?: number;
+  /** The Войвода as he came out (level, skills); none when he stayed home. */
+  commander?: GameOptions['commander'];
   /** A battle picked up after the app was closed: where it stood then. */
   battle?: BattleSave;
   /** Base mode: the base as it stood (guns, fences and traps included), the treasury, the clock. */
@@ -38,7 +43,8 @@ export interface ReplayStart {
  * Kinds: build def x y · up x y · sell x y · aim x y mode · fence x y · fup x y ·
  * fsell x y · trap kind x y · tsell x y · tre x y · wave · provoke ·
  * repair what x y · repairAll · rebuild x y · upg upgrades · hq level ·
- * auto on · gold delta · clock ms · job x y endsAt · base state.
+ * auto on · gold delta · clock ms · job x y endsAt · base state ·
+ * branch x y · cmd x y · skill id · reserve on. `up` may carry the branch picked.
  */
 export type ReplayEntry = [number, string, ...unknown[]];
 
@@ -80,6 +86,7 @@ export function gameFromStart(start: ReplayStart, base?: BaseSetup): Game {
     aimPrefs: { ...start.aimPrefs },
     trapAuto: start.trapAuto,
     ...(start.upgrades ? { upgrades: start.upgrades } : {}),
+    ...(start.commander ? { commander: copy(start.commander) } : {}),
   };
   if (start.mode === 'siege') return new Game(buildArcMap(BASE_MAP, 'siege'), { ...opts, ...(base ? { base } : {}) });
   const map = start.mode === 'path' ? buildPathMap(levelMap(start.level)) : buildArcMap(levelArcMap(start.level), start.mode);
@@ -98,8 +105,6 @@ export function endOf(g: Game): ReplayEnd {
     hp: Math.round(g.towers.reduce((a, t) => a + Math.max(0, t.hp), 0) + g.buildings.reduce((a, b) => a + Math.max(0, b.hp), 0)),
   };
 }
-
-const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** The part of the saved base the game reads while it runs (building jobs, levels); guns and the rest come from the field. */
 function baseKey(st: BaseState): string {
@@ -230,7 +235,14 @@ export class Recorder {
     const fence = (id: number) => g.fenceById(id);
     const trap = (id: number) => g.trapById(id);
     this.wrap('build', (def: TowerId, x: number, y: number) => ['build', def, x, y], okR);
-    this.wrap('upgrade', (id: number) => cellOf('up', tower(id)), okR);
+    this.wrap('upgrade', (id: number, branch?: number) => {
+      const e = cellOf('up', tower(id));
+      return e && branch !== undefined ? [...e, branch] : e;
+    }, okR);
+    this.wrap('switchBranch', (id: number) => cellOf('branch', tower(id)), okR);
+    this.wrap('moveCommander', (x: number, y: number) => ['cmd', x, y], okR);
+    this.wrap('useSkill', (skill: CommanderSkill) => ['skill', skill], okR);
+    this.wrap('setReserve', (on: boolean) => ['reserve', on], okR);
     this.wrap('sell', (id: number) => cellOf('sell', tower(id)), okR);
     this.wrap('setAim', (id: number, mode: Targeting) => [...(cellOf('aim', tower(id)) ?? []), mode], okR);
     this.wrap('buildFence', (x: number, y: number) => ['fence', x, y], okR);
@@ -297,7 +309,7 @@ function cellOf(kind: string, s: { cx: number; cy: number } | undefined): unknow
 }
 
 /** A fresh start for a base battle: the base as it stands now. */
-export function baseStart(g: Game, opts: { upgrades: Upgrades | null; aimPrefs: Partial<Record<TowerId, Targeting>>; trapAuto: boolean; speed: number; clock: number }): ReplayStart {
+export function baseStart(g: Game, opts: { upgrades: Upgrades | null; aimPrefs: Partial<Record<TowerId, Targeting>>; trapAuto: boolean; speed: number; clock: number; commander?: GameOptions['commander'] }): ReplayStart {
   const base = g.base!;
   return {
     mode: 'siege',
@@ -305,6 +317,7 @@ export function baseStart(g: Game, opts: { upgrades: Upgrades | null; aimPrefs: 
     upgrades: opts.upgrades ? copy(opts.upgrades) : null,
     aimPrefs: { ...opts.aimPrefs },
     trapAuto: opts.trapAuto,
+    ...(opts.commander ? { commander: copy(opts.commander) } : {}),
     base: { state: copy({ ...base.state, ...g.snapshot() }), gold: g.money, speed: opts.speed, clock: opts.clock },
   };
 }
@@ -366,7 +379,11 @@ export class ReplayRunner {
     const tr = () => g.trapAt(n(0), n(1));
     switch (e[1]) {
       case 'build': g.build(a[0] as TowerId, n(1), n(2)); break;
-      case 'up': { const t = tw(); if (t) g.upgrade(t.id); break; }
+      case 'up': { const t = tw(); if (t) g.upgrade(t.id, a[2] as number | undefined); break; }
+      case 'branch': { const t = tw(); if (t) g.switchBranch(t.id); break; }
+      case 'cmd': g.moveCommander(n(0), n(1)); break;
+      case 'skill': g.useSkill(a[0] as CommanderSkill); break;
+      case 'reserve': g.setReserve(!!a[0]); break;
       case 'sell': { const t = tw(); if (t) g.sell(t.id); break; }
       case 'aim': { const t = tw(); if (t) g.setAim(t.id, a[2] as Targeting); break; }
       case 'fence': g.buildFence(n(0), n(1)); break;
