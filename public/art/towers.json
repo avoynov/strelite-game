@@ -36150,6 +36150,46 @@
     "names": "dreadnought_DD_FF",
     "animation": "dreadnought_DD_move"
    }
+  },
+  "banner": {
+   "name": {
+    "bg": "Знаменосец",
+    "en": "Standard bearer"
+   },
+   "placeholder": false,
+   "sheet": "enemies/banner",
+   "frames": "banner",
+   "directions": 16,
+   "lengthM": 1.6,
+   "radiusM": 0.9,
+   "move": {
+    "frames": 12,
+    "kind": "walk",
+    "cycleM": 1.85,
+    "fps": null,
+    "names": "banner_DD_FF",
+    "animation": "banner_DD_move"
+   }
+  },
+  "smokecart": {
+   "name": {
+    "bg": "Димна кола",
+    "en": "Smoke cart"
+   },
+   "placeholder": false,
+   "sheet": "enemies/smokecart",
+   "frames": "smokecart",
+   "directions": 16,
+   "lengthM": 4.6,
+   "radiusM": 2.4,
+   "move": {
+    "frames": 4,
+    "kind": "wheels",
+    "cycleM": 0.2879793265790644,
+    "fps": null,
+    "names": "smokecart_DD_FF",
+    "animation": "smokecart_DD_move"
+   }
   }
  },
  "enemiesNote": "enemies/<model>@1x|@2x.json: frame <model>_NN faces game angle NN * 2*pi/directions (atan2(dy, dx) in grid cells, 0 = screen lower-right); anchor = the unit's ground centre; shadow included. With a 'move' entry, <model>_NN_FF are its movement frames (animation <model>_NN_move); <model>_NN stays the still (= frame 00). Distance-driven (cycleM set): frame = floor((distance / cycleM + phase) * frames) mod frames, phase a random 0..1 per unit; time-driven (fps set): frame = floor(t * fps + phase * frames) mod frames.",
