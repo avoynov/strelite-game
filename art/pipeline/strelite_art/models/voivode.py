@@ -71,13 +71,15 @@ def build(style, level=1, only=None):
     man = k.empty("voivode_man", parent=root)
     shape = dict(ancestry={"caucasian": 0.92, "asian": 0.08}, muscle=0.56, weight=0.64,
                  height=0.5 + (HEIGHT_M - 1.78) * 2.0)
-    p = mh.Person(k, man, "vman", HEIGHT_M, shape, "skin_olive")
+    p = mh.Person(k, man, "vman", HEIGHT_M, shape, "skin_battle")
     _S["p"] = p
     outfit(p)
     bvh = p.surface()
     _S["bvh"] = bvh
     _kalpak(k, p)
     _moustache(k, p)
+    _stubble(p)
+    _bandage(k, p)
     _vest_plates(k, p)
     _pauldrons(k, p)
     _vambraces(k, p)
@@ -159,7 +161,7 @@ def outfit(p):
     for sd in ("l", "r"):
         el, wrr = J(f"{sd}-elbow"), J(f"{sd}-hand")
         gcuts.append((el.lerp(wrr, 0.80), el - wrr, 0.13))
-    p.shell("gloves", glove, "glove", 0.0035 * s + 0.006 * s * (t < 0.95) * armish, iters=1, cuts=gcuts)
+    p.shell("gloves", glove, "glove_worn", 0.0035 * s + 0.006 * s * (t < 0.95) * armish, iters=1, cuts=gcuts)
     # short dark hair showing under the kalpak
     ey = J("l-eye")
     hd = J("head")
@@ -204,7 +206,7 @@ def _opanak(p, sd):
         lift = 0.0 if t < 0.9 else (t - 0.9) * 0.25
         op.append(dict(c=(x0 + inward * dx * s, yb - t * L, -0.002 + hh / 2 + lift * s), rx=hw * s + 0.007,
                        ry=hh / 2 + 0.004, p=3.2))
-    o = hu.loft(p.k, f"{p.name}_opanak_{sd}", op, "glove", p.rig, segs=20, subsurf=1)
+    o = hu.loft(p.k, f"{p.name}_opanak_{sd}", op, "glove_worn", p.rig, segs=20, subsurf=1)
     p.skin_near(o)
 
 
@@ -326,24 +328,27 @@ def _kalpak(k, p):
     c, hw, hl = inf._head_box(p)
     zb = c.z - 0.085 * p.s
     H = 0.16
-    rx, ry = hw + 0.022, hl + 0.022
+    rx, ry = hw + 0.038, hl + 0.03
     st = []
     for i in range(13):
         f = i / 12
-        g = 1.0 + 0.08 * f
+        g = 1.0 + 0.1 * f - 0.05 * (1 - f) ** 6
         st.append(dict(c=(0, c.y - 0.01, zb + H * f), rx=rx * g, ry=ry * g, p=2.2))
     top = st[-1]
     for f, rr in ((0.2, 0.92), (0.45, 0.72), (0.7, 0.42), (0.9, 0.12)):
         st.append(dict(c=(0, c.y - 0.01, zb + H + 0.012 * (1 + f)), rx=top["rx"] * rr, ry=top["ry"] * rr, p=2.2))
-    kal = hu.loft(k, "kalpak", st, "lambswool_black", p.g, side=(1, 0, 0), segs=40, subsurf=2,
+    kal = hu.loft(k, "kalpak", st, "lambswool_black", p.g, side=(1, 0, 0), segs=56, subsurf=3,
                   caps=(True, False))
     tex = bpy.data.textures.new("fleece", "VORONOI")
-    tex.noise_scale = 0.012
+    tex.noise_scale = 0.0075
     tex.distance_metric = "DISTANCE"
+    tex.noise_intensity = 1.2
     dm = kal.modifiers.new("fleece", "DISPLACE")
     dm.texture = tex
     dm.texture_coords = "OBJECT"
-    dm.strength = -0.012
+    dm.strength = -0.016
+    sm = kal.modifiers.new("fine", "SUBSURF")
+    sm.levels, sm.render_levels = 0, 1
     dm.mid_level = 0.5
     p.attach(kal, "DEF-spine.006")
     # brass lion on the front
@@ -375,6 +380,55 @@ def _kal_bvh(obj):
     return BVHTree.FromPolygons(V, [tuple(pp.vertices) for pp in me.polygons])
 
 
+def _stubble(p):
+    """Several days' dark stubble on the jaw, chin and cheeks below the cheekbones."""
+    b = p.body
+    V = b.verts
+    x, y, z = V[:, 0], V[:, 1], V[:, 2]
+    ey = b.J("l-eye")
+    head_w = mh._wsum(p, "DEF-spine.004", "DEF-spine.005", "DEF-spine.006")
+    jaw = (head_w > 0.5) & (z < ey.z - 0.045 * p.s) & (z > ey.z - 0.15 * p.s) & (y < ey.y + 0.06 * p.s)
+    lips = (np.abs(x) < 0.028 * p.s) & (z < ey.z - 0.07 * p.s) & (z > ey.z - 0.1 * p.s) & (p.nrm[:, 1] < -0.6)
+    m = jaw & ~lips
+    if m.sum() > 6:
+        p.shell("stubble", m, "stubble", 0.0012 * p.s, cover=False, subsurf=1)
+
+
+def _bandage(k, p):
+    """A stained field dressing knotted round the left thigh, over the breeches."""
+    s = p.s
+    hip, kn = p.J("l-upper-leg"), p.J("l-knee")
+    c = hip.lerp(kn, 0.55)
+    bvh = p.surface(["breeches"])
+    ring = []
+    for i in range(24):
+        a = 2 * math.pi * i / 24
+        d = Vector((math.sin(a), math.cos(a), 0))
+        h, n = p.hit(bvh, Vector((c.x, c.y, c.z)) + d * 0.3, -d)
+        ring.append((h, n))
+    for band in range(3):
+        verts, faces = [], []
+        dz = (band - 1) * 0.024 * s
+        for i, (h, n) in enumerate(ring):
+            n = Vector((n.x, n.y, 0)).normalized()
+            tilt = 0.01 * math.sin(2 * math.pi * i / 24 + band)
+            for zz, o in ((-0.014, 0.003), (0.014, 0.003), (0.014, 0.008), (-0.014, 0.008)):
+                verts.append(tuple(h + n * (o + 0.002 * band) + Vector((0, 0, dz + zz * s + tilt))))
+        for i in range(24):
+            ii = (i + 1) % 24
+            for j in range(4):
+                jj = (j + 1) % 4
+                faces.append((i * 4 + j, i * 4 + jj, ii * 4 + jj, ii * 4 + j))
+        ob = k.mesh("bandage", verts, faces)
+        k._finish(ob, "linen_bandage", bevel=False, parent=p.g)
+        p.skin_near(ob)
+    h, n = p.hit(bvh, Vector((c.x - 0.3, c.y + 0.1, c.z)), Vector((1, -0.3, 0)))
+    for i, (ang, ln) in enumerate(((0.3, 0.07), (-0.25, 0.09))):
+        t = k.box("bandage_end", (0.022 * s, 0.004, ln), h + n * 0.012 + Vector((0, 0, -ln / 2)), "linen_bandage",
+                  rot=(0.1, ang, 0), parent=p.g, bevel=0.002)
+        p.skin_near(t)
+
+
 def _moustache(k, p):
     """Thick dark moustache with the ends drawn down and out past the mouth corners."""
     mh.moustache(p)
@@ -399,22 +453,22 @@ def _vest_plates(k, p):
     vest = p.surface(["vest"])
     front = _front(p, vest)
     J = p.J
-    zt = J("neck").z - 0.1 * s
-    zb = J("spine-3").z + 0.03 * s
+    zt = J("neck").z - 0.07 * s
+    zb = J("spine-3").z + 0.02 * s
     for sx in (-1, 1):
         for col, xx in enumerate((0.075, 0.145)):
-            n = 3
+            n = 4
             h = (zt - zb) / n
             for i in range(n):
                 zz = zb + h * (i + 0.5)
                 if col == 1 and i == n - 1:
                     continue                            # armpit
                 hit = front(sx * xx * s, zz)
-                pl = inf._on(k, p, "vest_plate", (0.062 * s, 0.006, h * 0.9), hit, "brass", out=0.0, bevel=0.003)
+                pl = inf._on(k, p, "vest_plate", (0.062 * s, 0.006, h * 0.9), hit, "brass_worn", out=0.0, bevel=0.003)
                 for dx in (-1, 1):
                     for dz in (-1, 1):
                         hh = front(sx * xx * s + dx * 0.022 * s, zz + dz * h * 0.33)
-                        inf._on(k, p, "rivet", (0.008, 0.006, 0.008), hh, "brass", out=0.006, bevel=False)
+                        inf._on(k, p, "rivet", (0.008, 0.006, 0.008), hh, "brass_worn", out=0.006, bevel=False)
             # gold cord down the front edge
         pts, ns = [], []
         for i in range(9):
@@ -440,18 +494,18 @@ def _pauldrons(k, p):
         o = sh + ax * 0.02
         r = 0.075 * s
         cap = _dome(k, f"pauldron_{sd}cap", sh + Vector((-sx * 0.01, 0.0, -0.01)), Vector((sx * 0.75, 0.0, 1.0)), r + 0.03,
-                    1.15, "brass", p.g)
+                    1.15, "brass_worn", p.g)
         p.attach(cap, f"DEF-upper_arm.{side}")
         for i in range(4):
             lame = _arc_plate(k, f"pauldron_{sd}{i}", o + ax * (0.055 * i), ax, out, r + 0.012 * i,
-                              r + 0.012 * i + 0.012, -1.75, 1.75, 0.075, 0.004, "brass", p.g)
+                              r + 0.012 * i + 0.012, -1.75, 1.75, 0.075, 0.004, "brass_worn", p.g)
             p.attach(lame, f"DEF-upper_arm.{side}")
-            for a in (-1.2, 0.0, 1.2):
+            for a in (-1.5, -0.9, -0.3, 0.3, 0.9, 1.5):
                 e1 = (out - ax * out.dot(ax)).normalized()
                 e2 = ax.cross(e1)
                 d = e1 * math.cos(a) + e2 * math.sin(a)
                 rv = k.cylinder("rivet", 0.005, 0.004, o + ax * (0.055 * i + 0.06) + d * (r + 0.012 * i + 0.016),
-                                "brass", segs=8, parent=p.g, bevel=False)
+                                "brass_worn", segs=8, parent=p.g, bevel=False)
                 rv.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
                 p.attach(rv, f"DEF-upper_arm.{side}")
         # gold fringe on the outer edge of the top lame
@@ -461,7 +515,7 @@ def _pauldrons(k, p):
             a = -1.2 + 2.4 * j / 14
             d = e1 * math.cos(a) + e2 * math.sin(a)
             base = o + ax * 0.03 + d * (r + 0.008)
-            f = k.tube("fringe", base, base + Vector((0, 0, -0.065)) + d * 0.01, 0.0035, "gold_embroidery",
+            f = k.tube("fringe", base, base + Vector((0, 0, -0.065)) + d * 0.01, 0.0035, "gold_fringe",
                        parent=p.g, segs=5, bevel=False)
             p.attach(f, f"DEF-upper_arm.{side}")
 
@@ -476,8 +530,8 @@ def _vambraces(k, p):
         ax.normalize()
         ref = Vector((0, 0, 1))
         o = el + ax * Lr * 0.3
-        vb = _arc_plate(k, f"vambrace_{sd}", o, ax, ref, 0.052 * s, 0.043 * s, -2.6, 2.6, Lr * 0.55, 0.004,
-                        "brass", p.g, segs=16)
+        vb = _arc_plate(k, f"vambrace_{sd}", o, ax, ref, 0.05 * s, 0.062 * s, -2.7, 2.7, Lr * 0.58, 0.004,
+                        "brass_worn", p.g, segs=16)
         p.attach(vb, f"DEF-forearm.{side}.001")
         e1 = (ref - ax * ref.dot(ax)).normalized()
         e2 = ax.cross(e1)
@@ -485,8 +539,8 @@ def _vambraces(k, p):
             for a in (-1.4, 0.0, 1.4):
                 d = e1 * math.cos(a) + e2 * math.sin(a)
                 along = Lr * 0.55 * (0.12 + 0.38 * i)
-                rr = 0.052 * s + (0.043 * s - 0.052 * s) * (along / (Lr * 0.55)) + 0.004
-                rv = k.cylinder("rivet", 0.0045, 0.004, o + ax * along + d * rr, "brass", segs=8, parent=p.g,
+                rr = 0.05 * s + (0.062 * s - 0.05 * s) * (along / (Lr * 0.58)) + 0.004
+                rv = k.cylinder("rivet", 0.0045, 0.004, o + ax * along + d * rr, "brass_worn", segs=8, parent=p.g,
                                 bevel=False)
                 rv.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
                 p.attach(rv, f"DEF-forearm.{side}.001")
@@ -516,17 +570,17 @@ def _bandoliers(k, p):
             h, n = back(sx * (0.12 - 0.06 * i) * s, J("neck").z - 0.1 * s - i * 0.09 * s)
             pts.insert(0, h)
             ns.insert(0, n)
-        inf._ribbon(k, p, "bandolier", pts, ns, 0.045 * s, 0.006, "leather")
-        # cartridges on the chest run
-        for i in range(6):
-            f = 0.18 + 0.09 * i
+        inf._ribbon(k, p, "bandolier", pts, ns, 0.045 * s, 0.006, "leather_brown")
+        # cartridges in loops along the chest run, lying across the strap
+        for i in range(9):
+            f = 0.14 + 0.065 * i
             xx = sx * (0.13 - 0.26 * f) * s
             zz = J("neck").z - 0.06 * s - f * (J("neck").z - 0.06 * s - waist + 0.02 * s)
-            h, n = front(xx * 0.85, zz)
-            c = k.cylinder("cartridge", 0.0075, 0.055, h + n * 0.02 + Vector((0, 0, -0.025)), "brass", segs=8,
-                           parent=p.g, bevel=False)
-            c.rotation_euler = (0.0, -sx * 0.55, 0.0)
-            p.attach(c, "DEF-spine.003")
+            h = front(xx * 0.85, zz)
+            inf._on(k, p, "cartridge", (0.05 * s, 0.013, 0.012), h, "brass_worn", out=0.014, bevel=0.003,
+                    spin=-sx * 0.75, bone="DEF-spine.003")
+            inf._on(k, p, "cartridge_loop", (0.016, 0.016, 0.016), h, "leather_brown", out=0.012, bevel=0.002,
+                    spin=-sx * 0.75, bone="DEF-spine.003")
 
 
 def _belt(k, p):
@@ -560,32 +614,32 @@ def _belt(k, p):
     k._finish(belt, "leather_red", bevel=False, parent=p.g)
     p.skin_near(belt)
     _S["belt_ring"] = ring
-    inf._on(k, p, "buckle", (0.075 * s, 0.014, 0.075 * s), front(0.0, waist), "brass", out=0.012, bevel=0.004)
+    inf._on(k, p, "buckle", (0.075 * s, 0.014, 0.075 * s), front(0.0, waist), "brass_worn", out=0.012, bevel=0.004)
     # pouches front right, with brass studs
     for xx in (0.1, 0.17):
         h = front(xx * s, waist - 0.07 * s)
         inf._on(k, p, "pouch", (0.07 * s, 0.04, 0.085 * s), h, "leather_red", out=0.016, bevel=0.008)
         for dx in (-0.02, 0.02):
             hh = front(xx * s + dx * s, waist - 0.05 * s)
-            inf._on(k, p, "stud", (0.01, 0.008, 0.01), hh, "brass", out=0.05, bevel=False)
+            inf._on(k, p, "stud", (0.01, 0.008, 0.01), hh, "brass_worn", out=0.05, bevel=False)
     # flintlock pistol tucked in the belt, butt up and to the left
     h, n = front(-0.07 * s, waist)
     pg = k.empty("pistol", h + n * 0.03, parent=p.g)
     pg.rotation_euler = (0.0, 0.9, 0.0)
     k.tube("pistol_barrel", (0, -0.12, 0), (0, 0.06, 0), 0.009, "steel_dark", parent=pg, segs=10, bevel=False)
-    k.beam("pistol_stock", (0, -0.12, -0.004), (0, 0.07, -0.004), (0.02, 0.02), "timber_varnish", parent=pg)
-    k.lathe("pistol_butt", [(0.0, 0.0), (0.0, 0.016), (0.03, 0.022), (0.06, 0.02), (0.065, 0.0)], "brass",
+    k.beam("pistol_stock", (0, -0.12, -0.004), (0, 0.07, -0.004), (0.02, 0.02), "walnut_worn", parent=pg)
+    k.lathe("pistol_butt", [(0.0, 0.0), (0.0, 0.016), (0.03, 0.022), (0.06, 0.02), (0.065, 0.0)], "brass_worn",
             segs=12, loc=(0, 0.06, -0.01), parent=pg)
-    k.box("pistol_lock", (0.006, 0.05, 0.022), (0.012, 0.03, 0.002), "steel_worn", parent=pg, bevel=False)
+    k.box("pistol_lock", (0.006, 0.05, 0.022), (0.012, 0.03, 0.002), "steel_worn_b", parent=pg, bevel=False)
     p.attach(pg, "DEF-spine")
     # brass lamp-grenade on the right hip
     hl, nl = p.hit(bvh, (1.0, 0.02, waist - 0.09 * s), (-1, 0, 0))
     lg = k.empty("lamp", hl + Vector((0.05, 0.0, 0.0)), parent=p.g)
     k.lathe("lamp_body", [(-0.045, 0.0), (-0.044, 0.03), (-0.02, 0.045), (0.02, 0.045), (0.044, 0.03),
-                          (0.045, 0.0)], "brass", segs=18, rot=(math.pi / 2, 0, 0), parent=lg)
+                          (0.045, 0.0)], "brass_worn", segs=18, rot=(math.pi / 2, 0, 0), parent=lg)
     k.cylinder("lamp_glass", 0.03, 0.02, (0.03, 0, 0), "glass_amber", segs=16, rot=(0, math.pi / 2, 0), parent=lg,
                bevel=False)
-    k.torus("lamp_ring", 0.032, 0.004, (0.045, 0, 0), "brass", rot=(0, math.pi / 2, 0), parent=lg, segs=16,
+    k.torus("lamp_ring", 0.032, 0.004, (0.045, 0, 0), "brass_worn", rot=(0, math.pi / 2, 0), parent=lg, segs=16,
             tube_segs=5)
     p.attach(lg, "DEF-spine")
     # black sash fringe hanging in front below the belt
@@ -624,31 +678,33 @@ def _sabre(k, g, sheathed=False):
         else:
             st.append(dict(c=(0, yy, zz - 0.004 * f), rx=0.0025, ry=0.019 - 0.006 * f ** 3 if f < 0.95 else 0.005,
                            p=2.0))
-    o = hu.loft(k, "scabbard_body" if sheathed else "sabre_blade", st, "gold_embroidery" if sheathed
+    o = hu.loft(k, "scabbard_body" if sheathed else "sabre_blade", st, "brass_worn" if sheathed
                 else "steel_polished", g, side=(1, 0, 0), segs=14, subsurf=1)
     if sheathed:
         for f in (0.08, 0.45, 0.93):
             yy, zz = 0.06 + L * f, -0.11 * f ** 2
-            k.box("scabbard_band", (0.03, 0.03, 0.054), (0, yy, zz), "brass", parent=g, bevel=0.004)
-    k.box("sabre_guard", (0.024, 0.018, 0.11), (0, 0.05, 0.0), "brass", parent=g, bevel=0.004)
-    k.tube("sabre_grip", (0, 0.04, 0), (0, -0.07, 0.012), 0.013, "timber_varnish", parent=g, segs=10)
-    k.tube("sabre_pommel", (0, -0.07, 0.012), (0, -0.1, -0.02), 0.014, "brass", parent=g, segs=10)
+            k.box("scabbard_band", (0.03, 0.03, 0.054), (0, yy, zz), "brass_worn", parent=g, bevel=0.004)
+    k.box("sabre_guard", (0.024, 0.018, 0.11), (0, 0.05, 0.0), "brass_worn", parent=g, bevel=0.004)
+    k.tube("sabre_grip", (0, 0.04, 0), (0, -0.07, 0.012), 0.013, "walnut_worn", parent=g, segs=10)
+    k.tube("sabre_pommel", (0, -0.07, 0.012), (0, -0.1, -0.02), 0.014, "brass_worn", parent=g, segs=10)
     return o
 
 
 # ---------------------------------------------------------------------------
 # coat skirt and cape: meshes built from a parametric drape, weighted by hand
 def _coat_skirt(k, p):
-    """Knee-long dark-blue coat skirt from the belt down, open at the front, with a gold
-    embroidered border along the front edges and the hem."""
+    """Knee-long dark-blue coat skirt from the belt down, open at the front, hanging in
+    soft folds, with a gold embroidered border along the front edges and the hem; the
+    hem is frayed and caked with mud."""
     s = p.s
     J = p.J
-    bvh = _S["bvh"]
     z0 = J("spine-3").z - 0.02 * s
     z1 = J("l-knee").z - 0.05 * s
     arm_w = mh._wsum(p, "DEF-upper_arm", "DEF-forearm", "DEF-hand", "DEF-f_", "DEF-thumb", "DEF-palm")
     V = p.body.verts[arm_w < 0.2]
-    nu, nv = 40, 9
+    rng = np.random.default_rng(7)
+    nu, nv = 64, 14
+    ragged = np.convolve(rng.random(nu + 3), np.ones(3) / 3, "valid")[: nu + 1]
     verts, faces, fm, wts = [], [], [], []
     cyc = []
     for j in range(nv + 1):
@@ -656,7 +712,7 @@ def _coat_skirt(k, p):
         zz = z0 + (z1 - z0) * f
         band = np.abs(V[:, 2] - zz) < 0.04
         xs, ys = -V[band, 0], -V[band, 1]
-        cx, cy = 0.0, 0.5 * (ys.max() + ys.min())
+        cy = 0.5 * (ys.max() + ys.min())
         rx = abs(xs).max() + 0.035 * s + 0.07 * s * f
         ry = 0.5 * (ys.max() - ys.min()) + 0.04 * s + 0.06 * s * f
         gap = math.radians(14 + 16 * f)
@@ -667,7 +723,10 @@ def _coat_skirt(k, p):
             pw = 2.6
             u = math.copysign(abs(sa) ** (2 / pw), sa)
             v = math.copysign(abs(ca) ** (2 / pw), ca)
-            pt = Vector((-u * rx, cy + v * ry, zz))
+            fold = (0.006 + 0.022 * f) * math.sin(11 * a + 1.3) + 0.008 * f * math.sin(23 * a)
+            sc = 1.0 + fold / max(rx, ry)
+            hz = zz + (0.025 * ragged[i] * s if j == nv else 0.0)
+            pt = Vector((-u * rx * sc, cy + v * ry * sc, hz))
             ring.append(len(verts))
             verts.append(tuple(pt))
             xr = max(min(pt.x / rx, 1.0), -1.0)
@@ -678,7 +737,7 @@ def _coat_skirt(k, p):
     for j in range(nv):
         for i in range(nu):
             faces.append((cyc[j][i], cyc[j + 1][i], cyc[j + 1][i + 1], cyc[j][i + 1]))
-            edge = i < 1 or i >= nu - 1 or j >= nv - 1
+            edge = i < 3 or i >= nu - 3 or j >= nv - 2
             fm.append(1 if edge else 0)
     obj = _grid_mesh(k, "coat_skirt", verts, faces, ["cloth_navy", "gold_embroidery"], fm, p.g)
     sol = obj.modifiers.new("thick", "SOLIDIFY")
@@ -689,18 +748,33 @@ def _coat_skirt(k, p):
     sm.levels, sm.render_levels = 0, 1
 
 
+def _inside(pt, poly):
+    x, y = pt
+    c = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1 + 1e-12) + x1:
+            c = not c
+    return c
+
+
 def _cape(k, p):
-    """Dark-blue cape from the shoulders to below the knee, behind the arms, blue-grey
-    hood collar rolled on top, gold border, gold fringe on the hem, the tower shield on
-    its back. Shape keys: `wind` (running: streams back and lifts), `ripple`."""
+    """Heavy dark-blue wool cape from the back of the shoulders to below the knee, in
+    deep folds, a blue-grey hood collar rolled on top. Campaign-worn: the hem ragged and
+    torn, a slit and moth and shot holes, a sewn patch, dust and mud (material). Gold
+    embroidered border and long bullion fringe down the front edges and round the hem;
+    the defenders' shield embroidered large on his left side, a gold tower on blue.
+    Shape keys: `wind` (running: streams back and lifts), `ripple`."""
     s = p.s
     J = p.J
-    bvh = _S["bvh"]
     neck = J("neck")
     z_top = neck.z - 0.035 * s
     z_bot = J("l-knee").z - 0.12 * s
-    nu, nv = 32, 16
-    a0, a1 = math.radians(92), math.radians(268)          # 0 = front (+Y), via the back
+    rng = np.random.default_rng(11)
+    nu, nv = 84, 40
+    a0, a1 = math.radians(88), math.radians(272)          # 0 = front (+Y), via the back
     cy = neck.y - 0.03
     arm_w = mh._wsum(p, "DEF-upper_arm", "DEF-forearm", "DEF-hand", "DEF-f_", "DEF-thumb", "DEF-palm")
     V = p.body.verts
@@ -711,6 +785,14 @@ def _cape(k, p):
         q = P[m]
         return float(((q[:, 0]) * d.x + (q[:, 1] - cy) * d.y).max())
 
+    # hem: ragged (smoothed random length per column) with a few deeper bites
+    rag = np.convolve(rng.random(nu + 5), np.ones(5) / 5, "valid")[: nu + 1]
+    rag = (rag - rag.min()) / (rag.max() - rag.min() + 1e-9)
+    hem = 1.0 - 0.06 * rag
+    for c0 in rng.choice(nu - 6, 3, replace=False) + 3:
+        for dc in range(-2, 3):
+            hem[c0 + dc] -= 0.07 * (1 - abs(dc) / 3)
+    folds = [(7, 0.4, 1.0), (13, 1.7, 0.55), (23, 0.2, 0.25)]
     cols = []
     for i in range(nu + 1):
         a = a0 + (a1 - a0) * i / nu
@@ -721,94 +803,158 @@ def _cape(k, p):
         col = []
         r_prev = r_top
         for j in range(nv + 1):
-            f = j / nv
+            f = j / nv * hem[i]
             zz = zt + (z_bot - zt) * f
             r = max(r_prev, support(d, zz) + 0.04 * s + 0.16 * s * f ** 1.3)
             if j == 0:
                 r = r_top
             r_prev = r
-            col.append((d, r, zz, f, a))
+            fold = sum(w * math.sin(n * a + ph) for n, ph, w in folds) * (0.004 + 0.045 * f ** 1.1)
+            col.append((d, r + fold, zz, f, a))
         cols.append(col)
+    # 2D layout for the embroidered shield: x along the hem line (metres), y = height
+    arc = [0.0]
+    for i in range(1, nu + 1):
+        arc.append(arc[-1] + (cols[i][int(nv * 0.35)][1] + cols[i - 1][int(nv * 0.35)][1]) * 0.5 *
+                   (a1 - a0) / nu)
+    ia = int(nu * (math.radians(128) - a0) / (a1 - a0))     # his left, toward the back
+    sxc, syc = arc[ia], z_top - 0.42 * s
+    sw, sh_ = 0.17 * s, 0.24 * s
+    shield = [(sxc - sw, syc + sh_), (sxc + sw, syc + sh_), (sxc + sw, syc - 0.05 * sh_),
+              (sxc + 0.7 * sw, syc - 0.6 * sh_), (sxc, syc - sh_), (sxc - 0.7 * sw, syc - 0.6 * sh_),
+              (sxc - sw, syc - 0.05 * sh_)]
+    inner = [(sxc + (x - sxc) * 0.86, syc + (y - syc) * 0.86 + 0.01) for x, y in shield]
+    u = sh_ * 0.11
+    tower = [(-2 * u, -3.4 * u), (2 * u, -3.4 * u), (1.6 * u, 1.6 * u), (2.2 * u, 1.6 * u), (2.2 * u, 3.2 * u),
+             (1.3 * u, 3.2 * u), (1.3 * u, 2.5 * u), (0.45 * u, 2.5 * u), (0.45 * u, 3.2 * u), (-0.45 * u, 3.2 * u),
+             (-0.45 * u, 2.5 * u), (-1.3 * u, 2.5 * u), (-1.3 * u, 3.2 * u), (-2.2 * u, 3.2 * u), (-2.2 * u, 1.6 * u),
+             (-1.6 * u, 1.6 * u)]
+    tower = [(sxc + x, syc + y + 0.01) for x, y in tower]
+    gate = [(sxc - 0.6 * u, syc - 3.4 * u + 0.01), (sxc + 0.6 * u, syc - 3.4 * u + 0.01),
+            (sxc + 0.6 * u, syc - 1.6 * u), (sxc - 0.6 * u, syc - 1.6 * u)]
+    # holes, a slit up from the hem, a sewn patch (in grid cells)
+    holes = [(int(nu * 0.62), int(nv * 0.72), 1.2), (int(nu * 0.78), int(nv * 0.5), 0.8),
+             (int(nu * 0.4), int(nv * 0.85), 1.0), (int(nu * 0.27), int(nv * 0.6), 0.6)]
+    slit_i, slit_len = int(nu * 0.55), int(nv * 0.22)
+    patch = (int(nu * 0.7), int(nv * 0.3), 4, 5)
+
     verts, faces, fm, wts, wind, ripple = [], [], [], [], [], []
     idx = {}
     for i, col in enumerate(cols):
         for j, (d, r, zz, f, a) in enumerate(col):
             pt = Vector((0, cy, zz)) + d * r
+            if patch[0] <= i <= patch[0] + patch[2] and patch[1] <= j <= patch[1] + patch[3]:
+                pt += d * 0.004
             idx[i, j] = len(verts)
             verts.append(tuple(pt))
-            back = -math.cos(a)                              # 1 at the centre back
-            sh = abs(math.sin(a)) ** 3 * (1 - f) ** 3
-            sd = "L" if d.x < 0 else "R"
-            w_ch = max(0.0, 1.0 - f * 1.6)
-            w_mid = max(0.0, 1.0 - abs(f - 0.55) / 0.35)
-            w_pel = max(0.0, (f - 0.4) / 0.6)
-            wts.append({"DEF-spine.003": w_ch * (1 - sh), f"DEF-shoulder.{sd}": w_ch * sh * 1.5,
-                        "DEF-spine.001": w_mid, "DEF-spine": w_pel})
-            off = Vector((0, -1, 0)) * (0.26 * f ** 1.3) + Vector((0, 0, 0.1 * f ** 2)) + d * 0.03 * f
-            wind.append(tuple(off * (0.4 + 0.6 * back) * 1.0))
+            wts.append(_cape_weight(d, f, a))
+            wind.append(tuple(_cape_wind(d, f, a)))
             rip = d * (0.035 * f * math.sin(6 * a + 7 * f)) + Vector((0, 0, 0.02 * f * math.cos(5 * a)))
             ripple.append(tuple(rip))
     for i in range(nu):
         for j in range(nv):
+            if any((i - hi) ** 2 + (j - hj) ** 2 <= hr * hr for hi, hj, hr in holes):
+                continue
+            if i == slit_i and j >= nv - slit_len:
+                continue
             faces.append((idx[i, j], idx[i, j + 1], idx[i + 1, j + 1], idx[i + 1, j]))
-            edge = i < 1 or i >= nu - 1 or j >= nv - 1
-            fm.append(1 if edge else 0)
-    # fringe strands below the hem: separate quads in the same mesh, same weights
-    nf = 0
-    for i in range(nu * 3):
-        u = i / (nu * 3)
-        ii = int(u * nu)
-        t = u * nu - ii
-        a = idx[ii, nv]
-        b = idx[min(ii + 1, nu), nv]
+            cx = 0.5 * (arc[i] + arc[i + 1])
+            cz = 0.25 * sum(cols[ii][jj][2] for ii, jj in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)))
+            m = 0
+            if i < 3 or i >= nu - 3 or j >= nv - 2:
+                m = 1
+            elif patch[0] <= i < patch[0] + patch[2] and patch[1] <= j < patch[1] + patch[3]:
+                m = 4
+            elif _inside((cx, cz), shield):
+                m = 3
+                if _inside((cx, cz), inner):
+                    m = 2
+                    if _inside((cx, cz), tower) and not _inside((cx, cz), gate):
+                        m = 3
+            fm.append(m)
+    obj = _grid_mesh(k, "cape", verts, faces, ["cloth_navy", "gold_embroidery", "cloth_royal", "gold_couched",
+                                                "cloth_patch"], fm, p.g)
+    sol = obj.modifiers.new("thick", "SOLIDIFY")
+    sol.thickness = 0.009
+    sol.offset = -1.0
+    _keys(obj, wind, ripple)
+    _weights(p, obj, wts)
+    sm = obj.modifiers.new("Subsurf", "SUBSURF")
+    sm.levels, sm.render_levels = 0, 1
+    _S["cape"] = [obj]
+    # bullion fringe: hem and both front edges; uneven, some torn away, matted in places
+    fv, ff, fw, fwind, frip = [], [], [], [], []
+
+    def strand(c, down, length, side_dir, wt, wd, rp):
+        base = len(fv)
+        w = side_dir.normalized() * 0.0028
+        for q in (c - w, c + w, c + w + down * length, c - w + down * length):
+            fv.append(tuple(q))
+            fw.append(wt)
+            fwind.append(tuple(Vector(wd) + Vector((0, -0.04, 0.02)) * (1.0 if q is not c else 0.0)))
+            frip.append(rp)
+        ff.append((base, base + 1, base + 2, base + 3))
+
+    for i in range(nu * 4):
+        if rng.random() < 0.14:
+            continue
+        uu = i / (nu * 4)
+        ii = min(int(uu * nu), nu - 1)
+        t = uu * nu - ii
+        a, b = idx[ii, nv], idx[ii + 1, nv]
         pa, pb = Vector(verts[a]), Vector(verts[b])
         c = pa.lerp(pb, t)
-        dd = (pb - pa).normalized() * 0.004
-        base = len(verts)
-        for q in (c - dd, c + dd, c + dd + Vector((0, 0, -0.07)), c - dd + Vector((0, 0, -0.07))):
-            verts.append(tuple(q))
-            wts.append(wts[a])
-            wind.append(tuple(Vector(wind[a]) * (1 - t) + Vector(wind[b]) * t + Vector((0, -0.05, 0.02))))
-            ripple.append(ripple[a])
-        faces.append((base, base + 1, base + 2, base + 3))
-        fm.append(1)
-        nf += 1
-    obj = _grid_mesh(k, "cape", verts, faces, ["cloth_navy", "gold_embroidery"], fm, p.g)
-    sol = obj.modifiers.new("thick", "SOLIDIFY")
-    sol.thickness = 0.008
-    sol.offset = -1.0
+        ln = 0.075 + 0.05 * rng.random()
+        down = Vector((rng.normal(0, 0.12), rng.normal(0, 0.12), -1)).normalized()
+        strand(c, down, ln, pb - pa, wts[a], Vector(wind[a]).lerp(Vector(wind[b]), t), ripple[a])
+    for i_edge in (0, nu):
+        for j in range(2, nv * 3):
+            if rng.random() < 0.12:
+                continue
+            jj = min(int(j / 3), nv - 1)
+            t = j / 3 - jj
+            a, b = idx[i_edge, jj], idx[i_edge, jj + 1]
+            c = Vector(verts[a]).lerp(Vector(verts[b]), t)
+            d = cols[i_edge][jj][0]
+            out = Vector((d.y, -d.x, 0)) * (1 if i_edge == 0 else -1)
+            down = (out * 0.35 + Vector((0, 0, -1))).normalized()
+            strand(c, down, 0.06 + 0.04 * rng.random(), Vector((0, 0, 1)), wts[a], wind[a], ripple[a])
+    fr = k.mesh("cape_fringe", fv, ff)
+    k._finish(fr, "gold_fringe", bevel=False, parent=p.g)
+    _keys(fr, fwind, frip)
+    _weights(p, fr, fw)
+    _S["cape"].append(fr)
+    # hood collar rolled along the top edge
+    pts = [Vector(verts[idx[i, 0]]) + Vector((0, 0, 0.012)) for i in range(0, nu + 1, 6)]
+    ccol = [dict(c=tuple(c), rx=0.032 * s, ry=0.024 * s, p=2.0, side=(0, 0, 1)) for c in pts]
+    col = hu.loft(k, "cape_collar", ccol, "cloth_slateblue", p.g, segs=12, subsurf=1)
+    g = col.vertex_groups.new(name="DEF-spine.003")
+    g.add(list(range(len(col.data.vertices))), 1.0, "REPLACE")
+    p.bind(col)
+
+
+def _cape_weight(d, f, a):
+    sh = abs(math.sin(a)) ** 3 * (1 - f) ** 3
+    sd = "L" if d.x < 0 else "R"
+    w_ch = max(0.0, 1.0 - f * 1.6)
+    w_mid = max(0.0, 1.0 - abs(f - 0.55) / 0.35)
+    w_pel = max(0.0, (f - 0.4) / 0.6)
+    return {"DEF-spine.003": w_ch * (1 - sh), f"DEF-shoulder.{sd}": w_ch * sh * 1.5,
+            "DEF-spine.001": w_mid, "DEF-spine": w_pel}
+
+
+def _cape_wind(d, f, a):
+    back = -math.cos(a)
+    off = Vector((0, -1, 0)) * (0.26 * f ** 1.3) + Vector((0, 0, 0.1 * f ** 2)) + d * 0.03 * f
+    return off * (0.4 + 0.6 * back)
+
+
+def _keys(obj, wind, ripple):
     obj.shape_key_add(name="Basis")
     for name, offs in (("wind", wind), ("ripple", ripple)):
         sk = obj.shape_key_add(name=name)
         for v, o in zip(sk.data, offs):
             v.co = Vector(v.co) + Vector(o)
-    _weights(p, obj, wts)
-    sm = obj.modifiers.new("Subsurf", "SUBSURF")
-    sm.levels, sm.render_levels = 0, 1
-    _S["cape"] = obj
-    # hood collar rolled along the top edge
-    pts = [Vector(verts[idx[i, 0]]) + Vector((0, 0, 0.012)) for i in range(0, nu + 1, 3)]
-    ccol = []
-    for i, c in enumerate(pts):
-        ccol.append(dict(c=tuple(c), rx=0.03 * s, ry=0.022 * s, p=2.0, side=(0, 0, 1)))
-    col = hu.loft(k, "cape_collar", ccol, "cloth_slateblue", p.g, segs=12, subsurf=1)
-    _weights_from_cape(p, col)
-    # tower shield on the back
-    hb = Vector(verts[idx[nu // 2, 5]])
-    em = defender.emblem(k, p.g, hb + Vector((0, -0.006, 0)), Vector((0, -1, 0.08)), h=0.26 * s)
-    for o in [em] + list(em.children_recursive):
-        if o.type == "MESH":
-            p.attach(o, "DEF-spine.002")
-    _S["cape_emblem"] = em
-
-
-def _weights_from_cape(p, obj):
-    names = {}
-    for v in obj.data.vertices:
-        pass
-    g = obj.vertex_groups.new(name="DEF-spine.003")
-    g.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
-    p.bind(obj)
 
 
 # ---------------------------------------------------------------------------
@@ -819,39 +965,39 @@ def _rifle(k, rf):
     stock = [(-0.42, -0.13), (-0.33, -0.11), (-0.08, -0.045), (-0.025, -0.08), (0.02, -0.075), (0.045, -0.032),
              (0.62, -0.026), (0.66, -0.012), (0.66, 0.012), (0.045, 0.018), (-0.04, 0.008), (-0.12, 0.02),
              (-0.42, 0.034)]
-    k.plate("stock", stock, 0.044, 0.0, "timber_varnish", parent=rf, bevel=0.006)
-    k.box("butt_plate", (0.046, 0.01, 0.165), (0, -0.425, -0.048), "brass", rot=(-0.07, 0, 0), parent=rf, bevel=0.002)
+    k.plate("stock", stock, 0.044, 0.0, "walnut_worn", parent=rf, bevel=0.006)
+    k.box("butt_plate", (0.046, 0.01, 0.165), (0, -0.425, -0.048), "brass_worn", rot=(-0.07, 0, 0), parent=rf, bevel=0.002)
     for yy in (-0.3, -0.2):
-        k.box("stock_inlay", (0.047, 0.04, 0.02), (0, yy, -0.03), "brass", parent=rf, bevel=0.002)
-    k.box("lock_plate", (0.008, 0.13, 0.036), (0.024, 0.07, 0.006), "steel_worn", parent=rf, bevel=0.002)
-    k.box("frizzen", (0.012, 0.018, 0.034), (0.028, 0.115, 0.03), "steel_worn", parent=rf, bevel=False)
-    k.tube("cock", (0.026, 0.04, 0.02), (0.03, 0.07, 0.05), 0.006, "steel_worn", parent=rf, segs=8, bevel=False)
-    k.torus("trigger_guard", 0.026, 0.004, (0, 0.06, -0.045), "brass", rot=(0, math.pi / 2, 0), parent=rf, segs=16,
+        k.box("stock_inlay", (0.047, 0.04, 0.02), (0, yy, -0.03), "brass_worn", parent=rf, bevel=0.002)
+    k.box("lock_plate", (0.008, 0.13, 0.036), (0.024, 0.07, 0.006), "steel_worn_b", parent=rf, bevel=0.002)
+    k.box("frizzen", (0.012, 0.018, 0.034), (0.028, 0.115, 0.03), "steel_worn_b", parent=rf, bevel=False)
+    k.tube("cock", (0.026, 0.04, 0.02), (0.03, 0.07, 0.05), 0.006, "steel_worn_b", parent=rf, segs=8, bevel=False)
+    k.torus("trigger_guard", 0.026, 0.004, (0, 0.06, -0.045), "brass_worn", rot=(0, math.pi / 2, 0), parent=rf, segs=16,
             tube_segs=5)
     k.tube("barrel", (0, 0.04, 0.03), (0, 1.0, 0.03), 0.011, "steel_dark", radius_end=0.0095, parent=rf, segs=8,
            bevel=False)
-    k.cylinder("muzzle_ring", 0.013, 0.02, (0, 0.98, 0.03), "brass", segs=12, rot=(-math.pi / 2, 0, 0), parent=rf,
+    k.cylinder("muzzle_ring", 0.013, 0.02, (0, 0.98, 0.03), "brass_worn", segs=12, rot=(-math.pi / 2, 0, 0), parent=rf,
                bevel=False)
     for yy in (0.24, 0.42, 0.6):
-        k.box("band", (0.05, 0.018, 0.075), (0, yy, 0.0), "brass", parent=rf, bevel=0.004)
+        k.box("band", (0.05, 0.018, 0.075), (0, yy, 0.0), "brass_worn", parent=rf, bevel=0.004)
     for yy in (0.66, 0.7, 0.74):
         k.torus("cord", 0.014, 0.004, (0, yy, 0.03), "rope", rot=(math.pi / 2, 0, 0), parent=rf, segs=12, tube_segs=4)
-    k.box("front_sight", (0.005, 0.012, 0.02), (0, 0.985, 0.048), "brass", parent=rf, bevel=False)
+    k.box("front_sight", (0.005, 0.012, 0.02), (0, 0.985, 0.048), "brass_worn", parent=rf, bevel=False)
     # brass telescope on two rings
     zs = 0.088
     scope = [(-0.06, 0.0), (-0.06, 0.026), (-0.02, 0.026), (-0.012, 0.02), (0.38, 0.02), (0.44, 0.024),
              (0.5, 0.034), (0.56, 0.034), (0.56, 0.0)]
-    k.lathe("scope", scope, "brass", segs=20, loc=(0, 0.02, zs), parent=rf)
+    k.lathe("scope", scope, "brass_worn", segs=20, loc=(0, 0.02, zs), parent=rf)
     k.cylinder("scope_lens", 0.03, 0.004, (0, 0.581, zs), "lens_glass", segs=16, rot=(-math.pi / 2, 0, 0), parent=rf,
                bevel=False)
     for yy in (0.06, 0.34):
-        k.box("scope_mount", (0.016, 0.03, zs - 0.03), (0, yy, 0.03 + (zs - 0.03) / 2), "brass", parent=rf, bevel=0.002)
-        k.torus("scope_ring", 0.023, 0.005, (0, yy, zs), "brass", rot=(math.pi / 2, 0, 0), parent=rf, segs=16,
+        k.box("scope_mount", (0.016, 0.03, zs - 0.03), (0, yy, 0.03 + (zs - 0.03) / 2), "brass_worn", parent=rf, bevel=0.002)
+        k.torus("scope_ring", 0.023, 0.005, (0, yy, zs), "brass_worn", rot=(math.pi / 2, 0, 0), parent=rf, segs=16,
                 tube_segs=5)
-    k.cylinder("scope_turret", 0.012, 0.022, (0, 0.18, zs + 0.016), "brass", segs=12, parent=rf, bevel=False)
+    k.cylinder("scope_turret", 0.012, 0.022, (0, 0.18, zs + 0.016), "brass_worn", segs=12, parent=rf, bevel=False)
     for sx, yy in ((1, 0.22), (1, 0.29)):
         g = k.empty("gauge", (sx * 0.035, yy, zs - 0.02), parent=rf)
-        k.cylinder("gauge_case", 0.022, 0.014, (0, 0, 0), "brass", segs=16, rot=(0, math.pi / 2, 0), parent=g,
+        k.cylinder("gauge_case", 0.022, 0.014, (0, 0, 0), "brass_worn", segs=16, rot=(0, math.pi / 2, 0), parent=g,
                    bevel=False)
         k.cylinder("gauge_face", 0.018, 0.002, (0.014, 0, 0), "enamel_white", segs=16, rot=(0, math.pi / 2, 0),
                    parent=g, bevel=False)
@@ -971,9 +1117,10 @@ def _place(obj, M):
 
 
 def _cape_keys(wind, ripple):
-    sk = _S["cape"].data.shape_keys.key_blocks
-    sk["wind"].value = wind
-    sk["ripple"].value = ripple
+    for o in _S["cape"]:
+        sk = o.data.shape_keys.key_blocks
+        sk["wind"].value = wind
+        sk["ripple"].value = ripple
 
 
 def _show_sabre(drawn):
