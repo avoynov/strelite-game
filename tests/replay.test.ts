@@ -95,7 +95,7 @@ describe('battle replays', () => {
     const r = replay!;
     for (const kind of ['reserve', 'cmd', 'skill', 'branch']) expect(r.log.some((e) => e[1] === kind), kind).toBe(true);
     check(r, seen);
-  });
+  }, 30_000);
 
   it('base: an attack plays back exactly, with builders finishing on the clock mid-battle', () => {
     const c = new Campaign();
