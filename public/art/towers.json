@@ -36388,6 +36388,46 @@
    ],
    "blend": "add",
    "note": "steel bees L7: plays once where a bee lifts off its socket (magic); anchor = the socket (towers.bees.levels[i].gone.fromPx)"
+  },
+  "signal_flare": {
+   "sheet": "effects/signal_flare",
+   "frames": "signal_flare",
+   "count": 12,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.92
+   ],
+   "blend": "normal",
+   "loop": true,
+   "note": "HQ signal fire (HQ strike, levels 2-7): the fire basket's beacon flame with rising sparks; loop while the strike is called; anchor = buildings.hq.signal.firePx[level]. Pair with signal_glow at the same point"
+  },
+  "signal_glow": {
+   "sheet": "effects/signal_glow",
+   "frames": "signal_glow",
+   "count": 12,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "blend": "add",
+   "loop": true,
+   "note": "soft pulsing warm light round the signal fire or the lighthouse lamp; loop"
+  },
+  "lighthouse_beam": {
+   "sheet": "effects/lighthouse_beam",
+   "frames": "lighthouse_beam",
+   "count": 8,
+   "fps": 12,
+   "anchor": [
+    0.0,
+    0.5
+   ],
+   "blend": "add",
+   "loop": true,
+   "lengthM": 10.0,
+   "note": "HQ 7 lighthouse beam along +x from the lamp (buildings.hq.signal.firePx[7]); rotate round the lamp to sweep, then hold on the target; loop"
   }
  },
  "projectiles": {
@@ -36685,6 +36725,61 @@
      "hq_L10_bare",
      "hq_L11_bare"
     ]
+   },
+   "signal": {
+    "firePx": {
+     "2": [
+      126.7,
+      -130.7
+     ],
+     "3": [
+      27.2,
+      -253.2
+     ],
+     "4": [
+      101.8,
+      -193.4
+     ],
+     "5": [
+      6.8,
+      -126.9
+     ],
+     "6": [
+      2.3,
+      -171.1
+     ],
+     "7": [
+      -2.3,
+      -302.9
+     ]
+    },
+    "fx": {
+     "2": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "3": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "4": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "5": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "6": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "7": [
+      "lighthouse_beam",
+      "signal_glow"
+     ]
+    },
+    "note": "HQ strike signal (levels 2-7): play the fx at firePx[level] (px from the HQ anchor at @2x = 32 px/m; halve at @1x), drawn over the HQ sprite, while the strike is called. Levels 2-5 light their fire basket, 6 makes the tower's beacon roar, 7 lights the lighthouse lamp and sweeps lighthouse_beam round toward the target. Levels 8-11 play buildings.hq.strike instead."
    }
   },
   "lab": {
