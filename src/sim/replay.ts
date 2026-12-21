@@ -16,6 +16,7 @@ import { buildArcMap, buildPathMap, type Mode } from './maps';
 import { levelArcMap, levelMap } from './levels';
 import type { Upgrades } from './research';
 import type { TrapId } from './traps';
+import type { ChallengeId } from './challenges';
 
 export const REPLAY_VERSION = 1;
 
@@ -28,8 +29,14 @@ export interface ReplayStart {
   upgrades: Upgrades | null;
   aimPrefs: Partial<Record<TowerId, Targeting>>;
   trapAuto: boolean;
-  /** Outside the base: the headquarters' level (traps). */
+  /** Outside the base: the headquarters' level (traps, the strike). */
   hqLevel?: number;
+  /** Outside the base: the muster's level (the second bugle). */
+  musterLevel?: number;
+  /** A challenge on a won map. */
+  challenge?: ChallengeId | null;
+  /** The break between waves counts down (the app's battles). */
+  waveTimer?: boolean;
   /** The Войвода as he came out (level, skills); none when he stayed home. */
   commander?: GameOptions['commander'];
   /** A battle picked up after the app was closed: where it stood then. */
@@ -44,7 +51,8 @@ export interface ReplayStart {
  * fsell x y · trap kind x y · tsell x y · tre x y · wave · provoke ·
  * repair what x y · repairAll · rebuild x y · upg upgrades · hq level ·
  * auto on · gold delta · clock ms · job x y endsAt · base state ·
- * branch x y · cmd x y · skill id · reserve on. `up` may carry the branch picked.
+ * branch x y · cmd x y · skill id · reserve on · volley x y · bugle x y.
+ * `up` may carry the branch picked.
  */
 export type ReplayEntry = [number, string, ...unknown[]];
 
@@ -86,11 +94,17 @@ export function gameFromStart(start: ReplayStart, base?: BaseSetup): Game {
     aimPrefs: { ...start.aimPrefs },
     trapAuto: start.trapAuto,
     ...(start.upgrades ? { upgrades: start.upgrades } : {}),
+    ...(start.waveTimer ? { waveTimer: true } : {}),
     ...(start.commander ? { commander: copy(start.commander) } : {}),
   };
   if (start.mode === 'siege') return new Game(buildArcMap(BASE_MAP, 'siege'), { ...opts, ...(base ? { base } : {}) });
   const map = start.mode === 'path' ? buildPathMap(levelMap(start.level)) : buildArcMap(levelArcMap(start.level), start.mode);
-  const g = new Game(map, { ...opts, ...(start.hqLevel !== undefined ? { hqLevel: start.hqLevel } : {}) });
+  const g = new Game(map, {
+    ...opts,
+    ...(start.hqLevel !== undefined ? { hqLevel: start.hqLevel } : {}),
+    ...(start.musterLevel !== undefined ? { musterLevel: start.musterLevel } : {}),
+    ...(start.challenge ? { challenge: start.challenge } : {}),
+  });
   if (start.battle) g.restoreBattle(JSON.parse(JSON.stringify(start.battle)));
   return g;
 }
@@ -253,6 +267,8 @@ export class Recorder {
     this.wrap('rechargeTrap', (id: number) => cellOf('tre', trap(id)), okR);
     this.wrap('startWave', () => ['wave'], okR);
     this.wrap('provoke', () => ['provoke'], okR);
+    this.wrap('volley', (x: number, y: number) => ['volley', x, y], okR);
+    this.wrap('bugle', (x: number, y: number) => ['bugle', x, y], okR);
     this.wrap('repair', (s: Structure) => ['repair', 'kind' in s && s.kind !== 'fence' ? 'building' : 'def' in s ? 'tower' : 'fence', s.cx, s.cy], okR);
     this.wrap('repairAll', () => ['repairAll'], okR);
     this.wrap('rebuildGun', (id: number) => cellOf('rebuild', tower(id)), okR);
@@ -309,7 +325,7 @@ function cellOf(kind: string, s: { cx: number; cy: number } | undefined): unknow
 }
 
 /** A fresh start for a base battle: the base as it stands now. */
-export function baseStart(g: Game, opts: { upgrades: Upgrades | null; aimPrefs: Partial<Record<TowerId, Targeting>>; trapAuto: boolean; speed: number; clock: number; commander?: GameOptions['commander'] }): ReplayStart {
+export function baseStart(g: Game, opts: { upgrades: Upgrades | null; aimPrefs: Partial<Record<TowerId, Targeting>>; trapAuto: boolean; speed: number; clock: number; waveTimer?: boolean; commander?: GameOptions['commander'] }): ReplayStart {
   const base = g.base!;
   return {
     mode: 'siege',
@@ -317,6 +333,7 @@ export function baseStart(g: Game, opts: { upgrades: Upgrades | null; aimPrefs: 
     upgrades: opts.upgrades ? copy(opts.upgrades) : null,
     aimPrefs: { ...opts.aimPrefs },
     trapAuto: opts.trapAuto,
+    ...(opts.waveTimer ? { waveTimer: true } : {}),
     ...(opts.commander ? { commander: copy(opts.commander) } : {}),
     base: { state: copy({ ...base.state, ...g.snapshot() }), gold: g.money, speed: opts.speed, clock: opts.clock },
   };
@@ -394,6 +411,8 @@ export class ReplayRunner {
       case 'tre': { const t = tr(); if (t) g.rechargeTrap(t.id); break; }
       case 'wave': g.startWave(); break;
       case 'provoke': g.provoke(); break;
+      case 'volley': g.volley(n(0), n(1)); break;
+      case 'bugle': g.bugle(n(0), n(1)); break;
       case 'repair': {
         const [what, x, y] = a as unknown as [string, number, number];
         const s = what === 'building' ? g.buildingAt(x, y) : what === 'tower' ? g.towerAt(x, y) : g.fenceAt(x, y);

@@ -34,6 +34,38 @@ function check(r: Replay, seen: Map<number, ReturnType<typeof state>>): void {
 }
 
 describe('battle replays', () => {
+  it('plays back the break between waves, early calls, the strike, the second bugle and a challenge', () => {
+    const start: ReplayStart = { mode: 'path', level: 6, upgrades: null, aimPrefs: {}, trapAuto: true, hqLevel: 5, musterLevel: 4, challenge: 'fast', waveTimer: true };
+    const g = gameFromStart(start);
+    let replay: Replay | null = null;
+    const rec = new Recorder(g, start, (r) => (replay = r));
+    const seen = new Map<number, ReturnType<typeof state>>();
+    g.money += 3000;
+    spend(g);
+    g.startWave();
+    let early = false;
+    for (let i = 0; i < 60000 && g.phase !== 'won' && g.phase !== 'lost'; i++) {
+      // Call one break short, sit the others out; strike and sound the bugle whenever they are ready.
+      if (g.phase === 'build' && g.breakLeft !== null && !early) {
+        early = true;
+        spend(g);
+        g.startWave();
+      }
+      const e = g.enemies[0];
+      if (e && g.canUse('volley')) g.volley(e.x, e.y);
+      if (e && g.canUse('bugle')) {
+        const a = g.predict(e, 2);
+        g.bugle(a.x, a.y);
+      }
+      g.step(TICK);
+      if (rec.steps % 50 === 0) seen.set(rec.steps, state(g));
+    }
+    expect(replay).not.toBeNull();
+    expect(replay!.log.some((x) => x[1] === 'volley')).toBe(true);
+    expect(replay!.log.some((x) => x[1] === 'bugle')).toBe(true);
+    check(replay!, seen);
+  });
+
   for (const mode of ['path', 'arc'] as const) {
     it(`${mode}: the replay plays the battle back exactly, moves, research and gold from outside included`, () => {
       const start: ReplayStart = { mode, level: 4, upgrades: null, aimPrefs: {}, trapAuto: true };

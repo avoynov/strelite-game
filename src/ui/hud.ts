@@ -8,6 +8,7 @@ import { arsenalGuns, BASE_RULES, buildingHp, builders, gunJobSeconds, HQ_LEVELS
 import { formatDuration } from './lab';
 import { writeAimPrefs } from '../aimPrefs';
 import { hqBrings, roman } from '../sim/research';
+import type { AbilityId } from '../sim/abilities';
 import { COMMANDER, commanderLevel, isDown, skillsAt, SKILL_IDS, SKILLS, toNextLevel } from '../sim/commander';
 import { readCommander } from '../commanderStore';
 import { RESERVE } from '../sim/waves';
@@ -25,6 +26,8 @@ export interface MissionResult {
   medalCount: number;
   /** Gold the daily order paid, 0 when it did not finish now. */
   order: number;
+  /** The challenge fought, and the gold its first win paid (0 when not won or won before). */
+  challenge?: { id: string; gold: number };
 }
 
 /** A veteran rank's name (0 = private). */
@@ -84,6 +87,8 @@ const JOB_ERR: Record<JobError, MessageKey> = { maxLevel: 'reason.maxLevel', hqL
 
 /** Icons drawn in line with the HUD's own (24×24, stroked). */
 const ICON = {
+  volley: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21c3-9 8-14 15-16"/><path d="M14 4.5l4 .5-.5 4"/><circle cx="18" cy="18" r="3"/><path d="M18 13v2M18 21v2M13 18h2M21 18h2"/></svg>',
+  bugle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h3l9 5V5L6 10z"/><path d="M18 9a4 4 0 0 1 0 6M20.5 7a7 7 0 0 1 0 10"/></svg>',
   gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>',
   arsenal: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
@@ -162,6 +167,9 @@ export interface HudCallbacks {
   grounds?(): { tier: number; fromHq: number; open: boolean; on: boolean }[];
   /** Lay a ground the headquarters has unlocked. */
   setGround?(tier: number): void;
+  /** The ability waiting for a tap on the board (the headquarters' strike, the second bugle), if any. */
+  getAiming?(): AbilityId | null;
+  setAiming?(a: AbilityId | null): void;
   /** Whether the battle just over can be watched again. */
   hasReplay?(): boolean;
   /** Watch the battle just over again. */
@@ -275,7 +283,7 @@ export class Hud {
       this.cb.done?.();
       return;
     }
-    const key: Partial<Record<typeof r.reason, MessageKey>> = { noMoney: 'reason.noMoney', maxLevel: 'reason.maxLevel', levelLocked: 'reason.levelLocked', blocks: 'reason.blocks', notBuildable: 'hint.notBuildable', occupied: 'reason.occupied', noBuilder: 'reason.noBuilder', busy: 'reason.busy', noArsenal: 'reason.noArsenal', wreck: 'reason.wreck', trapCap: 'reason.trapCap', armed: 'reason.armed', gunCap: 'reason.gunCap', inBattle: 'reason.inBattle' };
+    const key: Partial<Record<typeof r.reason, MessageKey>> = { noMoney: 'reason.noMoney', maxLevel: 'reason.maxLevel', levelLocked: 'reason.levelLocked', blocks: 'reason.blocks', notBuildable: 'hint.notBuildable', occupied: 'reason.occupied', noBuilder: 'reason.noBuilder', busy: 'reason.busy', noArsenal: 'reason.noArsenal', wreck: 'reason.wreck', trapCap: 'reason.trapCap', armed: 'reason.armed', gunCap: 'reason.gunCap', inBattle: 'reason.inBattle', challenge: 'reason.challenge', notReady: 'reason.notReady' };
     if (r.reason === 'trapHq') {
       const armed = this.cb.getArmed();
       this.showToast(t('reason.trapHq', { n: armed && isTrapId(armed) ? TRAPS[armed].hq : 2 }));
@@ -314,7 +322,7 @@ export class Hud {
       top = `
         <div class="stat" title="${t('hud.money')}"><span class="ico ico-gold" aria-hidden="true"></span><b>${g.money}</b></div>
         <div class="stat" title="${t('hud.lives')}"><span class="ico ico-heart" aria-hidden="true"></span><b>${g.lives}</b></div>
-        <div class="stat wave"><span>${t(g.mode === 'arc' ? 'hud.arc' : 'hud.path', { n: g.level })}</span><span>${t('hud.wave', { n: g.wave, total: g.totalWaves })}</span></div>
+        <div class="stat wave"><span>${t(g.mode === 'arc' ? 'hud.arc' : 'hud.path', { n: g.level })}</span><span>${t('hud.wave', { n: g.wave, total: g.totalWaves })}</span>${g.challenge ? `<span class="hud-challenge">${t(`challenge.${g.challenge}`)}</span>` : ''}</div>
         <div class="spacer"></div>
         ${g.phase === 'build' ? `<button class="chip chip-ico" data-action="arsenal" aria-label="${t('arsenal.title')}" title="${t('arsenal.title')}">${ICON.arsenal}</button>` : ''}
         <button class="chip" data-action="speed" aria-label="${t('action.speed')}">${speed}×</button>
@@ -426,6 +434,7 @@ export class Hud {
       const extras: string[] = [];
       if (mr && mr.starGold > 0) extras.push(`<p class="end-banked"><span class="ico ico-gold" aria-hidden="true"></span>${t('end.starGold', { n: mr.starGold, k: mr.stars - mr.before })}</p>`);
       for (const gold of mr?.medals ?? []) extras.push(`<p class="end-medal">${t('end.medal', { n: gold })}</p>`);
+      if (mr?.challenge && g.phase === 'won') extras.push(`<p class="end-banked"><span class="ico ico-gold" aria-hidden="true"></span>${mr.challenge.gold > 0 ? t('end.challenge', { n: mr.challenge.gold, name: t(`challenge.${mr.challenge.id}` as MessageKey) }) : t('end.challengeAgain', { name: t(`challenge.${mr.challenge.id}` as MessageKey) })}</p>`);
       if (mr && mr.order > 0) extras.push(`<p class="end-banked"><span class="ico ico-gold" aria-hidden="true"></span>${t('end.order', { n: mr.order })}</p>`);
       end = `<div class="end-card">
            ${g.phase === 'won' && mr ? starRow(mr.stars, 'stars end-stars') : ''}
@@ -498,7 +507,7 @@ export class Hud {
       const cards = TOWER_IDS.filter((id) => g.isUnlocked(id)).map((id) => {
         const cost = g.buildCost(id);
         return `
-          <button class="card${armed === id ? ' armed' : ''}${g.money < cost ? ' poor' : ''}" data-action="pick" data-def="${id}" aria-pressed="${armed === id}">
+          <button class="card${armed === id ? ' armed' : ''}${g.money < cost || !g.kindAllowed(id) ? ' poor' : ''}" data-action="pick" data-def="${id}" aria-pressed="${armed === id}">
             ${this.iconHtml(id)}
             <span class="card-name">${escapeHtml(t(`tower.${id}`))}</span>
             <span class="cost"><span class="ico ico-gold"></span>${cost}</span>
@@ -513,12 +522,48 @@ export class Hud {
     const waveBtn = base && (g.wave === 0 || g.phase === 'won' || g.phase === 'lost')
       ? ''
       : g.phase === 'build' && g.raidTime === null
-      ? `<button class="btn go" data-action="wave">${t('action.startWave', { n: g.wave + 1 })}</button>`
+      ? g.breakLeft !== null
+        ? `<button class="btn go" data-action="wave">${t('action.callWave', { n: g.wave + 1, s: Math.ceil(g.breakLeft) })}${g.earlyGoldNow() > 0 ? `<span class="cost"><span class="ico ico-gold"></span>+${g.earlyGoldNow()}</span>` : ''}</button>`
+        : `<button class="btn go" data-action="wave">${t('action.startWave', { n: g.wave + 1 })}</button>`
       : `<button class="btn go" disabled>${t('action.waveRunning')}</button>`;
+    const extra = this.abilitiesHtml() + this.previewHtml();
     // Missions: before the first wave the reserve can be called on, beside the start button.
     const reserve = !base && g.wave === 0 && g.phase === 'build' ? this.reserveHtml() : '';
-    if (!body && !waveBtn) return '';
-    return `<div class="panel-body">${body}</div>${reserve && waveBtn ? `<div class="wave-row">${reserve}${waveBtn}</div>` : `${reserve}${waveBtn}`}`;
+    if (!body && !waveBtn && !extra) return '';
+    return `<div class="panel-body">${body}</div>${extra}${reserve && waveBtn ? `<div class="wave-row">${reserve}${waveBtn}</div>` : `${reserve}${waveBtn}`}`;
+  }
+
+  /** The next wave, unit by unit, while the player waits for it (flyers and bosses marked). */
+  private previewHtml(): string {
+    const g = this.game;
+    if (this.cb.base() && g.wave === 0) return '';
+    const rows = g.wavePreview();
+    if (!rows.length) return '';
+    const units = rows
+      .map((r) => `<span class="wp-unit${r.air ? ' air' : ''}${r.boss ? ' boss' : ''}">${r.boss ? '☠ ' : r.air ? '✈ ' : ''}<b>${r.count}</b> ${escapeHtml(t(`enemy.${r.enemy}` as MessageKey))}</span>`)
+      .join('');
+    return `<div class="wave-preview"><span class="wp-head">${t('hud.nextWave')}</span>${units}</div>`;
+  }
+
+  /** The headquarters' strike and the second bugle: ready, reloading (with the time left), or waiting for a tap on the board. */
+  private abilitiesHtml(): string {
+    const g = this.game;
+    if (g.phase === 'won' || g.phase === 'lost' || (g.phase === 'build' && g.wave === 0)) return '';
+    const open = (['volley', 'bugle'] as const).filter((id) => g.abilityOpen(id));
+    if (!open.length) return '';
+    const aiming = this.cb.getAiming?.() ?? null;
+    const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const btns = open
+      .map((id) => {
+        const left = Math.ceil(g.abilityLeft(id));
+        const on = aiming === id;
+        return `<button class="btn ability${on ? ' armed' : ''}${left <= 0 ? ' ready' : ''}" data-action="ability" data-def="${id}" aria-pressed="${on}" ${g.canUse(id) || on ? '' : 'disabled'}>
+          <span class="ab-ico">${ICON[id]}</span><span class="ab-name">${t(`ability.${id}`)}</span>${left > 0 ? `<span class="ab-cd">${mmss(left)}</span>` : ''}
+        </button>`;
+      })
+      .join('');
+    const hint = aiming ? `<p class="hint ab-hint">${t(`ability.${aiming}.aim`)}</p>` : '';
+    return `<div class="abilities">${btns}</div>${hint}`;
   }
 
   /**
@@ -1040,6 +1085,7 @@ export class Hud {
   private trapCardsHtml(): string {
     const g = this.game;
     const armed = this.cb.getArmed();
+    if (g.challenge === 'notraps') return '';
     return this.openTraps()
       .map((k) => `
           <button class="card trap-card${armed === k ? ' armed' : ''}${g.money < TRAPS[k].cost ? ' poor' : ''}" data-action="pick" data-def="${k}" aria-pressed="${armed === k}" ${g.traps.length >= g.trapLimit && armed !== k ? 'disabled' : ''} title="${escapeHtml(t(`trap.${k}.role` as MessageKey))}">
@@ -1403,9 +1449,19 @@ export class Hud {
         this.cb.done?.();
         break;
       }
-      case 'wave':
-        g.startWave();
+      case 'wave': {
+        const early = g.earlyGoldNow();
+        if (g.startWave().ok && early > 0) this.showToast(t('toast.early', { n: early }));
         break;
+      }
+      case 'ability': {
+        const id = def === 'volley' || def === 'bugle' ? def : null;
+        if (!id) break;
+        const was = this.cb.getAiming?.() ?? null;
+        this.cb.setArmed(null);
+        this.cb.setAiming?.(was === id ? null : id);
+        break;
+      }
       case 'job': {
         const base = this.cb.base();
         const what = g.buildings.find((b) => b.kind === def)?.kind;
