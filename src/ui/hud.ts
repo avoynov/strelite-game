@@ -60,6 +60,10 @@ export interface BaseHud {
   openLevels(): void;
   /** The attack was provoked: the raid rides out. */
   provoked(): void;
+  /** Just before an attack (or the retaking) starts: the base is set up afresh and its replay begins. */
+  beforeAttack(): void;
+  /** The headquarters' chronicle: the last battles to watch again. */
+  openChronicle(): void;
   /** Today's order at the muster: what it asks, how far along, what it pays. */
   order(): { order: Order; state: OrderState; reward: number };
   /** Stars on all mission levels, and medals earned. */
@@ -141,6 +145,10 @@ export interface HudCallbacks {
   /** The ability waiting for a tap on the board (the headquarters' strike, the second bugle), if any. */
   getAiming?(): AbilityId | null;
   setAiming?(a: AbilityId | null): void;
+  /** Whether the battle just over can be watched again. */
+  hasReplay?(): boolean;
+  /** Watch the battle just over again. */
+  watchReplay?(): void;
 }
 
 const SPEEDS = [1, 2, 3];
@@ -375,6 +383,7 @@ export class Hud {
            <p>${text[result.kind]}</p>
            ${result.bonus > 0 ? `<p class="end-banked"><span class="ico ico-gold" aria-hidden="true"></span>${t('end.baseBonus', { n: result.bonus })}</p>` : ''}
            <button class="btn primary" data-action="restart">${t('action.toBase')}</button>
+           ${this.cb.hasReplay?.() ? `<button class="btn" data-action="replay">${t('replay.watch')}</button>` : ''}
          </div>`;
     } else if (!base && (g.phase === 'won' || g.phase === 'lost')) {
       const mr = this.cb.missionResult();
@@ -393,6 +402,7 @@ export class Hud {
            ${g.phase === 'won' ? `<button class="btn primary" data-action="next">${t(g.mode === 'arc' ? 'mission.arc' : 'mission.path', { n: g.level + 1 })}</button>` : ''}
            <button class="btn${g.phase === 'won' ? '' : ' primary'}" data-action="restart">${t(g.phase === 'won' ? 'action.restart' : 'action.retry')}</button>
            <button class="btn" data-action="toBase">${t('action.toBase')}</button>
+           ${this.cb.hasReplay?.() ? `<button class="btn" data-action="replay">${t('replay.watch')}</button>` : ''}
          </div>`;
     }
     if (end !== this.lastEnd) {
@@ -997,6 +1007,8 @@ export class Hud {
     if (mend > 0) btns.push(this.bbBtn({ action: 'repair', icon: ICON.wrench, label: t('action.repair'), cost: mend, off: g.money < mend }));
 
     // What the building is for.
+    // The chronicle: the last battles to watch again, whatever state the headquarters is in.
+    if (what === 'hq') btns.push(this.bbBtn({ action: 'chronicle', icon: ICON.scroll, label: t('bb.chronicle') }));
     if (held) {
       const guns = g.towers.some((x) => !isWreck(x) && x.job?.kind !== 'build');
       if (peace) btns.push(this.bbBtn({ action: 'liberate', icon: ICON.flag, label: t('action.liberate'), primary: guns, disabled: !guns, title: guns ? t('action.liberate') : t('base.needGuns') }));
@@ -1343,7 +1355,8 @@ export class Hud {
         this.sheetOpen = null;
         break;
       case 'provoke': {
-        const r = g.provoke();
+        this.cb.base()?.beforeAttack();
+        const r = this.game.provoke();
         this.showResult(r);
         if (r.ok) {
           this.cb.setSelection(null);
@@ -1352,7 +1365,8 @@ export class Hud {
         break;
       }
       case 'liberate': {
-        const r = g.startWave();
+        this.cb.base()?.beforeAttack();
+        const r = this.game.startWave();
         this.showResult(r);
         if (r.ok) this.cb.setSelection(null);
         break;
@@ -1389,6 +1403,12 @@ export class Hud {
       case 'levels':
         this.cb.base()?.openLevels();
         break;
+      case 'chronicle':
+        this.cb.base()?.openChronicle();
+        break;
+      case 'replay':
+        this.cb.watchReplay?.();
+        return;
     }
     this.update();
   }
