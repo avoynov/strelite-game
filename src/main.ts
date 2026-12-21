@@ -45,6 +45,7 @@ import { dueWhileAway, type AwayItem } from './save/away';
 import { showAway } from './ui/away';
 import { CHEAT_GOLD, readCheats, writeCheats } from './cheats';
 import type { EnemyId, TowerId } from './sim/content';
+import { installTips } from './ui/tip';
 
 const ART_URL = `${import.meta.env.BASE_URL}art`;
 /** The running path or arc battle, so closing the game does not lose it. */
@@ -75,6 +76,7 @@ function readMode(): Mode {
 }
 
 let mode: Mode = readMode();
+installTips();
 /** Each mode keeps its own progress through the levels. */
 const levelKey = () => (mode === 'path' ? 'strelite.level' : `strelite.level.${mode}`);
 const wonKey = () => (mode === 'path' ? 'strelite.won' : `strelite.won.${mode}`);
