@@ -17,6 +17,9 @@ const state = (g: Game) => ({
   towers: g.towers.map((t) => [t.def, t.cx, t.cy, t.level, t.hp, t.stats.dealt, t.stats.kills]),
   fences: g.fences.map((f) => [f.cx, f.cy, f.hp]),
   buildings: g.buildings.map((b) => [b.kind, b.hp]),
+  branches: g.towers.map((t) => t.branch ?? -1),
+  commander: g.commander ? [g.commander.x, g.commander.y, g.commander.hp, g.commander.kills] : null,
+  reserve: g.reserve,
 });
 
 /** Play a replay back, checking the state at every step against the one kept from the battle. */
@@ -59,6 +62,40 @@ describe('battle replays', () => {
       check(r, seen);
     });
   }
+
+  it('branches, the Войвода and the reserve play back exactly', () => {
+    const start: ReplayStart = { mode: 'path', level: 40, upgrades: null, aimPrefs: {}, trapAuto: true, hqLevel: 9, commander: { level: 4, skills: ['forward', 'strike'] } };
+    const g = gameFromStart(start);
+    let replay: Replay | null = null;
+    const rec = new Recorder(g, start, (r) => (replay = r));
+    const seen = new Map<number, ReturnType<typeof state>>();
+    expect(g.setReserve(true).ok).toBe(true);
+    g.money += 20000;
+    spend(g);
+    let picked = 0;
+    for (let n = 0; n < 40 && g.phase === 'build'; n++) {
+      spend(g);
+      for (const t of g.towers) for (let k = 0; k < 6; k++) g.upgrade(t.id, t.id % 2);
+      picked = Math.max(picked, g.towers.filter((t) => t.branch !== undefined).length);
+      const tb = g.towers.find((t) => t.branch !== undefined);
+      if (n === 0 && tb) {
+        g.money += 5000;
+        expect(g.switchBranch(tb.id)).toEqual({ ok: true });
+      }
+      g.startWave();
+      for (let i = 0; i < 20000 && g.phase === 'wave'; i++) {
+        g.step(TICK);
+        if (i % 300 === 100 && g.commander && g.enemies[0]) g.moveCommander(Math.round(g.enemies[0].x), Math.round(g.enemies[0].y));
+        if (i % 400 === 0) g.useSkill(i % 800 ? 'forward' : 'strike');
+        if (rec.steps % 50 === 0) seen.set(rec.steps, state(g));
+      }
+    }
+    expect(picked).toBeGreaterThan(0);
+    expect(replay).not.toBeNull();
+    const r = replay!;
+    for (const kind of ['reserve', 'cmd', 'skill', 'branch']) expect(r.log.some((e) => e[1] === kind), kind).toBe(true);
+    check(r, seen);
+  }, 30_000);
 
   it('base: an attack plays back exactly, with builders finishing on the clock mid-battle', () => {
     const c = new Campaign();
