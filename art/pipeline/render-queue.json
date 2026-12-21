@@ -6,15 +6,7 @@
  "enemies": [],
  "portraits": {},
  "traps": [],
- "buildings": {
-  "hq": [
-   "normal",
-   "damaged",
-   "rubble",
-   "occupied",
-   "bare"
-  ]
- },
+ "buildings": [],
  "bare": {},
  "ground": [],
  "fire": {}
