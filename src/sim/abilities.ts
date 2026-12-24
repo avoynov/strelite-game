@@ -21,7 +21,10 @@ import { HP_GROWTH, levelHpScale } from './waves';
 export type AbilityId = 'volley' | 'bugle';
 
 /** Headquarters' strike: seconds to reload, the headquarters level (1-based) that brings it, seconds in flight. */
-export const VOLLEY = { cooldown: 120, unlockHq: 2, flight: 1.6 } as const;
+export const VOLLEY = { cooldown: 120, unlockHq: 2, flight: 1.6, clipDelay: 18 / 16 } as const;
+// clipDelay: from headquarters 8 the hidden gun first opens and charges (the art's
+// clip, buildings.hq.strike: release at frame 19 of 16 fps), so its rounds leave this
+// many seconds after the call.
 
 /**
  * Second bugle: seconds to reload, the muster level (1-based) that brings it,

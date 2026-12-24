@@ -82,6 +82,10 @@ export interface Volley {
   t: number;
   flight: number;
   damage: number;
+  /** Fired by the headquarters' hidden gun straight up: it falls on the target from above. */
+  drop?: boolean;
+  /** The salvo's first round: says when the hidden gun fires (the 'volleyFire' event). */
+  cue?: boolean;
 }
 
 /** Greek fire from the strike, burning on the ground. */
@@ -365,9 +369,10 @@ export type GameEvent =
   | { type: 'commanderDown'; x: number; y: number }
   | { type: 'waveStart'; wave: number; early?: number }
   /** The headquarters fired its strike: the rounds, where from, and whether its own hidden gun fired (else the signal fire called the battery). */
-  | { type: 'volley'; kinds: VolleyKind[]; ox: number; oy: number; hx: number; hy: number; x: number; y: number; hidden: boolean }
+  | { type: 'volley'; kinds: VolleyKind[]; ox: number; oy: number; hx: number; hy: number; x: number; y: number; hidden: boolean; clip: boolean }
+  | { type: 'volleyFire'; kinds: VolleyKind[]; x: number; y: number }
   /** A round of the strike landed. */
-  | { type: 'volleyHit'; kind: VolleyKind; ox: number; oy: number; x: number; y: number; radius: number }
+  | { type: 'volleyHit'; kind: VolleyKind; ox: number; oy: number; x: number; y: number; radius: number; drop: boolean }
   /** The second bugle sounded: riders ride out from here. */
   | { type: 'bugle'; x: number; y: number; riders: number }
   | { type: 'waveClear'; wave: number; bonus: number }
@@ -1996,13 +2001,17 @@ export class Game {
     const ox = home.x - (dx / d) * back;
     const oy = home.y - (dy / d) * back;
     const ref = this.abilityRef();
+    // The hidden gun opens out of a whole headquarters (not one hit hard) first.
+    const hq = this.hq;
+    const clip = hidden && !!hq && hq.hp >= hq.maxHp / 2;
+    const wait = clip ? VOLLEY.clipDelay : 0;
     kinds.forEach((kind, i) => {
       // A railgun bolt is all but instant; the rest arc over.
       const flight = kind === 'rail' ? 0.25 : VOLLEY.flight;
-      this.volleys.push({ id: this.nextId++, kind, ox, oy, x, y, t: -0.3 * i, flight, damage: VOLLEY_ROUNDS[kind].damage * ref });
+      this.volleys.push({ id: this.nextId++, kind, ox, oy, x, y, t: -wait - 0.3 * i, flight, damage: VOLLEY_ROUNDS[kind].damage * ref, drop: clip, cue: clip && i === 0 });
     });
     this.volleyIn = this.abilityCooldown('volley');
-    this.events.push({ type: 'volley', kinds, ox, oy, hx: home.x, hy: home.y, x, y, hidden });
+    this.events.push({ type: 'volley', kinds, ox, oy, hx: home.x, hy: home.y, x, y, hidden, clip });
     return { ok: true };
   }
 
@@ -2010,7 +2019,9 @@ export class Game {
   private stepVolleys(dt: number): void {
     const keep: Volley[] = [];
     for (const v of this.volleys) {
+      const before = v.t;
       v.t += dt;
+      if (v.cue && before < 0 && v.t >= 0) this.events.push({ type: 'volleyFire', kinds: this.volleys.filter((o) => o.x === v.x && o.y === v.y).map((o) => o.kind), x: v.x, y: v.y });
       if (v.t < v.flight) {
         keep.push(v);
         continue;
@@ -2022,7 +2033,7 @@ export class Game {
         this.damageEnemy(e, v.damage, undefined, this.armorOf(e), r.pierce);
       }
       if (r.burn) this.fires.push({ x: v.x, y: v.y, radius: r.radius, dps: r.burn.dps * this.abilityRef(), left: r.burn.seconds });
-      this.events.push({ type: 'volleyHit', kind: v.kind, ox: v.ox, oy: v.oy, x: v.x, y: v.y, radius: r.radius });
+      this.events.push({ type: 'volleyHit', kind: v.kind, ox: v.ox, oy: v.oy, x: v.x, y: v.y, radius: r.radius, drop: !!v.drop });
     }
     this.volleys = keep;
     for (const f of this.fires) {

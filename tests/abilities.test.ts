@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES, TICK, TOWER_IDS } from '../src/sim/content';
 import { RESEARCH, upgrades } from '../src/sim/research';
 import { Game, type GameEvent } from '../src/sim/game';
-import { buildPathMap, MEADOW } from '../src/sim/maps';
+import { buildArcMap, buildPathMap, MEADOW } from '../src/sim/maps';
+import { BASE_MAP, buildingHp, newBase } from '../src/sim/base';
 import { BUGLE, bugleSquad, earlyGold, VOLLEY, volleyRounds, WAVE_BREAK } from '../src/sim/abilities';
 import { challengeGold } from '../src/sim/challenges';
 import type { EnemyId } from '../src/sim/content';
@@ -193,5 +194,27 @@ describe('challenges', () => {
 
   it('pays half the win reward the first time', () => {
     expect(challengeGold(10)).toBe(250);
+  });
+
+  it('the hidden gun (HQ 8+) opens first: its rounds leave after the clip delay and come down on the target', () => {
+    const state = newBase();
+    state.buildings.hq = { level: 7, hp: buildingHp('hq', 7) };
+    const g = new Game(buildArcMap(BASE_MAP, 'siege'), { level: 1, upgrades: upgrades([], TOWER_IDS), base: { state, wallet: { gold: 1e6 }, now: () => 0 } });
+    g.startWave();
+    expect(g.volley(g.hq!.x + 6, g.hq!.y).ok).toBe(true);
+    const start = g.drainEvents().find((e) => e.type === 'volley');
+    expect(start && start.type === 'volley' && start.clip).toBe(true);
+    let fired = -1;
+    let hit: GameEvent | undefined;
+    for (let i = 0; i < 4 / TICK && !hit; i++) {
+      g.step(TICK);
+      for (const e of g.drainEvents()) {
+        if (e.type === 'volleyFire' && fired < 0) fired = g.time;
+        if (e.type === 'volleyHit') hit = e;
+      }
+    }
+    expect(fired).toBeGreaterThanOrEqual(VOLLEY.clipDelay - TICK);
+    expect(fired).toBeLessThan(VOLLEY.clipDelay + 2 * TICK);
+    expect(hit && hit.type === 'volleyHit' && hit.drop).toBe(true);
   });
 });
