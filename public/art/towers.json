@@ -36388,6 +36388,46 @@
    ],
    "blend": "add",
    "note": "steel bees L7: plays once where a bee lifts off its socket (magic); anchor = the socket (towers.bees.levels[i].gone.fromPx)"
+  },
+  "signal_flare": {
+   "sheet": "effects/signal_flare",
+   "frames": "signal_flare",
+   "count": 12,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.92
+   ],
+   "blend": "normal",
+   "loop": true,
+   "note": "HQ signal fire (HQ strike, levels 2-7): the fire basket's beacon flame with rising sparks; loop while the strike is called; anchor = buildings.hq.signal.firePx[level]. Pair with signal_glow at the same point"
+  },
+  "signal_glow": {
+   "sheet": "effects/signal_glow",
+   "frames": "signal_glow",
+   "count": 12,
+   "fps": 24,
+   "anchor": [
+    0.5,
+    0.5
+   ],
+   "blend": "add",
+   "loop": true,
+   "note": "soft pulsing warm light round the signal fire or the lighthouse lamp; loop"
+  },
+  "lighthouse_beam": {
+   "sheet": "effects/lighthouse_beam",
+   "frames": "lighthouse_beam",
+   "count": 8,
+   "fps": 12,
+   "anchor": [
+    0.0,
+    0.5
+   ],
+   "blend": "add",
+   "loop": true,
+   "lengthM": 10.0,
+   "note": "HQ 7 lighthouse beam along +x from the lamp (buildings.hq.signal.firePx[7]); rotate round the lamp to sweep, then hold on the target; loop"
   }
  },
  "projectiles": {
@@ -36626,7 +36666,7 @@
    "footprintM": 4.0,
    "frameM": [
     15.0,
-    19.0
+    21.0
    ],
    "states": {
     "sheet": "buildings/hq_states",
@@ -36685,6 +36725,749 @@
      "hq_L10_bare",
      "hq_L11_bare"
     ]
+   },
+   "signal": {
+    "firePx": {
+     "2": [
+      126.7,
+      -130.7
+     ],
+     "3": [
+      27.2,
+      -253.2
+     ],
+     "4": [
+      101.8,
+      -193.4
+     ],
+     "5": [
+      6.8,
+      -126.9
+     ],
+     "6": [
+      2.3,
+      -171.1
+     ],
+     "7": [
+      -2.3,
+      -302.9
+     ]
+    },
+    "fx": {
+     "2": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "3": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "4": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "5": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "6": [
+      "signal_flare",
+      "signal_glow"
+     ],
+     "7": [
+      "lighthouse_beam",
+      "signal_glow"
+     ]
+    },
+    "note": "HQ strike signal (levels 2-7): play the fx at firePx[level] (px from the HQ anchor at @2x = 32 px/m; halve at @1x), drawn over the HQ sprite, while the strike is called. Levels 2-5 light their fire basket, 6 makes the tower's beacon roar, 7 lights the lighthouse lamp and sweeps lighthouse_beam round toward the target. Levels 8-11 play buildings.hq.strike instead."
+   },
+   "strike": {
+    "8": {
+     "sheet": "buildings/hq_strike_L8",
+     "frames": [
+      "hq_L8_strike_01",
+      "hq_L8_strike_02",
+      "hq_L8_strike_03",
+      "hq_L8_strike_04",
+      "hq_L8_strike_05",
+      "hq_L8_strike_06",
+      "hq_L8_strike_07",
+      "hq_L8_strike_08",
+      "hq_L8_strike_09",
+      "hq_L8_strike_10",
+      "hq_L8_strike_11",
+      "hq_L8_strike_12",
+      "hq_L8_strike_13",
+      "hq_L8_strike_14",
+      "hq_L8_strike_15",
+      "hq_L8_strike_16",
+      "hq_L8_strike_17",
+      "hq_L8_strike_18",
+      "hq_L8_strike_19",
+      "hq_L8_strike_20",
+      "hq_L8_strike_21",
+      "hq_L8_strike_22",
+      "hq_L8_strike_23",
+      "hq_L8_strike_24"
+     ],
+     "fps": 16,
+     "open": 14,
+     "release": 19,
+     "muzzles": [
+      {
+       "px": [
+        51.8,
+        -240.5
+       ],
+       "angle": -1.0769
+      }
+     ],
+     "muzzlesByFrame": {
+      "15": [
+       {
+        "px": [
+         56.1,
+         -248.5
+        ],
+        "angle": -1.0769
+       }
+      ],
+      "16": [
+       {
+        "px": [
+         56.1,
+         -248.5
+        ],
+        "angle": -1.0769
+       }
+      ],
+      "17": [
+       {
+        "px": [
+         56.1,
+         -248.5
+        ],
+        "angle": -1.0769
+       }
+      ],
+      "18": [
+       {
+        "px": [
+         56.1,
+         -248.5
+        ],
+        "angle": -1.0769
+       }
+      ],
+      "19": [
+       {
+        "px": [
+         51.8,
+         -240.5
+        ],
+        "angle": -1.0769
+       }
+      ],
+      "20": [
+       {
+        "px": [
+         53.1,
+         -243.0
+        ],
+        "angle": -1.0769
+       }
+      ],
+      "21": [
+       {
+        "px": [
+         54.5,
+         -245.5
+        ],
+        "angle": -1.0769
+       }
+      ],
+      "22": [
+       {
+        "px": [
+         55.4,
+         -247.3
+        ],
+        "angle": -1.0769
+       }
+      ],
+      "23": [
+       {
+        "px": [
+         55.9,
+         -248.1
+        ],
+        "angle": -1.0769
+       }
+      ],
+      "24": [
+       {
+        "px": [
+         56.1,
+         -248.5
+        ],
+        "angle": -1.0769
+       }
+      ]
+     }
+    },
+    "9": {
+     "sheet": "buildings/hq_strike_L9",
+     "frames": [
+      "hq_L9_strike_01",
+      "hq_L9_strike_02",
+      "hq_L9_strike_03",
+      "hq_L9_strike_04",
+      "hq_L9_strike_05",
+      "hq_L9_strike_06",
+      "hq_L9_strike_07",
+      "hq_L9_strike_08",
+      "hq_L9_strike_09",
+      "hq_L9_strike_10",
+      "hq_L9_strike_11",
+      "hq_L9_strike_12",
+      "hq_L9_strike_13",
+      "hq_L9_strike_14",
+      "hq_L9_strike_15",
+      "hq_L9_strike_16",
+      "hq_L9_strike_17",
+      "hq_L9_strike_18",
+      "hq_L9_strike_19",
+      "hq_L9_strike_20",
+      "hq_L9_strike_21",
+      "hq_L9_strike_22",
+      "hq_L9_strike_23",
+      "hq_L9_strike_24"
+     ],
+     "fps": 16,
+     "open": 14,
+     "release": 19,
+     "muzzles": [
+      {
+       "px": [
+        -35.8,
+        -226.5
+       ],
+       "angle": -2.1588
+      },
+      {
+       "px": [
+        180.3,
+        -294.5
+       ],
+       "angle": -1.0202
+      },
+      {
+       "px": [
+        -25.4,
+        -382.3
+       ],
+       "angle": -1.8009
+      }
+     ],
+     "muzzlesByFrame": {
+      "15": [
+       {
+        "px": [
+         -40.9,
+         -234.2
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         185.1,
+         -302.3
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -27.6,
+         -391.9
+        ],
+        "angle": -1.8009
+       }
+      ],
+      "16": [
+       {
+        "px": [
+         -40.9,
+         -234.2
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         185.1,
+         -302.3
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -27.6,
+         -391.9
+        ],
+        "angle": -1.8009
+       }
+      ],
+      "17": [
+       {
+        "px": [
+         -40.9,
+         -234.2
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         185.1,
+         -302.3
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -27.6,
+         -391.9
+        ],
+        "angle": -1.8009
+       }
+      ],
+      "18": [
+       {
+        "px": [
+         -40.9,
+         -234.2
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         185.1,
+         -302.3
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -27.6,
+         -391.9
+        ],
+        "angle": -1.8009
+       }
+      ],
+      "19": [
+       {
+        "px": [
+         -35.8,
+         -226.5
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         180.3,
+         -294.5
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -25.4,
+         -382.3
+        ],
+        "angle": -1.8009
+       }
+      ],
+      "20": [
+       {
+        "px": [
+         -37.4,
+         -228.9
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         181.8,
+         -296.9
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -26.1,
+         -385.3
+        ],
+        "angle": -1.8009
+       }
+      ],
+      "21": [
+       {
+        "px": [
+         -39.0,
+         -231.3
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         183.3,
+         -299.4
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -26.8,
+         -388.3
+        ],
+        "angle": -1.8009
+       }
+      ],
+      "22": [
+       {
+        "px": [
+         -40.1,
+         -233.0
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         184.3,
+         -301.1
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -27.3,
+         -390.4
+        ],
+        "angle": -1.8009
+       }
+      ],
+      "23": [
+       {
+        "px": [
+         -40.7,
+         -233.8
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         184.8,
+         -301.9
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -27.5,
+         -391.4
+        ],
+        "angle": -1.8009
+       }
+      ],
+      "24": [
+       {
+        "px": [
+         -40.9,
+         -234.2
+        ],
+        "angle": -2.1588
+       },
+       {
+        "px": [
+         185.1,
+         -302.3
+        ],
+        "angle": -1.0202
+       },
+       {
+        "px": [
+         -27.6,
+         -391.9
+        ],
+        "angle": -1.8009
+       }
+      ]
+     }
+    },
+    "10": {
+     "sheet": "buildings/hq_strike_L10",
+     "frames": [
+      "hq_L10_strike_01",
+      "hq_L10_strike_02",
+      "hq_L10_strike_03",
+      "hq_L10_strike_04",
+      "hq_L10_strike_05",
+      "hq_L10_strike_06",
+      "hq_L10_strike_07",
+      "hq_L10_strike_08",
+      "hq_L10_strike_09",
+      "hq_L10_strike_10",
+      "hq_L10_strike_11",
+      "hq_L10_strike_12",
+      "hq_L10_strike_13",
+      "hq_L10_strike_14",
+      "hq_L10_strike_15",
+      "hq_L10_strike_16",
+      "hq_L10_strike_17",
+      "hq_L10_strike_18",
+      "hq_L10_strike_19",
+      "hq_L10_strike_20",
+      "hq_L10_strike_21",
+      "hq_L10_strike_22",
+      "hq_L10_strike_23",
+      "hq_L10_strike_24"
+     ],
+     "fps": 16,
+     "open": 14,
+     "release": 19,
+     "muzzles": [
+      {
+       "px": [
+        80.9,
+        -407.6
+       ],
+       "angle": -0.9828
+      }
+     ],
+     "muzzlesByFrame": {
+      "15": [
+       {
+        "px": [
+         86.0,
+         -415.3
+        ],
+        "angle": -0.9828
+       }
+      ],
+      "16": [
+       {
+        "px": [
+         86.0,
+         -415.3
+        ],
+        "angle": -0.9828
+       }
+      ],
+      "17": [
+       {
+        "px": [
+         86.0,
+         -415.3
+        ],
+        "angle": -0.9828
+       }
+      ],
+      "18": [
+       {
+        "px": [
+         86.0,
+         -415.3
+        ],
+        "angle": -0.9828
+       }
+      ],
+      "19": [
+       {
+        "px": [
+         80.9,
+         -407.6
+        ],
+        "angle": -0.9828
+       }
+      ],
+      "20": [
+       {
+        "px": [
+         82.5,
+         -410.0
+        ],
+        "angle": -0.9828
+       }
+      ],
+      "21": [
+       {
+        "px": [
+         84.1,
+         -412.4
+        ],
+        "angle": -0.9828
+       }
+      ],
+      "22": [
+       {
+        "px": [
+         85.2,
+         -414.1
+        ],
+        "angle": -0.9828
+       }
+      ],
+      "23": [
+       {
+        "px": [
+         85.8,
+         -415.0
+        ],
+        "angle": -0.9828
+       }
+      ],
+      "24": [
+       {
+        "px": [
+         86.0,
+         -415.3
+        ],
+        "angle": -0.9828
+       }
+      ]
+     }
+    },
+    "11": {
+     "sheet": "buildings/hq_strike_L11",
+     "frames": [
+      "hq_L11_strike_01",
+      "hq_L11_strike_02",
+      "hq_L11_strike_03",
+      "hq_L11_strike_04",
+      "hq_L11_strike_05",
+      "hq_L11_strike_06",
+      "hq_L11_strike_07",
+      "hq_L11_strike_08",
+      "hq_L11_strike_09",
+      "hq_L11_strike_10",
+      "hq_L11_strike_11",
+      "hq_L11_strike_12",
+      "hq_L11_strike_13",
+      "hq_L11_strike_14",
+      "hq_L11_strike_15",
+      "hq_L11_strike_16",
+      "hq_L11_strike_17",
+      "hq_L11_strike_18",
+      "hq_L11_strike_19",
+      "hq_L11_strike_20",
+      "hq_L11_strike_21",
+      "hq_L11_strike_22",
+      "hq_L11_strike_23",
+      "hq_L11_strike_24"
+     ],
+     "fps": 16,
+     "open": 14,
+     "release": 19,
+     "muzzles": [
+      {
+       "px": [
+        70.3,
+        -423.1
+       ],
+       "angle": -0.9458
+      }
+     ],
+     "muzzlesByFrame": {
+      "15": [
+       {
+        "px": [
+         75.7,
+         -430.6
+        ],
+        "angle": -0.9458
+       }
+      ],
+      "16": [
+       {
+        "px": [
+         75.7,
+         -430.6
+        ],
+        "angle": -0.9458
+       }
+      ],
+      "17": [
+       {
+        "px": [
+         75.7,
+         -430.6
+        ],
+        "angle": -0.9458
+       }
+      ],
+      "18": [
+       {
+        "px": [
+         75.7,
+         -430.6
+        ],
+        "angle": -0.9458
+       }
+      ],
+      "19": [
+       {
+        "px": [
+         70.3,
+         -423.1
+        ],
+        "angle": -0.9458
+       }
+      ],
+      "20": [
+       {
+        "px": [
+         72.0,
+         -425.4
+        ],
+        "angle": -0.9458
+       }
+      ],
+      "21": [
+       {
+        "px": [
+         73.7,
+         -427.8
+        ],
+        "angle": -0.9458
+       }
+      ],
+      "22": [
+       {
+        "px": [
+         74.8,
+         -429.4
+        ],
+        "angle": -0.9458
+       }
+      ],
+      "23": [
+       {
+        "px": [
+         75.4,
+         -430.3
+        ],
+        "angle": -0.9458
+       }
+      ],
+      "24": [
+       {
+        "px": [
+         75.7,
+         -430.6
+        ],
+        "angle": -0.9458
+       }
+      ]
+     }
+    }
    }
   },
   "lab": {
@@ -37020,5 +37803,6 @@
  "trapsNote": "traps/<id>@1x|@2x.json. armed[i] = the look for trap level i+1 (the level its research brings; the mine has 4), spent = after it has gone off, pool (tar) = the tar on the ground, drawn without soil so the game can stretch it over its patch (up to 1.5 tiles) and tint it while it burns. Anchor = ground point of the trap's centre. Static frames; draw under the units. paved: the same looks dug through paving (torn-up setts round the soil), for paved ground (ground.tiers paved: true).",
  "beesIdleNote": "towers.bees.levels[i].idle: overlay clips drawn ON TOP of the level's base frame, same anchor and scale (frames hold only what changes; between clips just the base shows). Every everyS seconds (a random time in the range, start to start) play one clip once at fps: play 'random' = a random clip each time (L3 sparks), 'inTurn' = the clips in order, looping (L4 jumps, L5 figures). Each clip has its own sheet towers/bees_L<n>_idle_<clip>@1x|@2x; frames <names> with FF = 00..frames-1 (also the sheet's animation <animation>). play 'loop' (L7 horo) = play the one clip over and over without a gap; its last frame equals the base frame.",
  "baseBareNote": "levels[i].baseBare: the base without its soil patch (shadow only), drawn instead of <base> on paved ground (ground.tiers with paved: true)",
- "beesGoneNote": "towers.bees.levels[i].gone: every bee of the phiale flies in each burst (count = the level's darts). Dart FF (00..count-1) of a burst starts at socketsM[FF] (grid x, y, height in metres from the tower, like muzzleM) and from then patch <names> is drawn ON TOP of the base frame (same anchor and scale): its socket is empty. riseBeforeS before the reload every empty socket plays rise.names (KK = 00..frames-1) once at rise.fps, a little staggered (a new bee comes up, the hole widening); then only the base shows. The launch effect effects.bee_launch_L<n> plays at the socket. Hold back the idle clip while any socket is empty."
+ "beesGoneNote": "towers.bees.levels[i].gone: every bee of the phiale flies in each burst (count = the level's darts). Dart FF (00..count-1) of a burst starts at socketsM[FF] (grid x, y, height in metres from the tower, like muzzleM) and from then patch <names> is drawn ON TOP of the base frame (same anchor and scale): its socket is empty. riseBeforeS before the reload every empty socket plays rise.names (KK = 00..frames-1) once at rise.fps, a little staggered (a new bee comes up, the hole widening); then only the base shows. The launch effect effects.bee_launch_L<n> plays at the socket. Hold back the idle clip while any socket is empty.",
+ "hqStrikeNote": "buildings.hq.strike[<level>] (HQ 8-11): the hidden gun clip of the HQ strike („Залп на щаба“). While it plays, draw its frames INSTEAD of the HQ sprite (same frame size and anchor as the bare HQ frame; the HQ stands on paved ground from level 6). Play frames[0..open-1] (opening), then frames[open..] (charge and fire), then frames[open-1..0] backwards (closing), then the static sprite again. fps for all. release = the 1-based frame where the round leaves: play rail_beam from each of muzzles[] (px from the anchor at @2x = 32 px/m; halve at @1x) toward angle (screen radians, steeply up) and drop the round on the target from above; rail_charge at the same points during the frames before release (muzzlesByFrame). Level 9 has three muzzles (they fire together). Skip the clip when the HQ is damaged."
 }

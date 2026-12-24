@@ -579,6 +579,8 @@ def _b6(k, root, rnd):
         p = bz + Vector((0.2 * math.cos(a), 0.2 * math.sin(a), 0.5))
         k.beam("brazier_log", p, p + Vector((0.5 * math.cos(a + 2), 0.5 * math.sin(a + 2), 0.15)), (0.08, 0.08),
                "ember", parent=root)
+    from .hq_strike import ANCHORS
+    ANCHORS["signal"] = tuple(bz + Vector((0, 0, 0.6)))           # where the game's flare burns
     for i in range(9):                                            # flames: twisted glowing cones
         a = 2 * PI * i / 9
         rr = rnd.uniform(0.05, 0.28)
@@ -671,6 +673,8 @@ def _b7(k, root, rnd):
         rr = 0.42 - abs(j - 3) * 0.05
         k.torus("fresnel", rr, 0.05, tc + Vector((0, 0, zz)), "glass_clear", parent=root, segs=32, tube_segs=8)
     _ball(k, root, tc + Vector((0, 0, lz + 0.92)), 0.18, "lamp_glow")
+    from .hq_strike import ANCHORS
+    ANCHORS["signal"] = tuple(tc + Vector((0, 0, lz + 0.92)))     # the lamp: the game turns its beam
     k.lathe("lantern_cupola", [(0, 0.85), (0.25, 0.75), (0.5, 0.45), (0.65, 0.1), (0.7, 0.0)], "copper", segs=8,
             loc=tc + Vector((0, 0, lz + 1.5)), rot=(PI / 2, 0, PI / 8), parent=root)
     _ball(k, root, tc + Vector((0, 0, lz + 2.3)), 0.12, "gold_trim")
@@ -752,6 +756,8 @@ def _b8(k, root, rnd):
     _rail_rect(k, root, x0 - 0.2, x1 + 0.2, y0 - 0.2, y1 + 0.2, h + 0.35, mat="gold_trim", h=0.6)
     for (xa, ya) in ((x1 - 0.7, y1 - 0.7), (x0 + 0.8, y1 - 0.7), (x1 - 0.7, y0 + 0.8)):   # three gilded domes
         _dome(k, root, (xa, ya, h + 0.45), 0.62, "gold_trim", rib="stone_white", n_ribs=8, drum=(0.62, 0.8))
+    from .hq_strike import ANCHORS
+    ANCHORS[8] = dict(c=(x1 - 0.7, y0 + 0.8, h + 0.45), r=0.62, dh=0.8)   # the front dome hides the gun
     defender.emblem(k, root, (x0 + door_x, y0 - 0.72, 4.15 - 0.2), (0, -1, 0), h=0.9)
     defender.emblem(k, root, (x1 + 0.4, 1.42, 4.3), (1, 0, 0), h=0.9)
     # great armillary sphere on a stepped pedestal (B8 mechanism)
@@ -870,6 +876,8 @@ def _b9(k, root, rnd):
         k.cylinder("ct_spire", 0.05, 0.35, dz + Vector((0, 0, 1.4)), "gold_trim", segs=8, parent=root)
         from .hq_top import magic_link, tag
         tag(_ball(k, root, tip, 0.1, "magic_violet"), f"b9_{i}")
+        from .hq_strike import ANCHORS
+        ANCHORS.setdefault(9, dict(towers=[], gem=tuple(gem)))["towers"].append((tuple(b0), tuple(dz)))
         magic_link(k, root, tip, gem + (tip - gem).normalized() * 0.8, seed=40 + i, turns=1.4, group=f"b9_{i}")
     # portico with gold columns and pediment at the gate
     gx = x0 + door_x
