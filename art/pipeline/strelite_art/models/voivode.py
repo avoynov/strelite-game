@@ -352,12 +352,13 @@ def _kalpak(k, p):
     dm.mid_level = 0.5
     p.attach(kal, "DEF-spine.006")
     # brass lion on the front
-    u = 0.0042
+    u = 0.0062
     lion = [(-2, -5), (-1, -2), (-2, 0), (-3, 2), (-1, 3), (-2, 5), (0, 6), (1, 4), (2, 5), (3, 3), (1, 2),
             (3, 0), (2, -2), (3, -5), (1, -3), (0, -5)]
     hf, nf = p.hit(_kal_bvh(kal), (0, 1.0, zb + 0.09), (0, -1, 0))
-    e = defender._frame(k, p.g, hf + nf * 0.002, nf)
-    k.prism("kalpak_lion", [(a * u, b * u) for a, b in lion], 0.004, "gold_trim", y=0.0, parent=e, bevel=False)
+    nf = (nf + Vector((0, 0, 0.7))).normalized()       # tipped up so it catches the sky
+    e = defender._frame(k, p.g, hf + Vector((0, 0.02, 0)), nf)
+    k.prism("kalpak_lion", [(a * u, b * u) for a, b in lion], 0.004, "gold_fringe", y=0.0, parent=e, bevel=False)
     p.attach(e, "DEF-spine.006")
     # green sprig (zdravets) on the left side, leaning back
     hs, ns = p.hit(_kal_bvh(kal), (-1.0, c.y - 0.02, zb + 0.16), (1, 0, 0))
@@ -450,7 +451,7 @@ def _vest_plates(k, p):
     """Two columns of riveted brass plates down each side of the waistcoat front, gold
     cord on their edges, and the defenders' tower shield on the left chest."""
     s = p.s
-    vest = p.surface(["vest"])
+    vest = p.surface(["vest", "shirt"])
     front = _front(p, vest)
     J = p.J
     zt = J("neck").z - 0.07 * s
@@ -472,13 +473,13 @@ def _vest_plates(k, p):
             # gold cord down the front edge
         pts, ns = [], []
         for i in range(9):
-            zz = zb - 0.02 + (zt + 0.06 - zb) * i / 8
+            zz = zb - 0.02 + (zt - 0.03 - zb) * i / 8
             h, nn = front(sx * 0.04 * s, zz)
             pts.append(h)
             ns.append(nn)
         inf._ribbon(k, p, "vest_cord", pts, ns, 0.016 * s, 0.006, "gold_embroidery")
-    hit, n = front(-0.11 * s, zt - 0.03 * s)
-    em = defender.emblem(k, p.g, hit + n * 0.02, n, h=0.11 * s)
+    hit, n = front(-0.125 * s, zt - 0.09 * s)
+    em = defender.emblem(k, p.g, hit + n * 0.03, n, h=0.13 * s)
     p.attach(em, "DEF-spine.003")
 
 
@@ -824,14 +825,15 @@ def _cape(k, p):
               (sxc + 0.7 * sw, syc - 0.6 * sh_), (sxc, syc - sh_), (sxc - 0.7 * sw, syc - 0.6 * sh_),
               (sxc - sw, syc - 0.05 * sh_)]
     inner = [(sxc + (x - sxc) * 0.86, syc + (y - syc) * 0.86 + 0.01) for x, y in shield]
-    u = sh_ * 0.11
+    u = sh_ * 0.165
     tower = [(-2 * u, -3.4 * u), (2 * u, -3.4 * u), (1.6 * u, 1.6 * u), (2.2 * u, 1.6 * u), (2.2 * u, 3.2 * u),
              (1.3 * u, 3.2 * u), (1.3 * u, 2.5 * u), (0.45 * u, 2.5 * u), (0.45 * u, 3.2 * u), (-0.45 * u, 3.2 * u),
              (-0.45 * u, 2.5 * u), (-1.3 * u, 2.5 * u), (-1.3 * u, 3.2 * u), (-2.2 * u, 3.2 * u), (-2.2 * u, 1.6 * u),
              (-1.6 * u, 1.6 * u)]
-    tower = [(sxc + x, syc + y + 0.01) for x, y in tower]
-    gate = [(sxc - 0.6 * u, syc - 3.4 * u + 0.01), (sxc + 0.6 * u, syc - 3.4 * u + 0.01),
-            (sxc + 0.6 * u, syc - 1.6 * u), (sxc - 0.6 * u, syc - 1.6 * u)]
+    tower = [(sxc + x, syc + y + 0.035 * s) for x, y in tower]
+    gate = [(sxc - 0.65 * u, syc - 3.5 * u + 0.035 * s), (sxc + 0.65 * u, syc - 3.5 * u + 0.035 * s),
+            (sxc + 0.65 * u, syc - 1.7 * u + 0.035 * s), (sxc, syc - 1.0 * u + 0.035 * s),
+            (sxc - 0.65 * u, syc - 1.7 * u + 0.035 * s)]
     # holes, a slit up from the hem, a sewn patch (in grid cells)
     holes = [(int(nu * 0.62), int(nv * 0.72), 1.2), (int(nu * 0.78), int(nv * 0.5), 0.8),
              (int(nu * 0.4), int(nv * 0.85), 1.0), (int(nu * 0.27), int(nv * 0.6), 0.6)]
@@ -858,22 +860,13 @@ def _cape(k, p):
             if i == slit_i and j >= nv - slit_len:
                 continue
             faces.append((idx[i, j], idx[i, j + 1], idx[i + 1, j + 1], idx[i + 1, j]))
-            cx = 0.5 * (arc[i] + arc[i + 1])
-            cz = 0.25 * sum(cols[ii][jj][2] for ii, jj in ((i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)))
             m = 0
             if i < 3 or i >= nu - 3 or j >= nv - 2:
                 m = 1
             elif patch[0] <= i < patch[0] + patch[2] and patch[1] <= j < patch[1] + patch[3]:
-                m = 4
-            elif _inside((cx, cz), shield):
-                m = 3
-                if _inside((cx, cz), inner):
-                    m = 2
-                    if _inside((cx, cz), tower) and not _inside((cx, cz), gate):
-                        m = 3
+                m = 2
             fm.append(m)
-    obj = _grid_mesh(k, "cape", verts, faces, ["cloth_navy", "gold_embroidery", "cloth_royal", "gold_couched",
-                                                "cloth_patch"], fm, p.g)
+    obj = _grid_mesh(k, "cape", verts, faces, ["cloth_navy", "gold_embroidery", "cloth_patch"], fm, p.g)
     sol = obj.modifiers.new("thick", "SOLIDIFY")
     sol.thickness = 0.009
     sol.offset = -1.0
@@ -882,6 +875,7 @@ def _cape(k, p):
     sm = obj.modifiers.new("Subsurf", "SUBSURF")
     sm.levels, sm.render_levels = 0, 1
     _S["cape"] = [obj]
+    _cape_shield(k, p, cols, arc, idx, (verts, wts, wind, ripple), holes, (shield, inner, tower, gate))
     # bullion fringe: hem and both front edges; uneven, some torn away, matted in places
     fv, ff, fw, fwind, frip = [], [], [], [], []
 
@@ -931,6 +925,58 @@ def _cape(k, p):
     g = col.vertex_groups.new(name="DEF-spine.003")
     g.add(list(range(len(col.data.vertices))), 1.0, "REPLACE")
     p.bind(col)
+
+
+def _cape_shield(k, p, cols, arc, idx, data, holes, shapes, n=7):
+    """The embroidered shield: a fine sheet (n x n cells per cell of the cape) laid on the
+    cape's surface, so its outline is crisp and it folds and streams with the cloth."""
+    verts, wts, wind, ripple = data
+    shield, inner, tower, gate = shapes
+    nu, nv = len(cols) - 1, len(cols[0]) - 1
+    out = {}
+    V, F, FM, W, WI, RI = [], [], [], [], [], []
+
+    def vert(a, b):
+        if (a, b) in out:
+            return out[a, b]
+        i, j = min(a // n, nu - 1), min(b // n, nv - 1)
+        t, q = a / n - i, b / n - j
+        corner = [(idx[i, j], (1 - t) * (1 - q)), (idx[i + 1, j], t * (1 - q)),
+                  (idx[i, j + 1], (1 - t) * q), (idx[i + 1, j + 1], t * q)]
+
+        def lerp(src):
+            return sum((Vector(src[c]) * w for c, w in corner), Vector())
+        w = {}
+        for c, cw in corner:
+            for bone, bw in wts[c].items():
+                w[bone] = w.get(bone, 0.0) + bw * cw
+        out[a, b] = len(V)
+        V.append(tuple(lerp(verts) + cols[i][j][0] * 0.011))
+        W.append(w)
+        WI.append(tuple(lerp(wind)))
+        RI.append(tuple(lerp(ripple)))
+        return out[a, b]
+
+    for i in range(nu):
+        for j in range(nv):
+            if any((i - hi) ** 2 + (j - hj) ** 2 <= hr * hr for hi, hj, hr in holes):
+                continue
+            for a in range(n):
+                for b in range(n):
+                    t, q = (a + 0.5) / n, (b + 0.5) / n
+                    x = arc[i] * (1 - t) + arc[i + 1] * t
+                    z = (cols[i][j][2] * (1 - q) + cols[i][j + 1][2] * q) * (1 - t) + \
+                        (cols[i + 1][j][2] * (1 - q) + cols[i + 1][j + 1][2] * q) * t
+                    if not _inside((x, z), shield):
+                        continue
+                    gold = not _inside((x, z), inner) or (_inside((x, z), tower) and not _inside((x, z), gate))
+                    aa, bb = i * n + a, j * n + b
+                    F.append((vert(aa, bb), vert(aa, bb + 1), vert(aa + 1, bb + 1), vert(aa + 1, bb)))
+                    FM.append(1 if gold else 0)
+    obj = _grid_mesh(k, "cape_shield", V, F, ["cloth_royal", "gold_couched"], FM, p.g)
+    _keys(obj, WI, RI)
+    _weights(p, obj, W)
+    _S["cape"].append(obj)
 
 
 def _cape_weight(d, f, a):
@@ -1162,7 +1208,7 @@ def set_move_frame(f, scene=None):
 
 def _stand(p, breathe=0.0, look=0.0):
     _stage(p, torso=(0, 0, -0.012 + 0.003 * breathe), lean=0.02, chest=(-0.02 + 0.012 * breathe, 0.0, 0.0),
-           head=(-0.04, look, 0.0))
+           head=(-0.12, look, 0.0))
 
 
 def _aim_frame(p, kick=0.0, rise=0.0, kneel=False):

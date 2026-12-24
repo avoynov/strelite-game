@@ -149,16 +149,18 @@ SPEC = {
     "leather_red":   ("worn_leather", dict(color=(0.24, 0.09, 0.05), rough=0.55, dust=0.6, cracks=0.8)),  # belt, pouches
     "leather_brown": ("worn_leather", dict(color=(0.2, 0.12, 0.065), rough=0.6, dust=0.8, cracks=0.7)),  # bandoliers, opanci
     "glove_worn":    ("worn_leather", dict(color=(0.17, 0.1, 0.06), rough=0.62, dust=0.6, cracks=0.5, mud=0.2)),
-    "gold_embroidery": ("embroidery", dict(ground=(0.022, 0.03, 0.085), thread=(0.78, 0.56, 0.25), cover=0.8, scale=70.0)),     # borders
-    "gold_fringe":   ("worn_metal", dict(color=(0.78, 0.58, 0.28), rough=0.45, tarnish=0.7, dust=0.6, dents=0.0,
+    "gold_embroidery": ("embroidery", dict(ground=(0.022, 0.03, 0.085), thread=(1.0, 0.76, 0.32), cover=0.9, scale=70.0,
+                                           dust=0.2, grime=0.3, tarnish=0.35, rough=0.26)),     # borders
+    "gold_fringe":   ("worn_metal", dict(color=(1.0, 0.77, 0.34), rough=0.28, tarnish=0.3, dust=0.2, dents=0.0,
                                          scratches=0.0)),                                              # bullion fringe
-    "gold_couched":  ("embroidery", dict(ground=(0.03, 0.06, 0.2), thread=(0.85, 0.63, 0.3), cover=1.0, scale=80.0)),
+    "gold_couched":  ("embroidery", dict(ground=(0.03, 0.06, 0.2), thread=(1.0, 0.78, 0.35), cover=1.0, scale=80.0,
+                                           dust=0.2, grime=0.3, tarnish=0.3, rough=0.26)),
     "cloth_royal":   ("worn_cloth", dict(color=(0.04, 0.085, 0.27), dust=0.7, grime=0.5, mud=0.3, soot=0.2)),  # shield field
     "cloth_patch":   ("worn_cloth", dict(color=(0.07, 0.065, 0.06), dust=0.8, grime=0.7, mud=0.5, soot=0.2)),  # sewn patch
-    "stubble":       ("plain", dict(color=(0.16, 0.11, 0.08), rough=0.75, dust=0.1)),                  # beard shadow
-    "brass_worn":    ("worn_metal", dict(color=(0.58, 0.45, 0.22), rough=0.34, tarnish=1.0, dust=0.45)),   # armour
+    "stubble":       ("plain", dict(color=(0.42, 0.31, 0.25), rough=0.7, dust=0.05)),                  # beard shadow
+    "brass_worn":    ("worn_metal", dict(color=(0.98, 0.76, 0.35), rough=0.2, tarnish=0.42, dust=0.15)),   # armour
     "steel_worn_b":  ("worn_metal", dict(color=(0.3, 0.3, 0.31), rough=0.35, tarnish=0.5, dust=0.4)),
-    "skin_battle":   ("battle_skin", dict(color=(0.5, 0.33, 0.23), rough=0.48, grime=0.55)),
+    "skin_battle":   ("battle_skin", dict(color=(0.80, 0.61, 0.51), rough=0.48, grime=0.28)),
     "lambswool_black": ("plain", dict(color=(0.03, 0.028, 0.027), rough=0.9, dust=0.5)),                # kalpak
     "leaf_green":    ("plain", dict(color=(0.07, 0.15, 0.04), rough=0.5, dust=0.1)),                    # sprig
     "walnut_worn":   ("timber", dict(light=(0.26, 0.12, 0.05), dark=(0.1, 0.045, 0.02), rough=0.38, weather=0.35,
@@ -1310,7 +1312,7 @@ def _worn_cloth(name, color, alt=None, dust=0.8, grime=0.6, mud=0.6, soot=0.3, e
     return mat
 
 
-def _embroidery(name, ground, thread, cover=0.55, scale=55.0, dust=0.7, grime=0.7):
+def _embroidery(name, ground, thread, cover=0.55, scale=55.0, dust=0.7, grime=0.7, tarnish=0.75, rough=0.38):
     """Gold cord couched on wool: borders of the coat and the cape. Metal thread is
     tarnished in the folds, rubbed bright on the ridges, some cord torn away."""
     mat = bpy.data.materials.new(f"{name}__photoreal")
@@ -1325,16 +1327,16 @@ def _embroidery(name, ground, thread, cover=0.55, scale=55.0, dust=0.7, grime=0.
     m = g.math("MULTIPLY", m, g.math("SUBTRACT", 1.0, lost))
     ao = g.node("ShaderNodeAmbientOcclusion", samples=4)
     ao.inputs["Distance"].default_value = 0.06
-    tarnish = g.ramp(ao.outputs["AO"], 0.9, 0.4)
+    recess = g.ramp(ao.outputs["AO"], 0.9, 0.4)
     gold = g.mix(1.0, rgb(thread), g.math("ADD", 0.75, g.math("MULTIPLY", g.noise(P, 40, detail=3), 0.4)), "MULTIPLY")
-    gold = g.mix(g.math("MULTIPLY", tarnish, 0.75), gold, rgb((0.16, 0.11, 0.05)))
+    gold = g.mix(g.math("MULTIPLY", recess, tarnish), gold, rgb((0.16, 0.11, 0.05)))
     wool = g.mix(1.0, rgb(ground), g.math("ADD", 0.8, g.math("MULTIPLY", g.noise(P, 3, detail=4), 0.35)), "MULTIPLY")
     col = g.mix(m, wool, gold)
     col, dust_m = _worn_layers(g, P, col, dust, grime, 0.5, 0.25)
     metallic = g.math("MULTIPLY", m, g.math("SUBTRACT", 1.0, dust_m))
-    rough = g.mixf(m, 0.9, 0.38)
+    r = g.mixf(m, 0.9, rough)
     h = g.math("ADD", g.math("MULTIPLY", m, 0.7), g.math("MULTIPLY", g.noise(P, 300, detail=2), 0.2))
-    bsdf = g.finish(col, g.mixf(dust_m, rough, 0.95), metallic, height=h, bump=0.9, bump_dist=0.004)
+    bsdf = g.finish(col, g.mixf(dust_m, r, 0.95), metallic, height=h, bump=0.9, bump_dist=0.004)
     bsdf.inputs["Sheen Weight"].default_value = 0.2
     return mat
 
